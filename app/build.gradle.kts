@@ -71,6 +71,13 @@ android {
         test.maxHeapSize = "1536m"
         test.jvmArgs("-XX:+UseG1GC")
         test.forkEvery = 1
+        test.testLogging {
+          events("started", "passed", "failed", "skipped")
+          exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+          showExceptions = true
+          showCauses = true
+          showStackTraces = true
+        }
         val repoUrl = providers.systemProperty("robolectric.dependency.repo.url").orNull
           ?: "https://maven-central.storage-download.googleapis.com/maven2"
         val repoId = providers.systemProperty("robolectric.dependency.repo.id").orNull
