@@ -2014,7 +2014,7 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
     private var hasPlayedXSpaceIntroInSession: Boolean = false
 
     fun shouldPlayXSpaceIntro(): Boolean {
-        return settings.value.xSpaceIntroEnabled && !hasPlayedXSpaceIntroInSession
+        return settings.value.xSpaceIntroEnabled
     }
 
     fun markXSpaceIntroPlayed() {

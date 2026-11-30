@@ -37,6 +37,8 @@ class XSpaceIntroAudioEngine(private val context: Context) {
 
         /**
          * Pure-Kotlin PCM synthesis helper (exposed for deterministic unit testing).
+         * Combines a warm cosmic synth chord pad & pentatonic arpeggio motif ("song effect")
+         * with black hole gravitational suction and final hyper-warp drop.
          */
         fun synthesizeSoundscapePcm(
             sampleRate: Int = SAMPLE_RATE_HZ,
@@ -46,15 +48,20 @@ class XSpaceIntroAudioEngine(private val context: Context) {
             val pcm = ShortArray(totalSamples)
             val twoPi = 2.0 * PI
 
-            // Deterministic LCG + 1-pole filter state for smooth noise sweeps
+            // Deterministic LCG + 1-pole filter states for smooth atmospheric noise sweeps
             var seed = 0x5A17C0DE
             var lpNoise = 0.0
             var lpSuction = 0.0
+            var lpWarp = 0.0
 
             // Phase accumulators for frequency-swept oscillators
             var chargePhase = 0.0
             var suctionPhase = 0.0
             var impactPhase = 0.0
+
+            // Pentatonic cosmic synth arpeggio notes synced to visual reveals (Hz)
+            val arpStarts = doubleArrayOf(0.10, 0.34, 0.60, 0.90, 1.24, 1.60, 1.96)
+            val arpFreqs = doubleArrayOf(440.0, 523.25, 659.25, 783.99, 880.0, 1046.50, 1318.51)
 
             val dt = 1.0 / sampleRate.toDouble()
 
@@ -66,68 +73,89 @@ class XSpaceIntroAudioEngine(private val context: Context) {
                 seed = seed * 1664525 + 1013904223
                 val white = ((seed shr 16) and 0xFFFF) / 32768.0 - 1.0
 
-                // 1. Ambient cosmic drone (A1 55Hz + E2 82.41Hz + slow nebula shimmer 164.81Hz)
-                val ambientEnv = smoothWindow(t, start = 0.0, fadeIn = 0.25, fadeOutStart = 2.95, end = 3.35)
-                val lfo = 0.78 + 0.22 * sin(twoPi * 1.15 * t)
-                val ambient = ambientEnv * lfo * (
+                // 1. Warm cosmic synth chord pad (A1 55Hz + E2 82.41Hz + C3 130.81Hz + B3 246.94Hz)
+                val ambientEnv = smoothWindow(t, start = 0.0, fadeIn = 0.22, fadeOutStart = 2.95, end = 3.35)
+                val lfo = 0.80 + 0.20 * sin(twoPi * 1.25 * t)
+                val padWarmth =
                     0.22 * sin(twoPi * 55.0 * t) +
-                        0.15 * sin(twoPi * 82.41 * t) +
-                        0.08 * sin(twoPi * 164.81 * t + 0.4 * sin(twoPi * 0.7 * t))
-                    )
+                        0.15 * sin(twoPi * 82.41 * t + 0.15 * sin(twoPi * 0.55 * t)) +
+                        0.11 * sin(twoPi * 130.81 * t + 0.25 * sin(twoPi * 0.85 * t)) +
+                        0.07 * sin(twoPi * 246.94 * t + 0.35 * sin(twoPi * 1.10 * t))
+                val ambient = ambientEnv * lfo * padWarmth
 
-                // 2. Logo appearance whoosh + crystalline shimmer (0.06s -> 0.80s)
-                val whooshEnv = bellEnvelope(t, start = 0.05, peak = 0.34, end = 0.82)
-                val whooshAlpha = (0.03 + 0.18 * ((t - 0.05) / 0.77).coerceIn(0.0, 1.0))
+                // 1b. Melodic crystalline arpeggio ("song effect") weaving across intro phases
+                var arpCue = 0.0
+                for (idx in arpStarts.indices) {
+                    val noteAge = t - arpStarts[idx]
+                    if (noteAge in 0.0..0.68) {
+                        val noteEnv = ((noteAge / 0.025).coerceIn(0.0, 1.0)) * exp(-noteAge * 5.2)
+                        val f = arpFreqs[idx]
+                        arpCue += noteEnv * (
+                            0.11 * sin(twoPi * f * noteAge) +
+                                0.045 * sin(twoPi * (f * 1.5) * noteAge) +
+                                0.025 * sin(twoPi * (f * 2.003) * noteAge)
+                            )
+                    }
+                }
+
+                // 2. Turbo X appearance whoosh + metallic shimmer (0.05s -> 0.85s)
+                val whooshEnv = bellEnvelope(t, start = 0.05, peak = 0.34, end = 0.84)
+                val whooshAlpha = 0.03 + 0.20 * ((t - 0.05) / 0.79).coerceIn(0.0, 1.0)
                 lpNoise += whooshAlpha * (white - lpNoise)
-                val shimmerEnv = bellEnvelope(t, start = 0.22, peak = 0.38, end = 0.88)
-                val logoCue = (whooshEnv * lpNoise * 0.38) +
+                val shimmerEnv = bellEnvelope(t, start = 0.20, peak = 0.38, end = 0.88)
+                val logoCue = (whooshEnv * lpNoise * 0.40) +
                     (shimmerEnv * 0.14 * sin(twoPi * 659.25 * t)) +
                     (shimmerEnv * 0.09 * sin(twoPi * 987.77 * t))
 
-                // 3. Energy charging harmonic sweep (0.85s -> 1.95s)
-                val chargeEnv = bellEnvelope(t, start = 0.85, peak = 1.60, end = 1.98)
-                val chargeProgress = ((t - 0.85) / 1.13).coerceIn(0.0, 1.0)
-                val chargeFreq = 110.0 + 360.0 * chargeProgress * chargeProgress
+                // 3. Singularity ignition from 'X' & harmonic charge sweep (0.82s -> 1.98s)
+                val chargeEnv = bellEnvelope(t, start = 0.82, peak = 1.58, end = 2.00)
+                val chargeProgress = ((t - 0.82) / 1.18).coerceIn(0.0, 1.0)
+                val chargeFreq = 110.0 + 390.0 * chargeProgress * chargeProgress
                 chargePhase += twoPi * chargeFreq * dt
                 val chargeCue = chargeEnv * (
-                    0.22 * sin(chargePhase) +
-                        0.10 * sin(chargePhase * 2.0)
+                    0.23 * sin(chargePhase) +
+                        0.11 * sin(chargePhase * 2.0) +
+                        0.05 * sin(chargePhase * 3.0)
                     )
 
-                // 4. Deep black hole rumble (0.95s -> 2.95s)
-                val rumbleEnv = smoothWindow(t, start = 0.92, fadeIn = 0.35, fadeOutStart = 2.65, end = 2.96)
-                val rumbleTremor = 0.75 + 0.25 * sin(twoPi * 7.5 * t)
+                // 4. Deep black hole gravity sub-bass rumble (0.90s -> 2.95s)
+                val rumbleEnv = smoothWindow(t, start = 0.90, fadeIn = 0.32, fadeOutStart = 2.65, end = 2.96)
+                val rumbleTremor = 0.76 + 0.24 * sin(twoPi * 7.8 * t)
                 val rumble = rumbleEnv * rumbleTremor * (
                     0.34 * sin(twoPi * 36.0 * t) +
-                        0.22 * sin(twoPi * 48.0 * t + 0.8 * sin(twoPi * 3.2 * t))
+                        0.22 * sin(twoPi * 54.0 * t + 0.75 * sin(twoPi * 3.4 * t))
                     )
 
-                // 5. Suction / vortex acceleration (2.05s -> 2.94s)
-                val suctionEnv = bellEnvelope(t, start = 2.05, peak = 2.84, end = 2.96)
-                val suctionProg = ((t - 2.05) / 0.91).coerceIn(0.0, 1.0)
-                val suctionAlpha = 0.04 + 0.34 * suctionProg
+                // 5. Suction / vortex acceleration pulling Turbo X into 'X' (2.02s -> 2.94s)
+                val suctionEnv = bellEnvelope(t, start = 2.02, peak = 2.84, end = 2.96)
+                val suctionProg = ((t - 2.02) / 0.94).coerceIn(0.0, 1.0)
+                val suctionAlpha = 0.04 + 0.36 * suctionProg
                 lpSuction += suctionAlpha * (white - lpSuction)
-                val suctionFreq = 140.0 + 620.0 * suctionProg * suctionProg * suctionProg
+                val suctionFreq = 140.0 + 680.0 * suctionProg * suctionProg * suctionProg
                 suctionPhase += twoPi * suctionFreq * dt
                 val suctionCue = suctionEnv * (
-                    0.28 * lpSuction +
-                        0.20 * sin(suctionPhase) * (0.7 + 0.3 * sin(twoPi * 14.0 * t))
+                    0.30 * lpSuction +
+                        0.22 * sin(suctionPhase) * (0.7 + 0.3 * sin(twoPi * 15.0 * t))
                     )
 
-                // 6. Final warp transition impact + bright release tail (2.90s -> 3.35s)
+                // 6. Hyper-speed warp tunnel drop + uplifting X-Space crystal chord (2.90s -> 3.35s)
                 val impactTime = (t - 2.90).coerceAtLeast(0.0)
                 val impactActive = if (t >= 2.90) 1.0 else 0.0
-                val impactEnv = impactActive * exp(-impactTime * 7.5)
-                val impactFreq = 88.0 * exp(-impactTime * 4.5) + 32.0
+                val impactEnv = impactActive * exp(-impactTime * 7.2)
+                val impactFreq = 92.0 * exp(-impactTime * 4.5) + 34.0
                 impactPhase += twoPi * impactFreq * dt
-                val impactTailEnv = impactActive * exp(-impactTime * 6.0) * smoothWindow(t, 2.90, 0.02, 3.18, 3.35)
-                val impactCue = (impactEnv * 0.60 * sin(impactPhase)) +
-                    (impactTailEnv * 0.16 * sin(twoPi * 523.25 * t)) +
-                    (impactTailEnv * 0.11 * sin(twoPi * 783.99 * t))
+                lpWarp += 0.22 * (white - lpWarp)
+                val warpWhoosh = impactActive * exp(-impactTime * 8.5) * 0.24 * lpWarp
+                val impactTailEnv = impactActive * exp(-impactTime * 5.2) * smoothWindow(t, 2.90, 0.02, 3.16, 3.35)
+                val impactCue = (impactEnv * 0.58 * sin(impactPhase)) +
+                    warpWhoosh +
+                    (impactTailEnv * 0.16 * sin(twoPi * 440.0 * t)) +
+                    (impactTailEnv * 0.14 * sin(twoPi * 554.37 * t)) +
+                    (impactTailEnv * 0.12 * sin(twoPi * 659.25 * t))
 
                 val masterFadeOut = if (norm > 0.94) ((1.0 - norm) / 0.06).coerceIn(0.0, 1.0) else 1.0
-                val mix = (ambient + logoCue + chargeCue + rumble + suctionCue + impactCue) * masterFadeOut
-                val saturated = tanh(mix * 1.15) * 0.88
+                val mix = (ambient + arpCue + logoCue + chargeCue + rumble + suctionCue + impactCue) * masterFadeOut
+                val saturated = tanh(mix * 1.12) * 0.88
                 pcm[i] = (saturated * Short.MAX_VALUE).toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
             }
             return pcm

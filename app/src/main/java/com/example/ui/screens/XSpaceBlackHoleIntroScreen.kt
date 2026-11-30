@@ -14,7 +14,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -59,11 +59,15 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -88,46 +92,63 @@ import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.math.sqrt
 
-private val CosmicDeepSpace = Color(0xFF020309)
-private val CosmicNebulaNavy = Color(0xFF070D1F)
+private val CosmicDeepSpace = Color(0xFF010208)
+private val CosmicNebulaNavy = Color(0xFF060B1E)
+private val CosmicMagenta = Color(0xFFD946EF)
 private val CosmicViolet = Color(0xFF8B5CF6)
 private val CosmicBlue = Color(0xFF2979FF)
 private val CosmicCyan = Color(0xFF00E5FF)
-private val CosmicSilver = Color(0xFFE6EEFF)
+private val CosmicSilver = Color(0xFFEAF2FF)
 
 /**
- * AGSL shader (API 33+ high/mid devices) rendering a subtle dark cosmic lensing
- * aurora & radial warp wave behind the Compose Canvas particles and accretion rings.
+ * AGSL shader (API 33+ high/mid devices) rendering cosmic spiral nebula accretion,
+ * particle wave plasma lensing around the dynamic black hole focal origin, and
+ * full-screen radial hyper-speed warp tunnel streaks.
  */
 private const val BLACK_HOLE_COSMIC_AGSL = """
     uniform float2 uResolution;
+    uniform float2 uFocalPx;
     uniform float uTime;
     uniform float uSingularity;
     uniform float uWarp;
 
     half4 main(float2 fragCoord) {
-        float2 uv = (fragCoord - 0.5 * uResolution) / min(uResolution.x, uResolution.y);
+        float minDim = max(min(uResolution.x, uResolution.y), 1.0);
+        float2 uv = (fragCoord - uFocalPx) / minDim;
         float dist = length(uv);
         float angle = atan(uv.y, uv.x);
 
-        float swirl = angle + (1.4 * uSingularity) / (dist + 0.14) - uTime * 2.2;
-        float wave = 0.5 + 0.5 * sin(swirl * 3.0 + dist * 9.0 - uTime * 3.5);
-        float diskBand = exp(-abs(dist - (0.20 + 0.06 * sin(uTime))) * 9.5) * uSingularity;
+        // Swirling galactic spiral accretion field
+        float swirl = angle + (1.85 * uSingularity) / (dist + 0.11) - uTime * 2.8;
+        float armA = pow(0.5 + 0.5 * sin(swirl * 3.0 + dist * 10.5 - uTime * 4.0), 1.6);
+        float armB = pow(0.5 + 0.5 * cos(swirl * 5.0 - dist * 7.0 - uTime * 2.6), 2.0);
+        float diskBand = exp(-abs(dist - (0.21 + 0.05 * sin(uTime * 1.6))) * 8.2) * uSingularity;
+        float outerHalo = exp(-abs(dist - 0.36) * 5.5) * uSingularity * 0.65;
 
-        float3 blueCol = float3(0.16, 0.47, 1.0);
-        float3 violetCol = float3(0.55, 0.36, 0.96);
+        float3 blueCol = float3(0.16, 0.48, 1.0);
+        float3 violetCol = float3(0.56, 0.34, 0.96);
+        float3 magentaCol = float3(0.86, 0.28, 0.94);
         float3 cyanCol = float3(0.0, 0.90, 1.0);
 
-        float3 color = mix(blueCol, violetCol, wave) * diskBand * 0.42;
-        color += cyanCol * exp(-dist * 5.2) * uSingularity * 0.24;
+        float3 diskCol = mix(blueCol, violetCol, armA);
+        diskCol = mix(diskCol, magentaCol, armB * 0.55);
 
-        float warpRing = exp(-abs(dist - (uWarp * 1.15)) * 12.0) * uWarp;
-        color += mix(violetCol, cyanCol, 0.55) * warpRing * 0.52;
+        float3 color = diskCol * (diskBand * 0.62 + outerHalo * 0.42);
+        color += cyanCol * exp(-dist * 4.8) * uSingularity * 0.30;
 
-        float vignette = smoothstep(0.04, 0.16 + uWarp * 0.45, dist);
-        color *= mix(1.0, vignette, uSingularity * 0.85);
+        // Radial hyper-speed warp tunnel streaks
+        float streakNoise = pow(0.5 + 0.5 * sin(angle * 22.0 + sin(angle * 7.0) * 1.4 - uTime * 9.0), 4.0);
+        float tunnelMask = smoothstep(0.06, 0.55, dist);
+        float3 warpCol = mix(blueCol, magentaCol, 0.5 + 0.5 * sin(angle * 4.0 + uTime));
+        warpCol = mix(warpCol, cyanCol, streakNoise * 0.72);
+        color += warpCol * streakNoise * tunnelMask * uWarp * 0.95;
 
-        return half4(color, clamp(diskBand * 0.7 + warpRing * 0.65, 0.0, 0.72));
+        // Crisp dark event horizon singularity core
+        float coreMask = smoothstep(0.045, 0.145 + uWarp * 0.18, dist);
+        color *= mix(1.0, coreMask, clamp(uSingularity * 0.92, 0.0, 0.92));
+
+        float alpha = clamp((diskBand * 0.78 + outerHalo * 0.45) + uWarp * 0.72, 0.0, 0.88);
+        return half4(color, alpha);
     }
 """
 
@@ -178,6 +199,24 @@ private data class CosmicParticleSeed(
     val trailArcRad: Float
 )
 
+private data class StardustSeed(
+    val normX: Float,
+    val normY: Float,
+    val radiusDp: Float,
+    val baseAlpha: Float,
+    val twinkleSpeed: Float,
+    val colorIndex: Int
+)
+
+private data class WarpBeamSeed(
+    val angleRad: Float,
+    val startFraction: Float,
+    val lengthFraction: Float,
+    val widthDp: Float,
+    val speedFactor: Float,
+    val colorIndex: Int
+)
+
 private fun buildParticlePool(count: Int): Array<CosmicParticleSeed> {
     var seed = 133742
     return Array(count) { idx ->
@@ -189,11 +228,49 @@ private fun buildParticlePool(count: Int): Array<CosmicParticleSeed> {
         val r3 = ((seed ushr 16) and 0x7FFF) / 32767f
         CosmicParticleSeed(
             baseAngleRad = (idx.toFloat() / count.toFloat()) * (2f * PI.toFloat()) + r1 * 0.35f,
-            initialRadiusFraction = 0.24f + r2 * 0.68f,
-            angularVelocity = 1.6f + r3 * 2.8f,
-            radiusDp = 1.2f + r1 * 2.1f,
-            colorIndex = idx % 3,
-            trailArcRad = 0.08f + r2 * 0.16f
+            initialRadiusFraction = 0.22f + r2 * 0.72f,
+            angularVelocity = 1.8f + r3 * 3.1f,
+            radiusDp = 1.2f + r1 * 2.2f,
+            colorIndex = idx % 4,
+            trailArcRad = 0.10f + r2 * 0.18f
+        )
+    }
+}
+
+private fun buildStardustPool(count: Int): Array<StardustSeed> {
+    var seed = 779113
+    return Array(count) { idx ->
+        seed = seed * 1664525 + 1013904223
+        val rx = ((seed ushr 16) and 0x7FFF) / 32767f
+        seed = seed * 1664525 + 1013904223
+        val ry = ((seed ushr 16) and 0x7FFF) / 32767f
+        seed = seed * 1664525 + 1013904223
+        val rSize = ((seed ushr 16) and 0x7FFF) / 32767f
+        StardustSeed(
+            normX = rx,
+            normY = ry,
+            radiusDp = 0.65f + rSize * 1.55f,
+            baseAlpha = 0.25f + rSize * 0.55f,
+            twinkleSpeed = 2.0f + (idx % 7) * 0.7f,
+            colorIndex = idx % 4
+        )
+    }
+}
+
+private fun buildWarpBeamPool(count: Int): Array<WarpBeamSeed> {
+    var seed = 49127
+    return Array(count) { idx ->
+        seed = seed * 1103515245 + 12345
+        val r1 = ((seed ushr 16) and 0x7FFF) / 32767f
+        seed = seed * 1103515245 + 12345
+        val r2 = ((seed ushr 16) and 0x7FFF) / 32767f
+        WarpBeamSeed(
+            angleRad = (idx.toFloat() / count.toFloat()) * (2f * PI.toFloat()) + (r1 - 0.5f) * 0.08f,
+            startFraction = 0.06f + r1 * 0.28f,
+            lengthFraction = 0.26f + r2 * 0.52f,
+            widthDp = 1.4f + r2 * 3.0f,
+            speedFactor = 0.85f + r1 * 0.65f,
+            colorIndex = idx % 4
         )
     }
 }
@@ -215,6 +292,14 @@ fun XSpaceBlackHoleIntroScreen(
     val particles = remember(profile.particleCount) {
         buildParticlePool(profile.particleCount)
     }
+    val stardust = remember(profile.particleCount) {
+        buildStardustPool((profile.particleCount * 2).coerceIn(24, 96))
+    }
+    val warpBeams = remember(profile.particleCount) {
+        buildWarpBeamPool((profile.particleCount + 12).coerceIn(24, 60))
+    }
+    val spiralArmPaths = remember { Array(10) { Path() } }
+    val waveRingPath = remember { Path() }
 
     val runtimeShader = remember(profile.useShaderBackdrop) {
         if (profile.useShaderBackdrop && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -234,6 +319,14 @@ fun XSpaceBlackHoleIntroScreen(
     }
     var localMuted by rememberSaveable { mutableStateOf(!settings.xSpaceIntroSoundEnabled) }
     var controlsVisible by remember { mutableStateOf(false) }
+
+    // Measured root-space geometry so the Black Hole spawns at the exact 'X' in "TURBO X"
+    var rootOriginInRoot by remember { mutableStateOf(Offset.Zero) }
+    var rootSizePx by remember { mutableStateOf(Size.Zero) }
+    var logoColumnCenterLocal by remember { mutableStateOf(Offset.Unspecified) }
+    var xSingularityOriginLocal by remember { mutableStateOf(Offset.Unspecified) }
+    var brandTextPosInRoot by remember { mutableStateOf(Offset.Unspecified) }
+    var xGlyphLocalCenter by remember { mutableStateOf(Offset.Unspecified) }
 
     fun completeIntro() {
         if (transitionDispatched) return
@@ -302,29 +395,65 @@ fun XSpaceBlackHoleIntroScreen(
     val p = introProgress.value
     savedProgress = p
 
-    // Phase progress factors
-    val logoFadeIn = ((p - 0.02f) / 0.22f).coerceIn(0f, 1f)
-    val logoScaleInitial = 0.62f + 0.38f * easeOutCubic(((p - 0.02f) / 0.24f).coerceIn(0f, 1f))
-    val sweepProgress = ((p - 0.10f) / 0.22f).coerceIn(0f, 1f)
+    // Choreography phases aligned with 3.35s X Space audio & existing phase labels
+    val logoFadeIn = easeOutCubic(((p - 0.01f) / 0.18f).coerceIn(0f, 1f))
+    val logoScaleInitial = 0.72f + 0.28f * easeOutCubic(((p - 0.01f) / 0.22f).coerceIn(0f, 1f))
+    val sweepProgress = ((p - 0.08f) / 0.20f).coerceIn(0f, 1f)
 
-    val singularityStrength = easeInOutCubic(((p - 0.26f) / 0.28f).coerceIn(0f, 1f))
-    val suctionProgress = easeInCubic(((p - 0.66f) / 0.22f).coerceIn(0f, 1f))
-    val warpProgress = easeOutCubic(((p - 0.86f) / 0.14f).coerceIn(0f, 1f))
+    // Black hole ignites at 'X' around p=0.22, blossoms into accretion vortex, then pulls Turbo X inside
+    val xSparkStrength = easeOutCubic(((p - 0.20f) / 0.10f).coerceIn(0f, 1f))
+    val singularityStrength = easeInOutCubic(((p - 0.24f) / 0.26f).coerceIn(0f, 1f))
+    val focusCenterGlide = easeInOutCubic(((p - 0.28f) / 0.34f).coerceIn(0f, 1f))
+    val suctionProgress = easeInCubic(((p - 0.56f) / 0.30f).coerceIn(0f, 1f))
+    val warpProgress = easeOutCubic(((p - 0.84f) / 0.16f).coerceIn(0f, 1f))
 
-    // Logo absorption transform (pulled & twisted into portal during 0.66 -> 0.88)
-    val logoScale = (logoScaleInitial * (1f - 0.92f * suctionProgress)).coerceAtLeast(0.05f)
-    val logoScaleX = logoScale * (1f + 0.24f * sin(suctionProgress * PI.toFloat()))
-    val logoScaleY = logoScale * (1f - 0.28f * suctionProgress)
-    val logoRotation = 115f * suctionProgress * suctionProgress
-    val logoAlpha = (logoFadeIn * (1f - easeInCubic(((p - 0.72f) / 0.16f).coerceIn(0f, 1f)))).coerceIn(0f, 1f)
+    // Capture exact resting 'X' coordinates before suction pull translates the logo column
+    if (suctionProgress < 0.01f &&
+        brandTextPosInRoot != Offset.Unspecified &&
+        xGlyphLocalCenter != Offset.Unspecified
+    ) {
+        val computedLocal = (brandTextPosInRoot - rootOriginInRoot) + xGlyphLocalCenter
+        if (xSingularityOriginLocal == Offset.Unspecified ||
+            (computedLocal - xSingularityOriginLocal).getDistance() > 1f
+        ) {
+            xSingularityOriginLocal = computedLocal
+        }
+    }
 
-    // Controlled cinematic light burst peak at warp onset (0.87 -> 0.95 -> 1.00)
-    val burstPhase = ((p - 0.87f) / 0.13f).coerceIn(0f, 1f)
-    val burstAlpha = if (burstPhase <= 0.42f) {
-        (burstPhase / 0.42f) * 0.46f
+    val screenCenter = Offset(
+        x = rootSizePx.width * 0.5f,
+        y = rootSizePx.height * 0.48f
+    )
+    val startFocal = if (xSingularityOriginLocal != Offset.Unspecified) {
+        xSingularityOriginLocal
     } else {
-        ((1f - burstPhase) / 0.58f) * 0.46f
-    }.coerceIn(0f, 0.46f)
+        Offset(rootSizePx.width * 0.56f, rootSizePx.height * 0.52f)
+    }
+    val bhFocal = Offset(
+        x = lerp(startFocal.x, screenCenter.x, focusCenterGlide),
+        y = lerp(startFocal.y, screenCenter.y, focusCenterGlide)
+    )
+
+    // Gravitational suction motion pulling TURBO X straight into the Black Hole eye
+    val logoOriginCenter = if (logoColumnCenterLocal != Offset.Unspecified) logoColumnCenterLocal else screenCenter
+    val pullDelta = if (rootSizePx.width > 0f && suctionProgress > 0f) {
+        (bhFocal - logoOriginCenter) * (suctionProgress * 0.96f)
+    } else {
+        Offset.Zero
+    }
+    val logoScale = (logoScaleInitial * (1f - 0.94f * suctionProgress)).coerceAtLeast(0.03f)
+    val logoScaleX = logoScale * (1f + 0.32f * sin(suctionProgress * PI.toFloat()))
+    val logoScaleY = logoScale * (1f - 0.30f * suctionProgress)
+    val logoRotation = 155f * suctionProgress.pow(1.65f)
+    val logoAlpha = (logoFadeIn * (1f - easeInCubic(((p - 0.68f) / 0.17f).coerceIn(0f, 1f)))).coerceIn(0f, 1f)
+
+    // Controlled luminous warp burst peak as tunnel opens into X Space (0.85 -> 1.00)
+    val burstPhase = ((p - 0.85f) / 0.15f).coerceIn(0f, 1f)
+    val burstAlpha = if (burstPhase <= 0.45f) {
+        (burstPhase / 0.45f) * 0.52f
+    } else {
+        ((1f - burstPhase) / 0.55f) * 0.52f
+    }.coerceIn(0f, 0.52f)
 
     val statusText = when {
         p < 0.28f -> stringResource(R.string.xspace_intro_phase_cosmic)
@@ -337,54 +466,69 @@ fun XSpaceBlackHoleIntroScreen(
         modifier = modifier
             .testTag("xspace_black_hole_intro_root")
             .fillMaxSize()
-            .background(
-                Brush.radialGradient(
-                    colors = listOf(CosmicNebulaNavy, CosmicDeepSpace, Color.Black)
-                )
-            )
-            // Block stray taps during the intro so user doesn't double-trigger navigation
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = {}
-            )
+            .background(Color.Black)
+            .onGloballyPositioned { coords ->
+                rootOriginInRoot = coords.positionInRoot()
+                rootSizePx = Size(coords.size.width.toFloat(), coords.size.height.toFloat())
+            }
+            // Absorb stray background taps cleanly without merging child button semantics
+            .pointerInput(Unit) { detectTapGestures { } }
     ) {
         val isCompactWidth = maxWidth < 380.dp
         val isLandscape = maxWidth > maxHeight
         val baseLogoSize = if (isLandscape) {
-            (maxHeight * 0.36f).coerceIn(96.dp, 148.dp)
+            (maxHeight * 0.34f).coerceIn(88.dp, 138.dp)
         } else {
-            (maxWidth * 0.34f).coerceIn(108.dp, 156.dp)
+            (maxWidth * 0.32f).coerceIn(104.dp, 148.dp)
         }
 
-        // Layer 1: Cosmic field, optional API 33+ AGSL shader, rotating accretion disk, spiraling particles, warp flash
+        // Layer 1: Full-screen Deep Space Stardust, Cyan-Violet Particle Wave Halo,
+        // Purple-Blue Spiral Accretion Vortex, Black Hole Core, & Hyper-Speed Warp Tunnel
         Canvas(modifier = Modifier.fillMaxSize()) {
             val w = size.width
             val h = size.height
             val cx = w * 0.5f
-            val cy = if (isLandscape) h * 0.48f else h * 0.46f
+            val cy = h * 0.48f
             val minDim = minOf(w, h)
             val diagonal = sqrt(w * w + h * h)
 
-            // Ambient deep blue / violet nebula glow
+            val focalX = if (bhFocal.x > 0f) bhFocal.x else cx
+            val focalY = if (bhFocal.y > 0f) bhFocal.y else cy
+
+            // Deep cosmic dark nebula backdrop
+            drawRect(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        CosmicNebulaNavy,
+                        CosmicDeepSpace,
+                        Color.Black
+                    ),
+                    center = Offset(cx, cy),
+                    radius = diagonal * 0.72f
+                )
+            )
+
+            // Ambient drifting indigo & magenta nebula glow centered on the singularity
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        CosmicBlue.copy(alpha = 0.16f + 0.14f * singularityStrength),
-                        CosmicViolet.copy(alpha = 0.12f + 0.10f * singularityStrength),
+                        CosmicViolet.copy(alpha = 0.14f + 0.16f * singularityStrength),
+                        CosmicBlue.copy(alpha = 0.11f + 0.12f * singularityStrength),
+                        CosmicMagenta.copy(alpha = 0.05f + 0.08f * singularityStrength),
                         Color.Transparent
                     ),
-                    center = Offset(cx, cy),
-                    radius = minDim * (0.48f + 0.20f * singularityStrength)
+                    center = Offset(focalX, focalY),
+                    radius = minDim * (0.52f + 0.24f * singularityStrength)
                 ),
-                radius = minDim * (0.48f + 0.20f * singularityStrength),
-                center = Offset(cx, cy)
+                radius = minDim * (0.52f + 0.24f * singularityStrength),
+                center = Offset(focalX, focalY)
             )
 
-            // Optional AGSL RuntimeShader backdrop on supported devices (safe fallback if null)
+            // Optional API 33+ AGSL GPU shader backdrop
             if (runtimeShader != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 runCatching {
                     runtimeShader.setFloatUniform("uResolution", w, h)
+                    runtimeShader.setFloatUniform("uFocalPx", focalX, focalY)
                     runtimeShader.setFloatUniform("uTime", p * 3.35f)
                     runtimeShader.setFloatUniform("uSingularity", singularityStrength)
                     runtimeShader.setFloatUniform("uWarp", warpProgress)
@@ -392,37 +536,86 @@ fun XSpaceBlackHoleIntroScreen(
                 }
             }
 
-            // Pre-allocated floating & inward-spiraling cosmic particles
+            // Full-screen cosmic stardust field pulled gradually into the black hole
+            val starPull = easeInCubic(((p - 0.34f) / 0.56f).coerceIn(0f, 1f))
+            for (i in stardust.indices) {
+                val star = stardust[i]
+                val rawX = star.normX * w
+                val rawY = star.normY * h
+                val dx = rawX - focalX
+                val dy = rawY - focalY
+                val dist = sqrt(dx * dx + dy * dy).coerceAtLeast(1f)
+                val baseAngle = kotlin.math.atan2(dy, dx)
+                val pulledDist = dist * (1f - 0.85f * starPull) + diagonal * 0.35f * warpProgress * (dist / diagonal)
+                val pulledAngle = baseAngle + starPull * (1.2f + (1f - dist / diagonal) * 2.1f)
+                val sx = focalX + cos(pulledAngle) * pulledDist
+                val sy = focalY + sin(pulledAngle) * pulledDist
+                val twinkle = 0.65f + 0.35f * sin(p * star.twinkleSpeed * PI.toFloat() * 2f)
+                val starColor = when (star.colorIndex) {
+                    0 -> CosmicSilver
+                    1 -> CosmicCyan
+                    2 -> CosmicBlue
+                    else -> CosmicViolet
+                }
+                drawCircle(
+                    color = starColor.copy(alpha = (star.baseAlpha * twinkle * (1f - warpProgress * 0.5f)).coerceIn(0f, 0.9f)),
+                    radius = star.radiusDp.dp.toPx(),
+                    center = Offset(sx, sy)
+                )
+            }
+
+            // Spark at exact 'X' location before full vortex expands
+            if (xSparkStrength > 0.01f && singularityStrength < 0.85f) {
+                val sparkFade = (1f - singularityStrength * 0.9f).coerceIn(0f, 1f)
+                val sparkRadius = minDim * (0.045f + 0.085f * xSparkStrength)
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = 0.85f * xSparkStrength * sparkFade),
+                            CosmicCyan.copy(alpha = 0.70f * xSparkStrength * sparkFade),
+                            CosmicMagenta.copy(alpha = 0.35f * xSparkStrength * sparkFade),
+                            Color.Transparent
+                        ),
+                        center = Offset(focalX, focalY),
+                        radius = sparkRadius
+                    ),
+                    radius = sparkRadius,
+                    center = Offset(focalX, focalY)
+                )
+            }
+
+            // Spiraling cosmic accretion particles & glowing suction trails
             val spiralPull = easeInCubic(((p - 0.24f) / 0.64f).coerceIn(0f, 1f))
-            val warpStretch = warpProgress * 1.4f
+            val warpStretch = warpProgress * 1.45f
             for (i in particles.indices) {
                 val pt = particles[i]
                 val pColor = when (pt.colorIndex) {
                     0 -> CosmicCyan
                     1 -> CosmicBlue
-                    else -> CosmicViolet
+                    2 -> CosmicViolet
+                    else -> CosmicMagenta
                 }
-                val radial = minDim * pt.initialRadiusFraction * (1f - 0.88f * spiralPull) +
-                    diagonal * 0.38f * warpStretch * pt.initialRadiusFraction
-                val angle = pt.baseAngleRad + p * pt.angularVelocity * (1f + 2.4f * spiralPull)
-                val px = cx + cos(angle) * radial
-                val py = cy + sin(angle) * radial * (0.94f - 0.12f * singularityStrength)
-                val particleAlpha = (0.35f + 0.55f * (1f - warpProgress * 0.6f)).coerceIn(0f, 0.9f)
+                val radial = minDim * pt.initialRadiusFraction * (1f - 0.90f * spiralPull) +
+                    diagonal * 0.42f * warpStretch * pt.initialRadiusFraction
+                val angle = pt.baseAngleRad + p * pt.angularVelocity * (1f + 2.8f * spiralPull)
+                val px = focalX + cos(angle) * radial
+                val py = focalY + sin(angle) * radial * (0.95f - 0.08f * singularityStrength)
+                val particleAlpha = (0.38f + 0.56f * (1f - warpProgress * 0.65f)).coerceIn(0f, 0.95f)
 
-                if (spiralPull > 0.08f || warpProgress > 0.05f) {
-                    val prevAngle = angle - pt.trailArcRad * (0.6f + spiralPull * 1.6f)
-                    val prevRadius = if (warpProgress > 0.05f) {
-                        (radial * 0.76f).coerceAtLeast(4f)
+                if (spiralPull > 0.06f || warpProgress > 0.04f) {
+                    val prevAngle = angle - pt.trailArcRad * (0.7f + spiralPull * 1.8f)
+                    val prevRadius = if (warpProgress > 0.04f) {
+                        (radial * 0.72f).coerceAtLeast(4f)
                     } else {
-                        radial * 1.07f
+                        radial * 1.10f
                     }
-                    val tx = cx + cos(prevAngle) * prevRadius
-                    val ty = cy + sin(prevAngle) * prevRadius * (0.94f - 0.12f * singularityStrength)
+                    val tx = focalX + cos(prevAngle) * prevRadius
+                    val ty = focalY + sin(prevAngle) * prevRadius * (0.95f - 0.08f * singularityStrength)
                     drawLine(
-                        color = pColor.copy(alpha = particleAlpha * 0.62f),
+                        color = pColor.copy(alpha = particleAlpha * 0.70f),
                         start = Offset(tx, ty),
                         end = Offset(px, py),
-                        strokeWidth = pt.radiusDp.dp.toPx() * 0.85f,
+                        strokeWidth = pt.radiusDp.dp.toPx() * 0.95f,
                         cap = StrokeCap.Round
                     )
                 }
@@ -434,53 +627,105 @@ fun XSpaceBlackHoleIntroScreen(
                 )
             }
 
-            // Rotating tilted accretion disk + photon sphere + dark singularity core
+            // Particle-wave halo ring + spiral accretion vortex + pitch-black singularity core
             if (singularityStrength > 0.01f) {
-                val baseDiskRadius = minDim * (0.21f + 0.07f * singularityStrength) * (1f - 0.14f * suctionProgress) +
-                    diagonal * 0.68f * warpProgress
-                val ringTiltY = 0.42f + 0.58f * warpProgress
+                val baseDiskRadius = minDim * (0.20f + 0.11f * singularityStrength) * (1f - 0.12f * suctionProgress) +
+                    diagonal * 0.64f * warpProgress
+                val ringTiltY = 0.76f + 0.24f * warpProgress
 
-                // Outer violet-blue accretion swirl
-                rotate(degrees = p * 540f, pivot = Offset(cx, cy)) {
-                    drawOval(
-                        brush = Brush.sweepGradient(
-                            colors = listOf(
-                                CosmicBlue.copy(alpha = 0.08f),
-                                CosmicCyan.copy(alpha = 0.52f * singularityStrength),
-                                CosmicViolet.copy(alpha = 0.64f * singularityStrength),
-                                CosmicBlue.copy(alpha = 0.35f * singularityStrength),
-                                CosmicBlue.copy(alpha = 0.08f)
+                // Undulating dotted/wave outer plasma halo
+                val waveSegments = 64
+                waveRingPath.reset()
+                for (s in 0..waveSegments) {
+                    val theta = (s.toFloat() / waveSegments.toFloat()) * (2f * PI.toFloat())
+                    val ripple = 1f +
+                        0.085f * sin(theta * 5f - p * 18f) +
+                        0.055f * cos(theta * 9f + p * 24f)
+                    val rWave = baseDiskRadius * 1.48f * ripple
+                    val wx = focalX + cos(theta) * rWave
+                    val wy = focalY + sin(theta) * rWave * ringTiltY
+                    if (s == 0) waveRingPath.moveTo(wx, wy) else waveRingPath.lineTo(wx, wy)
+                    if (s < waveSegments && s % 2 == 0) {
+                        drawCircle(
+                            color = (if (s % 4 == 0) CosmicCyan else CosmicViolet).copy(
+                                alpha = (0.58f * singularityStrength * (1f - warpProgress * 0.8f)).coerceIn(0f, 1f)
                             ),
-                            center = Offset(cx, cy)
+                            radius = 1.6.dp.toPx(),
+                            center = Offset(wx, wy)
+                        )
+                    }
+                }
+                waveRingPath.close()
+                drawPath(
+                    path = waveRingPath,
+                    brush = Brush.sweepGradient(
+                        colors = listOf(
+                            CosmicBlue.copy(alpha = 0.35f * singularityStrength),
+                            CosmicCyan.copy(alpha = 0.65f * singularityStrength),
+                            CosmicViolet.copy(alpha = 0.60f * singularityStrength),
+                            CosmicMagenta.copy(alpha = 0.45f * singularityStrength),
+                            CosmicBlue.copy(alpha = 0.35f * singularityStrength)
                         ),
-                        topLeft = Offset(cx - baseDiskRadius * 1.55f, cy - baseDiskRadius * 1.55f * ringTiltY),
-                        size = Size(baseDiskRadius * 3.10f, baseDiskRadius * 3.10f * ringTiltY),
-                        style = Stroke(width = (10.dp.toPx() * (0.5f + 0.5f * singularityStrength)))
+                        center = Offset(focalX, focalY)
+                    ),
+                    style = Stroke(width = 2.6.dp.toPx())
+                )
+
+                // Logarithmic spiral accretion arms swirling into the black hole eye
+                val armCount = spiralArmPaths.size
+                val armSteps = 18
+                for (arm in 0 until armCount) {
+                    val path = spiralArmPaths[arm]
+                    path.reset()
+                    val armOffsetAngle = (arm.toFloat() / armCount.toFloat()) * (2f * PI.toFloat()) - p * 11.5f
+                    for (step in 0..armSteps) {
+                        val frac = step.toFloat() / armSteps.toFloat()
+                        val rArm = baseDiskRadius * (0.40f + 1.45f * (1f - frac))
+                        val thetaArm = armOffsetAngle + frac * 2.35f
+                        val ax = focalX + cos(thetaArm) * rArm
+                        val ay = focalY + sin(thetaArm) * rArm * ringTiltY
+                        if (step == 0) path.moveTo(ax, ay) else path.lineTo(ax, ay)
+                    }
+                    val armColor = when (arm % 3) {
+                        0 -> CosmicMagenta
+                        1 -> CosmicCyan
+                        else -> CosmicViolet
+                    }
+                    drawPath(
+                        path = path,
+                        color = armColor.copy(
+                            alpha = (0.42f * singularityStrength * (1f - warpProgress * 0.85f)).coerceIn(0f, 0.65f)
+                        ),
+                        style = Stroke(
+                            width = (3.4f - (arm % 2) * 1.1f).dp.toPx(),
+                            cap = StrokeCap.Round
+                        )
                     )
                 }
 
-                // Counter-rotating inner cyan-violet photon ring
-                rotate(degrees = -p * 760f, pivot = Offset(cx, cy)) {
+                // Glowing tilted inner cyan-violet photon ring
+                rotate(degrees = -p * 740f, pivot = Offset(focalX, focalY)) {
                     drawOval(
                         brush = Brush.sweepGradient(
                             colors = listOf(
-                                CosmicViolet.copy(alpha = 0.12f),
-                                CosmicCyan.copy(alpha = 0.78f * singularityStrength),
-                                Color.White.copy(alpha = 0.65f * singularityStrength),
-                                CosmicBlue.copy(alpha = 0.50f * singularityStrength),
-                                CosmicViolet.copy(alpha = 0.12f)
+                                CosmicViolet.copy(alpha = 0.16f),
+                                CosmicCyan.copy(alpha = 0.88f * singularityStrength),
+                                Color.White.copy(alpha = 0.72f * singularityStrength),
+                                CosmicMagenta.copy(alpha = 0.64f * singularityStrength),
+                                CosmicBlue.copy(alpha = 0.48f * singularityStrength),
+                                CosmicViolet.copy(alpha = 0.16f)
                             ),
-                            center = Offset(cx, cy)
+                            center = Offset(focalX, focalY)
                         ),
-                        topLeft = Offset(cx - baseDiskRadius * 1.10f, cy - baseDiskRadius * 1.10f * ringTiltY),
-                        size = Size(baseDiskRadius * 2.20f, baseDiskRadius * 2.20f * ringTiltY),
-                        style = Stroke(width = 4.5.dp.toPx())
+                        topLeft = Offset(focalX - baseDiskRadius * 0.92f, focalY - baseDiskRadius * 0.92f * ringTiltY),
+                        size = Size(baseDiskRadius * 1.84f, baseDiskRadius * 1.84f * ringTiltY),
+                        style = Stroke(width = 4.8.dp.toPx())
                     )
                 }
 
-                // Event horizon black core expanding during final warp transition
-                val coreRadius = (minDim * 0.11f * singularityStrength * (1f + 0.35f * suctionProgress)) +
-                    (diagonal * 0.62f * warpProgress.pow(1.4f))
+                // Event horizon core expanding during final warp transition
+                val coreRadius = (minDim * 0.115f * singularityStrength * (1f + 0.34f * suctionProgress)) +
+                    (diagonal * 0.64f * warpProgress.pow(1.45f))
 
                 // Soft horizon rim glow
                 drawCircle(
@@ -488,53 +733,93 @@ fun XSpaceBlackHoleIntroScreen(
                         colors = listOf(
                             Color.Black,
                             Color.Black,
-                            CosmicBlue.copy(alpha = 0.70f * singularityStrength),
-                            CosmicViolet.copy(alpha = 0.38f * singularityStrength),
+                            CosmicBlue.copy(alpha = 0.76f * singularityStrength),
+                            CosmicMagenta.copy(alpha = 0.42f * singularityStrength),
                             Color.Transparent
                         ),
-                        center = Offset(cx, cy),
-                        radius = (coreRadius * 1.55f).coerceAtLeast(1f)
+                        center = Offset(focalX, focalY),
+                        radius = (coreRadius * 1.62f).coerceAtLeast(1f)
                     ),
-                    radius = (coreRadius * 1.55f).coerceAtLeast(1f),
-                    center = Offset(cx, cy)
+                    radius = (coreRadius * 1.62f).coerceAtLeast(1f),
+                    center = Offset(focalX, focalY)
                 )
 
                 // Pure black singularity void
                 drawCircle(
                     color = Color.Black,
                     radius = coreRadius.coerceAtLeast(1f),
-                    center = Offset(cx, cy)
+                    center = Offset(focalX, focalY)
                 )
 
-                // Crisp event-horizon ring
+                // Crisp cyan photon horizon ring
                 drawCircle(
-                    color = CosmicCyan.copy(alpha = (0.72f * singularityStrength * (1f - warpProgress * 0.75f)).coerceIn(0f, 1f)),
+                    color = CosmicCyan.copy(alpha = (0.82f * singularityStrength * (1f - warpProgress * 0.78f)).coerceIn(0f, 1f)),
                     radius = coreRadius.coerceAtLeast(1f),
-                    center = Offset(cx, cy),
-                    style = Stroke(width = 2.2.dp.toPx())
+                    center = Offset(focalX, focalY),
+                    style = Stroke(width = 2.4.dp.toPx())
                 )
             }
 
-            // Controlled cinematic warp light burst (never blinding)
+            // Full-screen hyper-speed cosmic warp tunnel streaks
+            if (warpProgress > 0.01f) {
+                for (i in warpBeams.indices) {
+                    val beam = warpBeams[i]
+                    val beamColor = when (beam.colorIndex) {
+                        0 -> CosmicCyan
+                        1 -> CosmicMagenta
+                        2 -> CosmicBlue
+                        else -> Color.White
+                    }
+                    val travel = ((warpProgress * beam.speedFactor) % 1.0f)
+                    val innerR = diagonal * (beam.startFraction * 0.25f + travel * 0.38f)
+                    val outerR = innerR + diagonal * beam.lengthFraction * (0.35f + warpProgress * 0.85f)
+                    val startPt = Offset(
+                        x = focalX + cos(beam.angleRad) * innerR,
+                        y = focalY + sin(beam.angleRad) * innerR
+                    )
+                    val endPt = Offset(
+                        x = focalX + cos(beam.angleRad) * outerR,
+                        y = focalY + sin(beam.angleRad) * outerR
+                    )
+                    drawLine(
+                        brush = Brush.linearGradient(
+                            colors = listOf(
+                                Color.Transparent,
+                                beamColor.copy(alpha = (0.78f * warpProgress).coerceIn(0f, 0.88f)),
+                                Color.White.copy(alpha = (0.55f * warpProgress).coerceIn(0f, 0.65f))
+                            ),
+                            start = startPt,
+                            end = endPt
+                        ),
+                        start = startPt,
+                        end = endPt,
+                        strokeWidth = beam.widthDp.dp.toPx() * (0.7f + 0.8f * warpProgress),
+                        cap = StrokeCap.Round
+                    )
+                }
+            }
+
+            // Controlled luminous portal flash peak as X Space opens
             if (burstAlpha > 0.005f) {
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(
+                            Color.White.copy(alpha = burstAlpha * 0.85f),
                             CosmicCyan.copy(alpha = burstAlpha),
-                            CosmicBlue.copy(alpha = burstAlpha * 0.75f),
-                            CosmicViolet.copy(alpha = burstAlpha * 0.45f),
+                            CosmicMagenta.copy(alpha = burstAlpha * 0.58f),
+                            CosmicBlue.copy(alpha = burstAlpha * 0.45f),
                             Color.Transparent
                         ),
-                        center = Offset(cx, cy),
-                        radius = diagonal * (0.28f + 0.55f * warpProgress)
+                        center = Offset(focalX, focalY),
+                        radius = diagonal * (0.30f + 0.60f * warpProgress)
                     ),
-                    radius = diagonal * (0.28f + 0.55f * warpProgress),
-                    center = Offset(cx, cy)
+                    radius = diagonal * (0.30f + 0.60f * warpProgress),
+                    center = Offset(focalX, focalY)
                 )
             }
         }
 
-        // Layer 2: Centered Metallic Turbo X Logo + Neon Glow + Light Sweep + Absorption Motion
+        // Layer 2: Centered "TURBO X" Logo + Metallic Sweep + Suction Pull into 'X' Singularity
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -546,26 +831,36 @@ fun XSpaceBlackHoleIntroScreen(
                 verticalArrangement = Arrangement.Center,
                 modifier = Modifier
                     .padding(bottom = if (isLandscape) 12.dp else 28.dp)
+                    .onGloballyPositioned { coords ->
+                        if (suctionProgress < 0.01f) {
+                            val pos = coords.positionInRoot() - rootOriginInRoot
+                            logoColumnCenterLocal = Offset(
+                                x = pos.x + coords.size.width * 0.5f,
+                                y = pos.y + coords.size.height * 0.5f
+                            )
+                        }
+                    }
+                    .graphicsLayer {
+                        alpha = logoAlpha
+                        translationX = pullDelta.x
+                        translationY = pullDelta.y
+                        scaleX = logoScaleX
+                        scaleY = logoScaleY
+                        rotationZ = logoRotation
+                    }
             ) {
                 Box(
                     contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .size(baseLogoSize * 1.45f)
-                        .graphicsLayer {
-                            alpha = logoAlpha
-                            scaleX = logoScaleX
-                            scaleY = logoScaleY
-                            rotationZ = logoRotation
-                        }
+                    modifier = Modifier.size(baseLogoSize * 1.42f)
                 ) {
-                    // Neon blue/purple emblem aura
+                    // Neon cyan/magenta emblem aura
                     Canvas(modifier = Modifier.fillMaxSize()) {
                         val r = size.minDimension * 0.48f
                         drawCircle(
                             brush = Brush.radialGradient(
                                 colors = listOf(
-                                    CosmicBlue.copy(alpha = 0.45f * logoFadeIn),
-                                    CosmicViolet.copy(alpha = 0.25f * logoFadeIn),
+                                    CosmicCyan.copy(alpha = 0.44f * logoFadeIn),
+                                    CosmicMagenta.copy(alpha = 0.24f * logoFadeIn),
                                     Color.Transparent
                                 )
                             ),
@@ -573,13 +868,12 @@ fun XSpaceBlackHoleIntroScreen(
                         )
                     }
 
-                    // Existing original Turbo X emblem mark
                     TurboXLogoMark(
                         accentColor = CosmicCyan,
                         modifier = Modifier.size(baseLogoSize)
                     )
 
-                    // Diagonal metallic light sweep across the logo
+                    // Diagonal metallic light sweep across the emblem
                     if (sweepProgress in 0.01f..0.99f) {
                         Canvas(
                             modifier = Modifier
@@ -593,8 +887,8 @@ fun XSpaceBlackHoleIntroScreen(
                                 brush = Brush.linearGradient(
                                     colors = listOf(
                                         Color.Transparent,
-                                        CosmicSilver.copy(alpha = 0.58f),
-                                        CosmicCyan.copy(alpha = 0.72f),
+                                        CosmicSilver.copy(alpha = 0.62f),
+                                        CosmicCyan.copy(alpha = 0.78f),
                                         Color.Transparent
                                     ),
                                     start = Offset(bandX - w * 0.22f, 0f),
@@ -610,26 +904,39 @@ fun XSpaceBlackHoleIntroScreen(
 
                 Spacer(modifier = Modifier.height(if (isLandscape) 4.dp else 10.dp))
 
+                val brandText = stringResource(R.string.xspace_intro_brand)
                 Text(
-                    text = stringResource(R.string.xspace_intro_brand),
+                    text = brandText,
                     style = MaterialTheme.typography.headlineMedium.copy(
                         fontFamily = RajdhaniFontFamily,
                         fontWeight = FontWeight.Bold,
-                        fontSize = if (isCompactWidth || isLandscape) 22.sp else 28.sp,
-                        letterSpacing = 5.sp
+                        fontSize = if (isCompactWidth || isLandscape) 24.sp else 32.sp,
+                        letterSpacing = 6.sp
                     ),
                     color = CosmicSilver,
-                    modifier = Modifier.alpha((logoAlpha * (1f - warpProgress)).coerceIn(0f, 1f))
+                    onTextLayout = { layout ->
+                        if (suctionProgress < 0.01f && brandText.isNotEmpty()) {
+                            xGlyphLocalCenter = layout.getBoundingBox(brandText.lastIndex).center
+                        }
+                    },
+                    modifier = Modifier
+                        .onGloballyPositioned { coords ->
+                            if (suctionProgress < 0.01f) {
+                                brandTextPosInRoot = coords.positionInRoot()
+                            }
+                        }
+                        .alpha((logoAlpha * (1f - warpProgress)).coerceIn(0f, 1f))
                 )
+                Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = stringResource(R.string.xspace_intro_subtitle),
                     style = MaterialTheme.typography.labelMedium.copy(
                         fontFamily = RajdhaniFontFamily,
                         fontWeight = FontWeight.SemiBold,
-                        letterSpacing = 3.2.sp
+                        letterSpacing = 3.4.sp
                     ),
                     color = CosmicCyan,
-                    modifier = Modifier.alpha((logoAlpha * 0.9f * (1f - warpProgress)).coerceIn(0f, 1f))
+                    modifier = Modifier.alpha((logoAlpha * 0.92f * (1f - warpProgress)).coerceIn(0f, 1f))
                 )
             }
         }
@@ -745,7 +1052,7 @@ fun XSpaceBlackHoleIntroScreen(
                             .height(3.dp)
                             .background(
                                 Brush.horizontalGradient(
-                                    colors = listOf(CosmicBlue, CosmicViolet, CosmicCyan)
+                                    colors = listOf(CosmicBlue, CosmicMagenta, CosmicCyan)
                                 )
                             )
                     )
@@ -753,6 +1060,10 @@ fun XSpaceBlackHoleIntroScreen(
             }
         }
     }
+}
+
+private fun lerp(start: Float, end: Float, fraction: Float): Float {
+    return start + (end - start) * fraction.coerceIn(0f, 1f)
 }
 
 private fun easeOutCubic(x: Float): Float {

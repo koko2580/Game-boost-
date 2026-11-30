@@ -3,6 +3,7 @@ package com.example
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.graphics.Color as AndroidColor
+import android.os.Build
 import android.os.Bundle
 import android.view.Choreographer
 import android.view.WindowManager
@@ -124,6 +125,15 @@ class MainActivity : ComponentActivity() {
             statusBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT)
         )
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            window.attributes = window.attributes.apply {
+                layoutInDisplayCutoutMode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                } else {
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                }
+            }
+        }
         setContent {
             val viewModel: GameTurboViewModel = viewModel()
             val settings by viewModel.settings.collectAsStateWithLifecycle()
@@ -254,8 +264,9 @@ class MainActivity : ComponentActivity() {
 
                     var systemBarsHidden by remember { mutableStateOf(false) }
                     LaunchedEffect(settings.screenScalingWide, currentRoute) {
-                        val shouldHide = settings.screenScalingWide || currentRoute == ROUTE_X_SPACE_INTRO
-                        if (shouldHide != systemBarsHidden) {
+                        val isXSpaceImmersive = currentRoute == ROUTE_X_SPACE_INTRO || currentRoute == ROUTE_X_GAME_SPACE
+                        val shouldHide = settings.screenScalingWide || isXSpaceImmersive
+                        if (shouldHide != systemBarsHidden || isXSpaceImmersive) {
                             val controller = WindowCompat.getInsetsController(window, window.decorView)
                             controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
                             if (shouldHide) {
@@ -338,7 +349,11 @@ class MainActivity : ComponentActivity() {
                             )
                         }
 
-                        composable(ROUTE_X_SPACE_INTRO) {
+                        composable(
+                            route = ROUTE_X_SPACE_INTRO,
+                            enterTransition = { fadeIn(tween(220)) },
+                            exitTransition = { fadeOut(tween(320)) }
+                        ) {
                             XSpaceBlackHoleIntroScreen(
                                 settings = settings,
                                 onToggleMute = { soundEnabled ->
@@ -390,7 +405,11 @@ class MainActivity : ComponentActivity() {
                             )
                         }
 
-                        composable(ROUTE_X_GAME_SPACE) {
+                        composable(
+                            route = ROUTE_X_GAME_SPACE,
+                            enterTransition = { fadeIn(tween(340)) },
+                            exitTransition = { fadeOut(tween(220)) }
+                        ) {
                             TurboXGamingPanel(
                                 settings = settings,
                                 telemetry = telemetry,
