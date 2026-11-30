@@ -96,6 +96,9 @@ class PerformanceTuningEngine(private val context: Context) {
     @Volatile
     private var threeFingerGuardEnabled: Boolean = false
 
+    private var lastMinimalPostProc: Boolean? = null
+    private var lastSustainedActive: Boolean? = null
+
     fun isThreeFingerGuardEnabled(): Boolean = threeFingerGuardEnabled
 
     fun shouldBlockMultiFingerGesture(pointerCount: Int, guardEnabled: Boolean = threeFingerGuardEnabled): Boolean {
@@ -553,7 +556,7 @@ class PerformanceTuningEngine(private val context: Context) {
                 settings.increaseGpuPerformance ||
                 settings.highPerfFpsControl ||
                 settings.optimizeFramePacing
-            if (forceHwAccel) {
+            if (forceHwAccel && (window.attributes.flags and WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED) == 0) {
                 window.addFlags(WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED)
             }
 
@@ -597,10 +600,15 @@ class PerformanceTuningEngine(private val context: Context) {
 
             // 3. Minimal Post-Processing for low-jitter Frame Pacing (API 30+)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                runCatching {
-                    window.setPreferMinimalPostProcessing(settings.optimizeFramePacing)
-                    minimalPostProc = settings.optimizeFramePacing
+                if (lastMinimalPostProc != settings.optimizeFramePacing &&
+                    (lastMinimalPostProc != null || settings.optimizeFramePacing)
+                ) {
+                    runCatching {
+                        window.setPreferMinimalPostProcessing(settings.optimizeFramePacing)
+                        lastMinimalPostProc = settings.optimizeFramePacing
+                    }
                 }
+                minimalPostProc = settings.optimizeFramePacing
             }
 
             // 4. Wide Color Gamut when GPU performance boost is enabled (API 26+)
@@ -620,7 +628,10 @@ class PerformanceTuningEngine(private val context: Context) {
             val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
             if (pm != null && pm.isSustainedPerformanceModeSupported) {
                 val useSustained = settings.sustainedPerformanceMode
-                window.setSustainedPerformanceMode(useSustained)
+                if (lastSustainedActive != useSustained && (lastSustainedActive != null || useSustained)) {
+                    window.setSustainedPerformanceMode(useSustained)
+                    lastSustainedActive = useSustained
+                }
                 sustainedApplied = useSustained
             }
 
@@ -741,9 +752,11 @@ class PerformanceTuningEngine(private val context: Context) {
                 val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
                 if (pm != null && pm.isSustainedPerformanceModeSupported) {
                     window.setSustainedPerformanceMode(false)
+                    lastSustainedActive = false
                 }
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                     window.setPreferMinimalPostProcessing(false)
+                    lastMinimalPostProc = false
                 }
             }
         }

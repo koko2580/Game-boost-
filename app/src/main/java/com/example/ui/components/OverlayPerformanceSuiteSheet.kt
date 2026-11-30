@@ -17,8 +17,10 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -159,7 +161,9 @@ internal fun OverlayPerformanceSuiteSheet(
                     .clip(RoundedCornerShape(18.dp))
                     .background(ObsidianVoid.copy(alpha = 0.98f))
                     .border(1.5.dp, accent.copy(alpha = 0.8f), RoundedCornerShape(18.dp))
-                    .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
+                    .pointerInput(Unit) {
+                        detectTapGestures { /* shield sheet surface from dismissing via scrim without merging child scroll semantics */ }
+                    }
                     .padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {

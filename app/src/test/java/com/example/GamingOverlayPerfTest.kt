@@ -371,17 +371,17 @@ class GamingOverlayPerfTest {
 
         // 5. Frame Drop Protection
         composeTestRule.onNodeWithTag("perf_tab_FRAME_DROP").performScrollTo().performClick()
-        composeTestRule.onNodeWithTag("frame_drop_mitigate_btn").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("frame_drop_mitigate_btn").performScrollTo().assertIsDisplayed()
 
         // 6. FPS Optimization
         composeTestRule.onNodeWithTag("perf_tab_FPS_OPT").performScrollTo().performClick()
-        composeTestRule.onNodeWithTag("fps_opt_card_60").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("fps_opt_card_120").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("fps_opt_card_60").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("fps_opt_card_120").performScrollTo().assertIsDisplayed()
 
         // 7. High FPS Mode
         composeTestRule.onNodeWithTag("perf_tab_HIGH_FPS").performScrollTo().performClick()
-        composeTestRule.onAllNodesWithText("High FPS Mode").onFirst().assertIsDisplayed()
-        composeTestRule.onNodeWithTag("high_fps_chip_90").assertIsDisplayed()
+        composeTestRule.onAllNodesWithText("High FPS Mode").onFirst().performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("high_fps_chip_90").performScrollTo().assertIsDisplayed()
 
         // Close drawer cleanly
         composeTestRule.onNodeWithTag("perf_suite_close_btn").performClick()

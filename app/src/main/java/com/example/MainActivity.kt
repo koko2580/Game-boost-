@@ -44,6 +44,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -100,6 +101,7 @@ import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.TurboGameXTheme
 import com.example.viewmodel.GameTurboViewModel
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 private const val ROUTE_LAUNCHER = "launcher"
@@ -229,9 +231,12 @@ class MainActivity : ComponentActivity() {
                 viewModel.syncWindowPerformance(this@MainActivity)
             }
             LaunchedEffect(settings.lockBrightness, brightness) {
+                val targetBrightness = if (settings.lockBrightness) brightness else WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
                 val lp = window.attributes
-                lp.screenBrightness = if (settings.lockBrightness) brightness else WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
-                window.attributes = lp
+                if (abs(lp.screenBrightness - targetBrightness) > 0.001f) {
+                    lp.screenBrightness = targetBrightness
+                    window.attributes = lp
+                }
             }
             val touchConfig = remember(performanceStatus) {
                 TurboTouchConfig(
@@ -247,22 +252,30 @@ class MainActivity : ComponentActivity() {
                     val backStackEntry by navController.currentBackStackEntryAsState()
                     val currentRoute = backStackEntry?.destination?.route
 
+                    var systemBarsHidden by remember { mutableStateOf(false) }
                     LaunchedEffect(settings.screenScalingWide, currentRoute) {
-                        val controller = WindowCompat.getInsetsController(window, window.decorView)
-                        controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-                        if (settings.screenScalingWide || currentRoute == ROUTE_X_SPACE_INTRO) {
-                            controller.hide(WindowInsetsCompat.Type.systemBars())
-                        } else {
-                            controller.show(WindowInsetsCompat.Type.systemBars())
+                        val shouldHide = settings.screenScalingWide || currentRoute == ROUTE_X_SPACE_INTRO
+                        if (shouldHide != systemBarsHidden) {
+                            val controller = WindowCompat.getInsetsController(window, window.decorView)
+                            controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                            if (shouldHide) {
+                                controller.hide(WindowInsetsCompat.Type.systemBars())
+                            } else {
+                                controller.show(WindowInsetsCompat.Type.systemBars())
+                            }
+                            systemBarsHidden = shouldHide
                         }
                     }
 
                     LaunchedEffect(settings.rotationLock, currentRoute) {
-                        requestedOrientation = when {
+                        val targetOrientation = when {
                             settings.rotationLock -> ActivityInfo.SCREEN_ORIENTATION_LOCKED
                             currentRoute == ROUTE_X_GAME_SPACE -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
                             currentRoute == ROUTE_X_SPACE_INTRO -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
                             else -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                        }
+                        if (requestedOrientation != targetOrientation) {
+                            requestedOrientation = targetOrientation
                         }
                     }
 

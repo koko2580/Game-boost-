@@ -84,7 +84,7 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
 
     val performanceStatus: StateFlow<PerformanceEngineStatus> = hardware.performanceEngine.status
 
-    private val _securityAudit = MutableStateFlow(repo.securityGuard.runSecurityAudit())
+    private val _securityAudit = MutableStateFlow(SecurityAuditReport())
     val securityAudit: StateFlow<SecurityAuditReport> = _securityAudit.asStateFlow()
 
     private val _installedApps = MutableStateFlow<List<InstalledAppInfo>>(emptyList())
@@ -194,6 +194,10 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
             repo.settingsFlow.first()
             _prefsLoaded.value = true
         }
+        viewModelScope.launch(Dispatchers.Default) {
+            hardware.performanceEngine.queryGpuPipelineInfo()
+            _securityAudit.value = repo.securityGuard.runSecurityAudit()
+        }
         PerformanceSessionService.onExternalStopRequested = {
             deactivateSuperHighPerformance("Stopped via session notification")
         }
@@ -276,8 +280,11 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
-    fun syncWindowPerformance(activity: Activity) {
+    suspend fun syncWindowPerformance(activity: Activity) {
         val t = _telemetry.value
+        withContext(Dispatchers.Default) {
+            hardware.performanceEngine.queryGpuPipelineInfo()
+        }
         hardware.performanceEngine.applyProfile(
             settings = settings.value,
             supportedRates = t.supportedRefreshRates,
@@ -374,6 +381,7 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
 
     private fun startTelemetryLoop() {
         viewModelScope.launch {
+            delay(250L)
             while (true) {
                 if (!_isUiActive.value) {
                     _isUiActive.first { it }
