@@ -10,13 +10,16 @@ import androidx.lifecycle.viewModelScope
 import com.example.TurboGameApplication
 import com.example.ads.AdMobManager
 import com.example.data.AD_REWARD_DURATION_MS
+import com.example.data.AudioFxEngineStatus
 import com.example.data.BoostStepId
 import com.example.data.BoostStepStatus
 import com.example.data.ControlPanelLayout
 import com.example.data.CpuMode
 import com.example.data.CpuUnitFormat
+import com.example.data.CrosshairColorOption
 import com.example.data.CrosshairStyle
 import com.example.data.EqPreset
+import com.example.data.GameAudioEnhancer
 import com.example.data.GamePanelStyle
 import com.example.data.GameSessionRecord
 import com.example.data.GameTurboPreferencesRepository
@@ -30,6 +33,10 @@ import com.example.data.OneTapStepResult
 import com.example.data.PerformanceEngineStatus
 import com.example.data.PermissionStatus
 import com.example.data.ScreenColorMode
+import com.example.data.StorageCleanPhase
+import com.example.data.StorageCleanUiState
+import com.example.data.StoragePressureCleaner
+import com.example.data.StorageRamHealthSnapshot
 import com.example.data.SystemHardwareController
 import com.example.data.WallpaperTheme
 import com.example.data.ScreenshotHelper
@@ -173,6 +180,17 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
     val overlayPerfController = GamingOverlayPerfController(hardware)
     val overlayPerfState: StateFlow<GamingOverlayPerfUiState> = overlayPerfController.uiState
 
+    val storageCleaner = StoragePressureCleaner(application, hardware)
+    private val _storageRamHealth = MutableStateFlow(StorageRamHealthSnapshot())
+    val storageRamHealth: StateFlow<StorageRamHealthSnapshot> = _storageRamHealth.asStateFlow()
+
+    private val _storageCleanState = MutableStateFlow(StorageCleanUiState())
+    val storageCleanState: StateFlow<StorageCleanUiState> = _storageCleanState.asStateFlow()
+    private var storageCleanJob: Job? = null
+
+    private val _audioFxStatus = MutableStateFlow(AudioFxEngineStatus())
+    val audioFxStatus: StateFlow<AudioFxEngineStatus> = _audioFxStatus.asStateFlow()
+
     private val _showSuperPerfWarningDialog = MutableStateFlow(false)
     val showSuperPerfWarningDialog: StateFlow<Boolean> = _showSuperPerfWarningDialog.asStateFlow()
 
@@ -191,8 +209,24 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
 
     init {
         viewModelScope.launch {
-            repo.settingsFlow.first()
+            val loaded = repo.settingsFlow.first()
             _prefsLoaded.value = true
+            _audioFxStatus.value = AudioFxEngineStatus(
+                engineType = if (loaded.effectSoundEnabled && loaded.eqPreset != EqPreset.OFF) {
+                    "Ready (${loaded.eqPreset.label})"
+                } else "Standard Bypass",
+                activePreset = loaded.eqPreset,
+                footstepsBoostDb = loaded.footstepsBoostDb,
+                limiterEnabled = loaded.audioLimiterEnabled,
+                bandGainsDb = GameAudioEnhancer.computeBandGainsDb(
+                    enabled = loaded.effectSoundEnabled,
+                    preset = loaded.eqPreset,
+                    footstepsBoostDb = loaded.footstepsBoostDb,
+                    limiterEnabled = loaded.audioLimiterEnabled
+                ),
+                hardwareApplied = false
+            )
+            refreshStorageHealth()
         }
         viewModelScope.launch(Dispatchers.Default) {
             hardware.performanceEngine.queryGpuPipelineInfo()
@@ -1215,14 +1249,161 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
         val current = settings.value
         val nextPreset = entries[(current.eqPreset.ordinal + 1) % entries.size]
         val enabled = nextPreset != EqPreset.OFF
-        val applied = hardware.audioEnhancer.applyEqPreset(enabled, nextPreset)
-        if (enabled) hardware.audioEnhancer.playTacticalTone()
-        updateSettings { it.copy(effectSoundEnabled = enabled, eqPreset = nextPreset) }
-        showStatus(
-            if (enabled) {
-                if (applied) "Audio EQ: ${nextPreset.label}" else "Profile: ${nextPreset.label} (System EQ active)"
-            } else "Effect Sound: Standard"
+        applyAudioProConfig(
+            enabled = enabled,
+            preset = nextPreset,
+            footstepsBoostDb = current.footstepsBoostDb,
+            limiterEnabled = current.audioLimiterEnabled,
+            playTestTone = enabled
         )
+    }
+
+    fun applyAudioProConfig(
+        enabled: Boolean,
+        preset: EqPreset,
+        footstepsBoostDb: Float,
+        limiterEnabled: Boolean,
+        playTestTone: Boolean = false
+    ) {
+        val clampedBoost = footstepsBoostDb.coerceIn(0f, 8f)
+        val fxStatus = hardware.audioEnhancer.applyMultiBandProfile(
+            enabled = enabled,
+            preset = preset,
+            footstepsBoostDb = clampedBoost,
+            limiterEnabled = limiterEnabled
+        )
+        _audioFxStatus.value = fxStatus
+        if (playTestTone && enabled && preset != EqPreset.OFF) {
+            hardware.audioEnhancer.playTacticalTone()
+        }
+        updateSettings {
+            it.copy(
+                effectSoundEnabled = enabled,
+                eqPreset = preset,
+                footstepsBoostDb = clampedBoost,
+                audioLimiterEnabled = limiterEnabled
+            )
+        }
+        showStatus(
+            if (enabled && preset != EqPreset.OFF) {
+                "Audio Pro: ${preset.label} (+${String.format(java.util.Locale.US, "%.1f", clampedBoost)}dB)"
+            } else {
+                "Effect Sound: Standard"
+            }
+        )
+    }
+
+    fun playAudioProTestTone() {
+        hardware.audioEnhancer.pulseHaptic(false)
+        hardware.audioEnhancer.playTacticalTone()
+    }
+
+    fun updateCrosshairStyle(style: CrosshairStyle) {
+        hardware.audioEnhancer.pulseHaptic(false)
+        updateSettings { it.copy(crosshairStyle = style) }
+        showStatus("Crosshair: ${style.label}")
+    }
+
+    fun updateCrosshairConfig(
+        style: CrosshairStyle? = null,
+        colorIndex: Int? = null,
+        sizeDp: Float? = null,
+        opacity: Float? = null,
+        offsetX: Int? = null,
+        offsetY: Int? = null
+    ) {
+        updateSettings { cur ->
+            cur.copy(
+                crosshairStyle = style ?: cur.crosshairStyle,
+                crosshairColorIndex = (colorIndex ?: cur.crosshairColorIndex).coerceIn(0, CrosshairColorOption.entries.lastIndex),
+                crosshairSizeDp = (sizeDp ?: cur.crosshairSizeDp).coerceIn(32f, 76f),
+                crosshairOpacity = (opacity ?: cur.crosshairOpacity).coerceIn(0.35f, 1f),
+                crosshairOffsetX = (offsetX ?: cur.crosshairOffsetX).coerceIn(-40, 40),
+                crosshairOffsetY = (offsetY ?: cur.crosshairOffsetY).coerceIn(-40, 40)
+            )
+        }
+    }
+
+    fun resetCrosshairConfig() {
+        hardware.audioEnhancer.pulseHaptic(false)
+        updateSettings {
+            it.copy(
+                crosshairColorIndex = 0,
+                crosshairSizeDp = 48f,
+                crosshairOpacity = 0.92f,
+                crosshairOffsetX = 0,
+                crosshairOffsetY = 0
+            )
+        }
+        showStatus("Crosshair alignment reset to center")
+    }
+
+    fun toggleEdgeMistouchGuard(enabled: Boolean? = null) {
+        hardware.audioEnhancer.pulseHaptic(false)
+        val next = enabled ?: !settings.value.edgeMistouchGuard
+        updateSettings { it.copy(edgeMistouchGuard = next) }
+        showStatus(if (next) "Edge Mistouch Guard ON (System swipe suppressed)" else "Edge Mistouch Guard OFF")
+    }
+
+    fun setAfkDimmerActive(active: Boolean) {
+        hardware.audioEnhancer.pulseHaptic(false)
+        updateSettings { it.copy(afkDimmerActive = active) }
+        if (active) {
+            showStatus("AFK OLED Battery Saver active — Slide pill to wake")
+        }
+    }
+
+    fun refreshStorageHealth() {
+        viewModelScope.launch {
+            val snap = storageCleaner.inspectHealth()
+            _storageRamHealth.value = snap
+        }
+    }
+
+    fun runPreLaunchStorageClean(stepDelayMs: Long = 220L) {
+        hardware.audioEnhancer.pulseHaptic(true)
+        storageCleanJob?.cancel()
+        storageCleanJob = viewModelScope.launch {
+            _storageCleanState.value = StorageCleanUiState(
+                isVisible = true,
+                phase = StorageCleanPhase.SCANNING,
+                progress = 0.1f,
+                beforeSnapshot = _storageRamHealth.value
+            )
+            val s = settings.value
+            val allPkgs = _installedApps.value.map { it.packageName }
+            val result = storageCleaner.runPreLaunchClean(
+                protectedPackages = s.addedGamePackages,
+                allKnownPackages = allPkgs,
+                backgroundLimitIndex = s.backgroundLimitIndex,
+                cacheLimitIndex = s.cacheLimitIndex,
+                stepDelayMs = stepDelayMs
+            ) { phase, prog, beforeSnap ->
+                _storageCleanState.value = _storageCleanState.value.copy(
+                    isVisible = true,
+                    phase = phase,
+                    progress = prog,
+                    beforeSnapshot = beforeSnap ?: _storageCleanState.value.beforeSnapshot
+                )
+            }
+            _storageCleanState.value = result
+            result.afterSnapshot?.let { _storageRamHealth.value = it }
+            updateSettings { cur ->
+                cur.copy(
+                    lastFreedMb = result.freedRamMb.coerceAtLeast(cur.lastFreedMb),
+                    lastStorageFreedKb = result.freedStorageKb,
+                    lastStorageCleanedAtMs = System.currentTimeMillis()
+                )
+            }
+            hardware.audioEnhancer.playTacticalTone()
+            showStatus("Pre-Launch Ready • Cleared ${result.freedStorageKb} KB cache & +${result.freedRamMb} MB RAM")
+        }
+    }
+
+    fun dismissStorageCleanDialog() {
+        storageCleanJob?.cancel()
+        storageCleanJob = null
+        _storageCleanState.value = _storageCleanState.value.copy(isVisible = false)
     }
 
     fun cycleFrameRate() {
@@ -1615,7 +1796,13 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
             )
         }
         if (next) {
-            hardware.audioEnhancer.applyEqPreset(true, settings.value.eqPreset)
+            val cur = settings.value
+            _audioFxStatus.value = hardware.audioEnhancer.applyMultiBandProfile(
+                enabled = true,
+                preset = cur.eqPreset,
+                footstepsBoostDb = cur.footstepsBoostDb,
+                limiterEnabled = cur.audioLimiterEnabled
+            )
             performBoost()
         } else {
             showStatus("Turbo X Overdrive Disengaged")
@@ -1968,7 +2155,12 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
             hardware.setAutoRotate(false)
         }
         if (s.effectSoundEnabled && s.eqPreset != EqPreset.OFF) {
-            hardware.audioEnhancer.applyEqPreset(true, s.eqPreset)
+            _audioFxStatus.value = hardware.audioEnhancer.applyMultiBandProfile(
+                enabled = true,
+                preset = s.eqPreset,
+                footstepsBoostDb = s.footstepsBoostDb,
+                limiterEnabled = s.audioLimiterEnabled
+            )
         }
         val t = _telemetry.value
         hardware.performanceEngine.applyProfile(

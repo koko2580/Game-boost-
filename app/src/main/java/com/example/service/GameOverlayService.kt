@@ -42,6 +42,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -72,18 +73,25 @@ import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.example.MainActivity
 import com.example.R
 import com.example.TurboGameApplication
+import com.example.data.AudioFxEngineStatus
 import com.example.data.ControlPanelLayout
 import com.example.data.CpuMode
+import com.example.data.CrosshairColorOption
 import com.example.data.CrosshairStyle
 import com.example.data.EqPreset
+import com.example.data.GameAudioEnhancer
 import com.example.data.GameTurboPreferencesRepository
 import com.example.data.GameTurboSettings
 import com.example.data.GamingOverlayPerfController
 import com.example.data.HardwareTelemetry
 import com.example.data.ScreenColorMode
+import com.example.data.StoragePressureCleaner
+import com.example.data.StorageRamHealthSnapshot
 import com.example.data.SystemHardwareController
 import com.example.network.NetworkGateMonitor
+import com.example.ui.components.AfkDimmerOverlay
 import com.example.ui.components.CrosshairOverlay
+import com.example.ui.components.EdgeMistouchGuardOverlay
 import com.example.ui.components.GamePanelOverlayContent
 import com.example.ui.components.OverlayCallbacks
 import com.example.ui.theme.CrimsonTurbo
@@ -126,6 +134,7 @@ class GameOverlayService : Service() {
     private lateinit var repo: GameTurboPreferencesRepository
     private lateinit var hardware: SystemHardwareController
     private lateinit var overlayPerfController: GamingOverlayPerfController
+    private lateinit var storageCleaner: StoragePressureCleaner
     private var networkMonitor: NetworkGateMonitor? = null
     private var controlView: ComposeView? = null
     private var hudPassThroughView: ComposeView? = null
@@ -142,6 +151,8 @@ class GameOverlayService : Service() {
     private val volumeFlow = MutableStateFlow(0.5f)
     private val stopwatchSecFlow = MutableStateFlow(0L)
     private val stopwatchRunningFlow = MutableStateFlow(false)
+    private val storageHealthFlow = MutableStateFlow(StorageRamHealthSnapshot())
+    private val audioFxStatusFlow = MutableStateFlow(AudioFxEngineStatus())
 
     private var lastFrameNs = 0L
     private var windowStartNs = 0L
@@ -198,7 +209,11 @@ class GameOverlayService : Service() {
         repo = GameTurboPreferencesRepository(applicationContext)
         hardware = SystemHardwareController(applicationContext)
         overlayPerfController = GamingOverlayPerfController(hardware)
+        storageCleaner = StoragePressureCleaner(applicationContext, hardware)
         networkMonitor = NetworkGateMonitor(applicationContext)
+        serviceScope.launch {
+            storageHealthFlow.value = storageCleaner.inspectHealth()
+        }
 
         createNotificationChannel()
         val notification = buildNotification()
@@ -432,9 +447,32 @@ class GameOverlayService : Service() {
                 val statusMsg by statusMsgFlow.collectAsState()
                 val perfStatus by hardware.performanceEngine.status.collectAsState()
                 val overlayPerfState by overlayPerfController.uiState.collectAsState()
+                val audioFxStatus by audioFxStatusFlow.collectAsState()
+                val storageHealth by storageHealthFlow.collectAsState()
+                val ownAppInForeground by TurboGameApplication.isForegroundAppFlow.collectAsState()
+                val showServiceDimmer = settings.afkDimmerActive && !ownAppInForeground
+
+                LaunchedEffect(showServiceDimmer, settings.controlPanelLayout) {
+                    val view = controlView ?: return@LaunchedEffect
+                    val wantFull = isExpanded || showServiceDimmer
+                    val params = createControlParams(expanded = wantFull, layout = settings.controlPanelLayout)
+                    val (_, supportedRates) = hardware.readDisplayRefreshInfo()
+                    hardware.performanceEngine.applyToOverlayWindowParams(params, latestSettings, supportedRates, view)
+                    controlLayoutParams = params
+                    runCatching { windowManager.updateViewLayout(view, params) }
+                }
 
                 TurboGameXTheme(wallpaperTheme = settings.wallpaperTheme) {
-                    if (isExpanded) {
+                    if (showServiceDimmer) {
+                        AfkDimmerOverlay(
+                            visible = true,
+                            telemetry = telemetry,
+                            settings = settings,
+                            onUnlock = {
+                                serviceScope.launch { repo.updateSettings { it.copy(afkDimmerActive = false) } }
+                            }
+                        )
+                    } else if (isExpanded) {
                         GamePanelOverlayContent(
                             settings = settings,
                             telemetry = telemetry,
@@ -447,7 +485,9 @@ class GameOverlayService : Service() {
                             statusMessage = statusMsg,
                             callbacks = createCallbacks(settings),
                             performanceStatus = perfStatus,
-                            overlayPerfState = overlayPerfState
+                            overlayPerfState = overlayPerfState,
+                            audioFxStatus = audioFxStatus,
+                            storageHealth = storageHealth
                         )
                     } else {
                         FloatingTriggerHandle(
@@ -713,12 +753,18 @@ class GameOverlayService : Service() {
             val entries = EqPreset.entries
             val nextPreset = entries[(settings.eqPreset.ordinal + 1) % entries.size]
             val enabled = nextPreset != EqPreset.OFF
-            hardware.audioEnhancer.applyEqPreset(enabled, nextPreset)
+            val fx = hardware.audioEnhancer.applyMultiBandProfile(
+                enabled = enabled,
+                preset = nextPreset,
+                footstepsBoostDb = settings.footstepsBoostDb,
+                limiterEnabled = settings.audioLimiterEnabled
+            )
+            audioFxStatusFlow.value = fx
             if (enabled) hardware.audioEnhancer.playTacticalTone()
             serviceScope.launch {
                 repo.updateSettings { it.copy(effectSoundEnabled = enabled, eqPreset = nextPreset) }
             }
-            showTransientStatus("Audio EQ: ${nextPreset.label}")
+            showTransientStatus("Audio Pro: ${nextPreset.label}")
         },
         onToggleScreenScaling = {
             hardware.audioEnhancer.pulseHaptic(false)
@@ -915,6 +961,94 @@ class GameOverlayService : Service() {
         onOpenAppSettings = {
             toggleExpanded(false, settings.controlPanelLayout)
             hardware.performanceEngine.openAppManagementSettings()
+        },
+        onSelectCrosshairStyle = { style ->
+            hardware.audioEnhancer.pulseHaptic(false)
+            serviceScope.launch { repo.updateSettings { it.copy(crosshairStyle = style) } }
+            showTransientStatus("Crosshair: ${style.label}")
+        },
+        onUpdateCrosshairConfig = { colorIdx, sizeDp, opacity, offX, offY ->
+            serviceScope.launch {
+                repo.updateSettings { cur ->
+                    cur.copy(
+                        crosshairColorIndex = (colorIdx ?: cur.crosshairColorIndex).coerceIn(0, CrosshairColorOption.entries.lastIndex),
+                        crosshairSizeDp = (sizeDp ?: cur.crosshairSizeDp).coerceIn(32f, 76f),
+                        crosshairOpacity = (opacity ?: cur.crosshairOpacity).coerceIn(0.35f, 1f),
+                        crosshairOffsetX = (offX ?: cur.crosshairOffsetX).coerceIn(-40, 40),
+                        crosshairOffsetY = (offY ?: cur.crosshairOffsetY).coerceIn(-40, 40)
+                    )
+                }
+            }
+        },
+        onResetCrosshair = {
+            hardware.audioEnhancer.pulseHaptic(false)
+            serviceScope.launch {
+                repo.updateSettings {
+                    it.copy(
+                        crosshairColorIndex = 0,
+                        crosshairSizeDp = 48f,
+                        crosshairOpacity = 0.92f,
+                        crosshairOffsetX = 0,
+                        crosshairOffsetY = 0
+                    )
+                }
+            }
+            showTransientStatus("Crosshair centered")
+        },
+        onToggleEdgeMistouchGuard = { enabled ->
+            hardware.audioEnhancer.pulseHaptic(false)
+            serviceScope.launch { repo.updateSettings { it.copy(edgeMistouchGuard = enabled) } }
+            showTransientStatus(if (enabled) "Edge Mistouch Guard ON" else "Edge Mistouch Guard OFF")
+        },
+        onSetAfkDimmerActive = { active ->
+            hardware.audioEnhancer.pulseHaptic(false)
+            serviceScope.launch { repo.updateSettings { it.copy(afkDimmerActive = active) } }
+        },
+        onApplyAudioPro = { enabled, preset, boostDb, limiterEnabled ->
+            val fx = hardware.audioEnhancer.applyMultiBandProfile(
+                enabled = enabled,
+                preset = preset,
+                footstepsBoostDb = boostDb,
+                limiterEnabled = limiterEnabled
+            )
+            audioFxStatusFlow.value = fx
+            serviceScope.launch {
+                repo.updateSettings {
+                    it.copy(
+                        effectSoundEnabled = enabled,
+                        eqPreset = preset,
+                        footstepsBoostDb = boostDb.coerceIn(0f, 8f),
+                        audioLimiterEnabled = limiterEnabled
+                    )
+                }
+            }
+        },
+        onPlayAudioTestTone = {
+            hardware.audioEnhancer.pulseHaptic(false)
+            hardware.audioEnhancer.playTacticalTone()
+        },
+        onRefreshStorageHealth = {
+            serviceScope.launch { storageHealthFlow.value = storageCleaner.inspectHealth() }
+        },
+        onRunPreLaunchStorageClean = {
+            hardware.audioEnhancer.pulseHaptic(true)
+            serviceScope.launch {
+                val res = storageCleaner.runPreLaunchClean(
+                    protectedPackages = settings.addedGamePackages,
+                    allKnownPackages = knownPackages,
+                    backgroundLimitIndex = settings.backgroundLimitIndex,
+                    cacheLimitIndex = settings.cacheLimitIndex,
+                    stepDelayMs = 80L
+                )
+                res.afterSnapshot?.let { storageHealthFlow.value = it }
+                repo.updateSettings {
+                    it.copy(
+                        lastStorageFreedKb = res.freedStorageKb,
+                        lastStorageCleanedAtMs = System.currentTimeMillis()
+                    )
+                }
+                showTransientStatus("Cleaned ${res.freedStorageKb} KB cache • +${res.freedRamMb} MB RAM")
+            }
         }
     )
 
@@ -1022,7 +1156,18 @@ private fun PersistentHudPassThroughLayer(
             .fillMaxSize()
             .background(tint)
     ) {
-        CrosshairOverlay(style = settings.crosshairStyle)
+        CrosshairOverlay(
+            style = settings.crosshairStyle,
+            colorIndex = settings.crosshairColorIndex,
+            sizeDp = settings.crosshairSizeDp,
+            opacity = settings.crosshairOpacity,
+            offsetX = settings.crosshairOffsetX,
+            offsetY = settings.crosshairOffsetY
+        )
+        EdgeMistouchGuardOverlay(
+            enabled = settings.edgeMistouchGuard,
+            accentColor = ElectricCyan
+        )
 
         if (settings.screenZoomEnabled) {
             Box(

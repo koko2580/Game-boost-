@@ -114,6 +114,17 @@ class GameTurboPreferencesRepository(private val context: Context) {
         val FPS_OPT_DISPLAY_CONSENT = booleanPreferencesKey("overlay_fps_opt_display_consent")
         val HIGH_FPS_MODE_ENABLED = booleanPreferencesKey("overlay_high_fps_mode_enabled")
         val HIGH_FPS_TARGET_HZ = intPreferencesKey("overlay_high_fps_target_hz")
+        val CROSSHAIR_COLOR_INDEX = intPreferencesKey("pro_crosshair_color_index")
+        val CROSSHAIR_SIZE_DP = floatPreferencesKey("pro_crosshair_size_dp")
+        val CROSSHAIR_OPACITY = floatPreferencesKey("pro_crosshair_opacity")
+        val CROSSHAIR_OFFSET_X = intPreferencesKey("pro_crosshair_offset_x")
+        val CROSSHAIR_OFFSET_Y = intPreferencesKey("pro_crosshair_offset_y")
+        val EDGE_MISTOUCH_GUARD = booleanPreferencesKey("pro_edge_mistouch_guard")
+        val AFK_DIMMER_ACTIVE = booleanPreferencesKey("pro_afk_dimmer_active")
+        val FOOTSTEPS_BOOST_DB = floatPreferencesKey("pro_footsteps_boost_db")
+        val AUDIO_LIMITER_ENABLED = booleanPreferencesKey("pro_audio_limiter_enabled")
+        val LAST_STORAGE_FREED_KB = longPreferencesKey("pro_last_storage_freed_kb")
+        val LAST_STORAGE_CLEANED_AT_MS = longPreferencesKey("pro_last_storage_cleaned_at_ms")
     }
 
     val settingsFlow: Flow<GameTurboSettings> = context.dataStore.data.map { prefs ->
@@ -236,6 +247,17 @@ class GameTurboPreferencesRepository(private val context: Context) {
             prefs[Keys.FPS_OPT_DISPLAY_CONSENT] = updated.fpsOptDisplayConsent
             prefs[Keys.HIGH_FPS_MODE_ENABLED] = updated.highFpsModeEnabled
             prefs[Keys.HIGH_FPS_TARGET_HZ] = updated.highFpsTargetHz
+            prefs[Keys.CROSSHAIR_COLOR_INDEX] = updated.crosshairColorIndex.coerceIn(0, CrosshairColorOption.entries.lastIndex)
+            prefs[Keys.CROSSHAIR_SIZE_DP] = updated.crosshairSizeDp.coerceIn(32f, 76f)
+            prefs[Keys.CROSSHAIR_OPACITY] = updated.crosshairOpacity.coerceIn(0.35f, 1f)
+            prefs[Keys.CROSSHAIR_OFFSET_X] = updated.crosshairOffsetX.coerceIn(-40, 40)
+            prefs[Keys.CROSSHAIR_OFFSET_Y] = updated.crosshairOffsetY.coerceIn(-40, 40)
+            prefs[Keys.EDGE_MISTOUCH_GUARD] = updated.edgeMistouchGuard
+            prefs[Keys.AFK_DIMMER_ACTIVE] = updated.afkDimmerActive
+            prefs[Keys.FOOTSTEPS_BOOST_DB] = updated.footstepsBoostDb.coerceIn(0f, 8f)
+            prefs[Keys.AUDIO_LIMITER_ENABLED] = updated.audioLimiterEnabled
+            prefs[Keys.LAST_STORAGE_FREED_KB] = updated.lastStorageFreedKb.coerceAtLeast(0L)
+            prefs[Keys.LAST_STORAGE_CLEANED_AT_MS] = updated.lastStorageCleanedAtMs.coerceAtLeast(0L)
         }
     }
 
@@ -351,7 +373,18 @@ class GameTurboPreferencesRepository(private val context: Context) {
             fpsOptimizationTarget = prefs[Keys.FPS_OPT_TARGET] ?: 0,
             fpsOptDisplayConsent = prefs[Keys.FPS_OPT_DISPLAY_CONSENT] ?: false,
             highFpsModeEnabled = prefs[Keys.HIGH_FPS_MODE_ENABLED] ?: false,
-            highFpsTargetHz = prefs[Keys.HIGH_FPS_TARGET_HZ] ?: 60
+            highFpsTargetHz = prefs[Keys.HIGH_FPS_TARGET_HZ] ?: 60,
+            crosshairColorIndex = (prefs[Keys.CROSSHAIR_COLOR_INDEX] ?: 0).coerceIn(0, CrosshairColorOption.entries.lastIndex),
+            crosshairSizeDp = (prefs[Keys.CROSSHAIR_SIZE_DP] ?: 48f).coerceIn(32f, 76f),
+            crosshairOpacity = (prefs[Keys.CROSSHAIR_OPACITY] ?: 0.92f).coerceIn(0.35f, 1f),
+            crosshairOffsetX = (prefs[Keys.CROSSHAIR_OFFSET_X] ?: 0).coerceIn(-40, 40),
+            crosshairOffsetY = (prefs[Keys.CROSSHAIR_OFFSET_Y] ?: 0).coerceIn(-40, 40),
+            edgeMistouchGuard = prefs[Keys.EDGE_MISTOUCH_GUARD] ?: false,
+            afkDimmerActive = prefs[Keys.AFK_DIMMER_ACTIVE] ?: false,
+            footstepsBoostDb = (prefs[Keys.FOOTSTEPS_BOOST_DB] ?: 4.5f).coerceIn(0f, 8f),
+            audioLimiterEnabled = prefs[Keys.AUDIO_LIMITER_ENABLED] ?: true,
+            lastStorageFreedKb = prefs[Keys.LAST_STORAGE_FREED_KB] ?: 0L,
+            lastStorageCleanedAtMs = prefs[Keys.LAST_STORAGE_CLEANED_AT_MS] ?: 0L
         )
     }
 

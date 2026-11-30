@@ -90,8 +90,10 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material.icons.rounded.Tune
+import com.example.data.AudioFxEngineStatus
 import com.example.data.CpuMode
 import com.example.data.CpuUnitFormat
+import com.example.data.CrosshairStyle
 import com.example.data.EqPreset
 import com.example.data.GamePanelStyle
 import com.example.data.GameTurboSettings
@@ -99,6 +101,7 @@ import com.example.data.GamingOverlayPerfUiState
 import com.example.data.HardwareTelemetry
 import com.example.data.PerformanceEngineStatus
 import com.example.data.ScreenColorMode
+import com.example.data.StorageRamHealthSnapshot
 import com.example.ui.theme.CyberAmber
 import com.example.ui.theme.CyberBorder
 import com.example.ui.theme.ElectricCyan
@@ -158,7 +161,17 @@ data class OverlayCallbacks(
     val onOpenDisplaySettings: () -> Unit = {},
     val onOpenBatterySaverSettings: () -> Unit = {},
     val onOpenSoundSettings: () -> Unit = {},
-    val onOpenAppSettings: () -> Unit = {}
+    val onOpenAppSettings: () -> Unit = {},
+    // Pro Features 7, 8, 9
+    val onSelectCrosshairStyle: (CrosshairStyle) -> Unit = {},
+    val onUpdateCrosshairConfig: (Int?, Float?, Float?, Int?, Int?) -> Unit = { _, _, _, _, _ -> },
+    val onResetCrosshair: () -> Unit = {},
+    val onToggleEdgeMistouchGuard: (Boolean) -> Unit = {},
+    val onSetAfkDimmerActive: (Boolean) -> Unit = {},
+    val onApplyAudioPro: (Boolean, EqPreset, Float, Boolean) -> Unit = { _, _, _, _ -> },
+    val onPlayAudioTestTone: () -> Unit = {},
+    val onRefreshStorageHealth: () -> Unit = {},
+    val onRunPreLaunchStorageClean: () -> Unit = {}
 )
 
 @Composable
@@ -175,7 +188,9 @@ fun GamePanelOverlayContent(
     callbacks: OverlayCallbacks,
     modifier: Modifier = Modifier,
     performanceStatus: PerformanceEngineStatus = PerformanceEngineStatus(),
-    overlayPerfState: GamingOverlayPerfUiState = GamingOverlayPerfUiState()
+    overlayPerfState: GamingOverlayPerfUiState = GamingOverlayPerfUiState(),
+    audioFxStatus: AudioFxEngineStatus = AudioFxEngineStatus(),
+    storageHealth: StorageRamHealthSnapshot = StorageRamHealthSnapshot()
 ) {
     val palette = LocalTurboAccent.current
     val haptics = LocalHapticFeedback.current
@@ -285,7 +300,19 @@ fun GamePanelOverlayContent(
     ) {
         val isWideLandscape = maxWidth >= 520.dp
 
-        CrosshairOverlay(style = settings.crosshairStyle)
+        CrosshairOverlay(
+            style = settings.crosshairStyle,
+            colorIndex = settings.crosshairColorIndex,
+            sizeDp = settings.crosshairSizeDp,
+            opacity = settings.crosshairOpacity,
+            offsetX = settings.crosshairOffsetX,
+            offsetY = settings.crosshairOffsetY
+        )
+
+        EdgeMistouchGuardOverlay(
+            enabled = settings.edgeMistouchGuard,
+            accentColor = panelAccent
+        )
 
         if (settings.screenZoomEnabled) {
             Box(
@@ -531,7 +558,9 @@ fun GamePanelOverlayContent(
             perfState = overlayPerfState,
             accent = panelAccent,
             callbacks = callbacks,
-            onDismiss = { showPerfSuiteDrawer = false }
+            onDismiss = { showPerfSuiteDrawer = false },
+            audioFxStatus = audioFxStatus,
+            storageHealth = storageHealth
         )
     }
 }

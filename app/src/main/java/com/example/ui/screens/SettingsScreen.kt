@@ -69,17 +69,25 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.AudioFxEngineStatus
 import com.example.data.BACKGROUND_LIMIT_LABELS
 import com.example.data.CACHE_LIMIT_LABELS
 import com.example.data.CpuMode
 import com.example.data.CpuUnitFormat
+import com.example.data.CrosshairColorOption
+import com.example.data.CrosshairStyle
+import com.example.data.EqPreset
 import com.example.data.GameTurboSettings
 import com.example.data.HardwareTelemetry
 import com.example.data.PerformanceEngineStatus
 import com.example.data.PermissionStatus
+import com.example.data.StorageRamHealthSnapshot
 import com.example.data.WallpaperTheme
 import com.example.security.SecurityAuditReport
+import com.example.ui.components.CrosshairAndMistouchCard
+import com.example.ui.components.FootstepsAudioProCard
 import com.example.ui.components.HolographicGaugeRing
+import com.example.ui.components.StoragePressureCleanerCard
 import com.example.ui.components.TurboXTopBar
 import com.example.ui.components.cpuModeColor
 import com.example.ui.components.rememberTurboFlingBehavior
@@ -87,6 +95,8 @@ import kotlinx.coroutines.delay
 import com.example.ui.theme.CyberBorder
 import com.example.ui.theme.CyberElevated
 import com.example.ui.theme.CyberSlate
+import com.example.ui.theme.ElectricCyan
+import com.example.ui.theme.EmeraldBright
 import com.example.ui.theme.LocalTurboAccent
 import com.example.ui.theme.MidnightSurface
 import com.example.ui.theme.ObsidianVoid
@@ -99,6 +109,7 @@ import java.util.Locale
 private enum class SettingsCategory(val title: String) {
     DISTURBANCE("Focus & DND"),
     PROTECTION("Memory Guard"),
+    PRO_SUITE("Pro Aim & Audio"),
     CPU("CPU Tuning"),
     PERFORMANCE("Performance"),
     RAM("RAM & Cache"),
@@ -124,7 +135,14 @@ fun SettingsScreen(
     onSelectWallpaperTheme: (WallpaperTheme, String?) -> Unit,
     onOpenPermissions: () -> Unit,
     onDismissStatus: () -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    audioFxStatus: AudioFxEngineStatus = AudioFxEngineStatus(),
+    storageHealth: StorageRamHealthSnapshot = StorageRamHealthSnapshot(),
+    onApplyAudioPro: (Boolean, EqPreset, Float, Boolean) -> Unit = { _, _, _, _ -> },
+    onPlayAudioTestTone: () -> Unit = {},
+    onRefreshStorageHealth: () -> Unit = {},
+    onRunPreLaunchStorageClean: () -> Unit = {},
+    onLaunchAfkDimmer: () -> Unit = {}
 ) {
     val accent = LocalTurboAccent.current.accent
     val turboFling = rememberTurboFlingBehavior()
@@ -299,7 +317,14 @@ fun SettingsScreen(
                                     onBoostRam = onBoostRam,
                                     onClearCache = onClearCache,
                                     onSelectWallpaperTheme = onSelectWallpaperTheme,
-                                    onOpenPermissions = onOpenPermissions
+                                    onOpenPermissions = onOpenPermissions,
+                                    audioFxStatus = audioFxStatus,
+                                    storageHealth = storageHealth,
+                                    onApplyAudioPro = onApplyAudioPro,
+                                    onPlayAudioTestTone = onPlayAudioTestTone,
+                                    onRefreshStorageHealth = onRefreshStorageHealth,
+                                    onRunPreLaunchStorageClean = onRunPreLaunchStorageClean,
+                                    onLaunchAfkDimmer = onLaunchAfkDimmer
                                 )
                             }
                         }
@@ -378,7 +403,14 @@ fun SettingsScreen(
                                 onBoostRam = onBoostRam,
                                 onClearCache = onClearCache,
                                 onSelectWallpaperTheme = onSelectWallpaperTheme,
-                                onOpenPermissions = onOpenPermissions
+                                onOpenPermissions = onOpenPermissions,
+                                audioFxStatus = audioFxStatus,
+                                storageHealth = storageHealth,
+                                onApplyAudioPro = onApplyAudioPro,
+                                onPlayAudioTestTone = onPlayAudioTestTone,
+                                onRefreshStorageHealth = onRefreshStorageHealth,
+                                onRunPreLaunchStorageClean = onRunPreLaunchStorageClean,
+                                onLaunchAfkDimmer = onLaunchAfkDimmer
                             )
                         }
                     }
@@ -401,7 +433,14 @@ private fun SettingsCategoryDetail(
     onBoostRam: () -> Unit,
     onClearCache: () -> Unit,
     onSelectWallpaperTheme: (WallpaperTheme, String?) -> Unit,
-    onOpenPermissions: () -> Unit
+    onOpenPermissions: () -> Unit,
+    audioFxStatus: AudioFxEngineStatus,
+    storageHealth: StorageRamHealthSnapshot,
+    onApplyAudioPro: (Boolean, EqPreset, Float, Boolean) -> Unit,
+    onPlayAudioTestTone: () -> Unit,
+    onRefreshStorageHealth: () -> Unit,
+    onRunPreLaunchStorageClean: () -> Unit,
+    onLaunchAfkDimmer: () -> Unit
 ) {
     when (category) {
         SettingsCategory.DISTURBANCE -> {
@@ -438,6 +477,59 @@ private fun SettingsCategoryDetail(
                     onCheckedChange = { v -> onUpdateSettings { it.copy(disableThreeFingerScreenshot = v) } },
                     testTag = "toggle_three_finger_guard"
                 )
+                SettingToggleRow(
+                    title = "Edge Mistouch Guard",
+                    subtitle = "Suppresses accidental Android back-swipe gestures along screen edges during play.",
+                    checked = settings.edgeMistouchGuard,
+                    onCheckedChange = { v -> onUpdateSettings { it.copy(edgeMistouchGuard = v) } },
+                    testTag = "toggle_edge_mistouch_guard"
+                )
+            }
+        }
+
+        SettingsCategory.PRO_SUITE -> {
+            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                CrosshairAndMistouchCard(
+                    settings = settings,
+                    accentColor = LocalTurboAccent.current.accent,
+                    animateVisuals = !settings.lowRamOverlayMode,
+                    onSelectStyle = { style -> onUpdateSettings { it.copy(crosshairStyle = style) } },
+                    onUpdateConfig = { colorIdx, sizeDp, opacity, offX, offY ->
+                        onUpdateSettings { cur ->
+                            cur.copy(
+                                crosshairColorIndex = (colorIdx ?: cur.crosshairColorIndex).coerceIn(0, CrosshairColorOption.entries.lastIndex),
+                                crosshairSizeDp = (sizeDp ?: cur.crosshairSizeDp).coerceIn(32f, 76f),
+                                crosshairOpacity = (opacity ?: cur.crosshairOpacity).coerceIn(0.35f, 1f),
+                                crosshairOffsetX = (offX ?: cur.crosshairOffsetX).coerceIn(-40, 40),
+                                crosshairOffsetY = (offY ?: cur.crosshairOffsetY).coerceIn(-40, 40)
+                            )
+                        }
+                    },
+                    onResetConfig = {
+                        onUpdateSettings {
+                            it.copy(
+                                crosshairColorIndex = 0,
+                                crosshairSizeDp = 48f,
+                                crosshairOpacity = 0.92f,
+                                crosshairOffsetX = 0,
+                                crosshairOffsetY = 0
+                            )
+                        }
+                    },
+                    onToggleEdgeMistouchGuard = { enabled ->
+                        onUpdateSettings { it.copy(edgeMistouchGuard = enabled) }
+                    },
+                    onLaunchAfkDimmer = onLaunchAfkDimmer
+                )
+                HorizontalDivider(color = CyberBorder.copy(alpha = 0.55f))
+                FootstepsAudioProCard(
+                    settings = settings,
+                    audioFxStatus = audioFxStatus,
+                    accentColor = ElectricCyan,
+                    animateVisuals = !settings.lowRamOverlayMode,
+                    onApplyAudioConfig = onApplyAudioPro,
+                    onPlayTestTone = onPlayAudioTestTone
+                )
             }
         }
 
@@ -460,13 +552,25 @@ private fun SettingsCategoryDetail(
         }
 
         SettingsCategory.RAM -> {
-            RamSettingsSection(
-                settings = settings,
-                telemetry = telemetry,
-                onUpdateSettings = onUpdateSettings,
-                onBoostRam = onBoostRam,
-                onClearCache = onClearCache
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                StoragePressureCleanerCard(
+                    health = storageHealth,
+                    telemetry = telemetry,
+                    lastFreedKb = settings.lastStorageFreedKb,
+                    accentColor = EmeraldBright,
+                    animateVisuals = !settings.lowRamOverlayMode,
+                    onRefreshHealth = onRefreshStorageHealth,
+                    onRunPreLaunchClean = onRunPreLaunchStorageClean
+                )
+                HorizontalDivider(color = CyberBorder.copy(alpha = 0.55f))
+                RamSettingsSection(
+                    settings = settings,
+                    telemetry = telemetry,
+                    onUpdateSettings = onUpdateSettings,
+                    onBoostRam = onBoostRam,
+                    onClearCache = onClearCache
+                )
+            }
         }
 
         SettingsCategory.WALLPAPER -> {

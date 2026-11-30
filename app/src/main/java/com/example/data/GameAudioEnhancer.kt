@@ -4,6 +4,7 @@ import android.content.Context
 import android.media.AudioManager
 import android.media.ToneGenerator
 import android.media.audiofx.BassBoost
+import android.media.audiofx.DynamicsProcessing
 import android.media.audiofx.Equalizer
 import android.os.Build
 import android.os.VibrationEffect
@@ -14,13 +15,98 @@ class GameAudioEnhancer(private val context: Context) {
 
     private var equalizer: Equalizer? = null
     private var bassBoost: BassBoost? = null
+    private var dynamicsProcessing: DynamicsProcessing? = null
     private var toneGenerator: ToneGenerator? = null
     private var savedNotificationVolume: Int? = null
 
     fun applyEqPreset(enabled: Boolean, preset: EqPreset): Boolean {
+        return applyMultiBandProfile(
+            enabled = enabled,
+            preset = preset,
+            footstepsBoostDb = 4.5f,
+            limiterEnabled = true
+        ).hardwareApplied
+    }
+
+    fun applyMultiBandProfile(
+        enabled: Boolean,
+        preset: EqPreset,
+        footstepsBoostDb: Float = 4.5f,
+        limiterEnabled: Boolean = true
+    ): AudioFxEngineStatus {
         releaseAudioFxOnly()
-        if (!enabled || preset == EqPreset.OFF) return true
-        return runCatching {
+        val clampedBoost = footstepsBoostDb.coerceIn(0f, 8f)
+        val bandGains = computeBandGainsDb(
+            enabled = enabled,
+            preset = preset,
+            footstepsBoostDb = clampedBoost,
+            limiterEnabled = limiterEnabled
+        )
+        if (!enabled || preset == EqPreset.OFF) {
+            return AudioFxEngineStatus(
+                engineType = "Standard Bypass",
+                activePreset = preset,
+                footstepsBoostDb = clampedBoost,
+                limiterEnabled = limiterEnabled,
+                bandGainsDb = bandGains,
+                bandFreqLabels = BAND_LABELS,
+                hardwareApplied = true
+            )
+        }
+
+        // Primary hardware path on Android 9+ (API 28+): DynamicsProcessing 5-band PreEQ + Gunfire Limiter
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val dpResult = runCatching {
+                val config = DynamicsProcessing.Config.Builder(
+                    DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION,
+                    1,
+                    true,
+                    BAND_FREQS_HZ.size,
+                    false,
+                    0,
+                    false,
+                    0,
+                    limiterEnabled
+                ).build()
+                val dp = DynamicsProcessing(0, 0, config)
+                val preEq = DynamicsProcessing.Eq(true, true, BAND_FREQS_HZ.size)
+                BAND_FREQS_HZ.forEachIndexed { index, cutoffHz ->
+                    preEq.setBand(
+                        index,
+                        DynamicsProcessing.EqBand(true, cutoffHz, bandGains[index])
+                    )
+                }
+                dp.setPreEqAllChannelsTo(preEq)
+                if (limiterEnabled) {
+                    val limiter = DynamicsProcessing.Limiter(
+                        true,
+                        true,
+                        0,
+                        3.0f,
+                        60.0f,
+                        6.0f,
+                        -6.0f,
+                        0.0f
+                    )
+                    dp.setLimiterAllChannelsTo(limiter)
+                }
+                dp.enabled = true
+                dynamicsProcessing = dp
+                AudioFxEngineStatus(
+                    engineType = if (limiterEnabled) "DynamicsProcessing • Limiter" else "DynamicsProcessing 5-Band",
+                    activePreset = preset,
+                    footstepsBoostDb = clampedBoost,
+                    limiterEnabled = limiterEnabled,
+                    bandGainsDb = bandGains,
+                    bandFreqLabels = BAND_LABELS,
+                    hardwareApplied = true
+                )
+            }.getOrNull()
+            if (dpResult != null) return dpResult
+        }
+
+        // Fallback path for API 24-27 or OEM devices restricting DynamicsProcessing on session 0
+        val eqApplied = runCatching {
             val eq = Equalizer(0, 0).apply { this.enabled = true }
             val bands = eq.numberOfBands.toInt().coerceAtLeast(1)
             val minLevel = eq.bandLevelRange[0].toInt()
@@ -28,18 +114,11 @@ class GameAudioEnhancer(private val context: Context) {
             val mid = (minLevel + maxLevel) / 2
 
             for (band in 0 until bands) {
-                val targetLevel = when (preset) {
-                    EqPreset.OFF -> mid
-                    EqPreset.FPS_FOOTSTEPS -> {
-                        if (band >= bands / 2) (maxLevel * 0.75f).toInt() else (minLevel * 0.2f).toInt()
-                    }
-                    EqPreset.MOBA_CLARITY -> {
-                        if (band in 1 until (bands - 1)) (maxLevel * 0.65f).toInt() else mid
-                    }
-                    EqPreset.BASS_BOOST -> {
-                        if (band <= 1) (maxLevel * 0.85f).toInt() else (maxLevel * 0.25f).toInt()
-                    }
-                }.coerceIn(minLevel, maxLevel)
+                val mappedIdx = ((band.toFloat() / bands.coerceAtLeast(1)) * bandGains.size)
+                    .toInt()
+                    .coerceIn(0, bandGains.lastIndex)
+                val gainDb = bandGains[mappedIdx]
+                val targetLevel = (mid + gainDb * 100f).toInt().coerceIn(minLevel, maxLevel)
                 eq.setBandLevel(band.toShort(), targetLevel.toShort())
             }
             equalizer = eq
@@ -53,6 +132,16 @@ class GameAudioEnhancer(private val context: Context) {
             }
             true
         }.getOrDefault(false)
+
+        return AudioFxEngineStatus(
+            engineType = if (eqApplied) "5-Band Hardware EQ" else "Profile Active (System DSP)",
+            activePreset = preset,
+            footstepsBoostDb = clampedBoost,
+            limiterEnabled = limiterEnabled,
+            bandGainsDb = bandGains,
+            bandFreqLabels = BAND_LABELS,
+            hardwareApplied = eqApplied
+        )
     }
 
     fun playTacticalTone() {
@@ -108,6 +197,10 @@ class GameAudioEnhancer(private val context: Context) {
     }
 
     private fun releaseAudioFxOnly() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            runCatching { dynamicsProcessing?.release() }
+        }
+        dynamicsProcessing = null
         runCatching { equalizer?.release() }
         runCatching { bassBoost?.release() }
         equalizer = null
@@ -118,5 +211,47 @@ class GameAudioEnhancer(private val context: Context) {
         releaseAudioFxOnly()
         runCatching { toneGenerator?.release() }
         toneGenerator = null
+    }
+
+    companion object {
+        val BAND_LABELS: List<String> = listOf("60Hz", "230Hz", "910Hz", "3.6kHz", "14kHz")
+        val BAND_FREQS_HZ: List<Float> = listOf(60f, 230f, 910f, 3600f, 14000f)
+
+        fun computeBandGainsDb(
+            enabled: Boolean,
+            preset: EqPreset,
+            footstepsBoostDb: Float = 4.5f,
+            limiterEnabled: Boolean = true
+        ): List<Float> {
+            if (!enabled || preset == EqPreset.OFF) {
+                return listOf(0f, 0f, 0f, 0f, 0f)
+            }
+            val boost = footstepsBoostDb.coerceIn(0f, 8f)
+            val limiterTrim = if (limiterEnabled) -0.5f else 0f
+            return when (preset) {
+                EqPreset.OFF -> listOf(0f, 0f, 0f, 0f, 0f)
+                EqPreset.FPS_FOOTSTEPS -> listOf(
+                    -2.5f + limiterTrim,
+                    -0.8f,
+                    (boost * 0.55f).coerceIn(0f, 5.5f),
+                    boost,
+                    (boost * 0.72f).coerceIn(0f, 6.0f)
+                )
+                EqPreset.MOBA_CLARITY -> listOf(
+                    -1.2f,
+                    1.8f,
+                    (boost * 0.85f).coerceIn(1.5f, 6.5f),
+                    (boost * 0.65f).coerceIn(1.0f, 5.5f),
+                    1.2f
+                )
+                EqPreset.BASS_BOOST -> listOf(
+                    (6.0f + limiterTrim).coerceIn(2f, 8f),
+                    4.2f,
+                    1.0f,
+                    (boost * 0.35f).coerceIn(0f, 4f),
+                    1.5f
+                )
+            }
+        }
     }
 }

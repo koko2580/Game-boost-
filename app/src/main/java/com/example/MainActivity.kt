@@ -73,13 +73,18 @@ import androidx.navigation.compose.rememberNavController
 import com.example.data.ScreenColorMode
 import com.example.service.GameOverlayService
 import com.example.service.PerformanceSessionService
+import com.example.ui.components.AfkDimmerOverlay
 import com.example.ui.components.CrosshairOverlay
+import com.example.ui.components.EdgeMistouchGuardOverlay
 import com.example.ui.components.GamePanelOverlayContent
 import com.example.ui.components.LocalTurboTouchConfig
 import com.example.ui.components.NetworkGateOverlay
 import com.example.ui.components.OneTapBoosterDialog
 import com.example.ui.components.OverlayCallbacks
+import com.example.ui.components.ProToolkitStudioDialog
+import com.example.ui.components.ProToolkitStudioTab
 import com.example.ui.components.RewardedAdDialog
+import com.example.ui.components.StoragePressureCleanerDialog
 import com.example.ui.components.SuperHighPerformanceWarningDialog
 import com.example.ui.components.TurboCockpitReactor
 import com.example.ui.components.TurboTouchConfig
@@ -168,6 +173,10 @@ class MainActivity : ComponentActivity() {
             val oneTapState by viewModel.oneTapBooster.collectAsStateWithLifecycle()
             val extremeUiState by viewModel.extremeUiState.collectAsStateWithLifecycle()
             val showSuperPerfWarning by viewModel.showSuperPerfWarningDialog.collectAsStateWithLifecycle()
+            val storageHealth by viewModel.storageRamHealth.collectAsStateWithLifecycle()
+            val storageCleanState by viewModel.storageCleanState.collectAsStateWithLifecycle()
+            val audioFxStatus by viewModel.audioFxStatus.collectAsStateWithLifecycle()
+            var activeProStudioTab by remember { mutableStateOf<ProToolkitStudioTab?>(null) }
 
             val lifecycleOwner = LocalLifecycleOwner.current
             DisposableEffect(lifecycleOwner) {
@@ -345,7 +354,9 @@ class MainActivity : ComponentActivity() {
                                 },
                                 onNavigateSuperPerf = {
                                     navController.navigate(ROUTE_SUPER_PERF) { launchSingleTop = true }
-                                }
+                                },
+                                storageHealth = storageHealth,
+                                onOpenProStudio = { tab -> activeProStudioTab = tab }
                             )
                         }
 
@@ -461,7 +472,8 @@ class MainActivity : ComponentActivity() {
                                 onNavigateAddApps = { navController.navigate(ROUTE_ADD_APPS) },
                                 onNavigatePermissions = { navController.navigate(ROUTE_PERMISSIONS) },
                                 onNavigateSettings = { navController.navigate(ROUTE_SETTINGS) },
-                                onDismissStatus = viewModel::clearStatus
+                                onDismissStatus = viewModel::clearStatus,
+                                onOpenProStudio = { tab -> activeProStudioTab = tab }
                             )
                         }
 
@@ -513,7 +525,16 @@ class MainActivity : ComponentActivity() {
                                     viewModel.maybeShowInterstitial(this@MainActivity) {
                                         navController.popBackStack()
                                     }
-                                }
+                                },
+                                audioFxStatus = audioFxStatus,
+                                storageHealth = storageHealth,
+                                onApplyAudioPro = { en, preset, boost, lim ->
+                                    viewModel.applyAudioProConfig(en, preset, boost, lim)
+                                },
+                                onPlayAudioTestTone = viewModel::playAudioProTestTone,
+                                onRefreshStorageHealth = viewModel::refreshStorageHealth,
+                                onRunPreLaunchStorageClean = { viewModel.runPreLaunchStorageClean() },
+                                onLaunchAfkDimmer = { viewModel.setAfkDimmerActive(true) }
                             )
                         }
 
@@ -555,7 +576,7 @@ class MainActivity : ComponentActivity() {
                         }
                     }
 
-                    // Screen Color subtle tint when enabled outside expanded overlay
+                    // Screen Color subtle tint & Edge Mistouch Guard when enabled outside expanded overlay
                     if (!isOverlayOpen) {
                         val tint = when (settings.screenColorMode) {
                             ScreenColorMode.DEFAULT -> Color.Transparent
@@ -566,6 +587,10 @@ class MainActivity : ComponentActivity() {
                         if (tint != Color.Transparent) {
                             Box(modifier = Modifier.fillMaxSize().background(tint))
                         }
+                        EdgeMistouchGuardOverlay(
+                            enabled = settings.edgeMistouchGuard,
+                            accentColor = LocalTurboAccent.current.accent
+                        )
                     }
 
                     // Interactive In-App Dual-Wing / Esports Game Panel Overlay
@@ -663,10 +688,31 @@ class MainActivity : ComponentActivity() {
                                 onOpenDisplaySettings = viewModel::openDisplaySettings,
                                 onOpenBatterySaverSettings = viewModel::openPowerSaverSettings,
                                 onOpenSoundSettings = viewModel::openSoundSettings,
-                                onOpenAppSettings = viewModel::openAppManagementSettings
+                                onOpenAppSettings = viewModel::openAppManagementSettings,
+                                onSelectCrosshairStyle = viewModel::updateCrosshairStyle,
+                                onUpdateCrosshairConfig = { colorIdx, sizeDp, opacity, offX, offY ->
+                                    viewModel.updateCrosshairConfig(
+                                        colorIndex = colorIdx,
+                                        sizeDp = sizeDp,
+                                        opacity = opacity,
+                                        offsetX = offX,
+                                        offsetY = offY
+                                    )
+                                },
+                                onResetCrosshair = viewModel::resetCrosshairConfig,
+                                onToggleEdgeMistouchGuard = { en -> viewModel.toggleEdgeMistouchGuard(en) },
+                                onSetAfkDimmerActive = viewModel::setAfkDimmerActive,
+                                onApplyAudioPro = { en, preset, boost, lim ->
+                                    viewModel.applyAudioProConfig(en, preset, boost, lim)
+                                },
+                                onPlayAudioTestTone = viewModel::playAudioProTestTone,
+                                onRefreshStorageHealth = viewModel::refreshStorageHealth,
+                                onRunPreLaunchStorageClean = { viewModel.runPreLaunchStorageClean() }
                             ),
                             performanceStatus = performanceStatus,
-                            overlayPerfState = overlayPerfState
+                            overlayPerfState = overlayPerfState,
+                            audioFxStatus = audioFxStatus,
+                            storageHealth = storageHealth
                         )
                     }
 
@@ -689,6 +735,55 @@ class MainActivity : ComponentActivity() {
                         onReBoost = { viewModel.runOneTapBooster() },
                         onOpenPowerSettings = viewModel::openPowerSaverSettings,
                         onDismiss = viewModel::dismissOneTapBooster
+                    )
+
+                    // Pro Tactical Suite Studio Dialog (Features 7, 8, 9)
+                    ProToolkitStudioDialog(
+                        visible = activeProStudioTab != null,
+                        initialTab = activeProStudioTab ?: ProToolkitStudioTab.AIM_GUARD,
+                        settings = settings,
+                        telemetry = telemetry,
+                        audioFxStatus = audioFxStatus,
+                        storageHealth = storageHealth,
+                        accentColor = LocalTurboAccent.current.accent,
+                        onSelectCrosshairStyle = viewModel::updateCrosshairStyle,
+                        onUpdateCrosshairConfig = { colorIdx, sizeDp, opacity, offX, offY ->
+                            viewModel.updateCrosshairConfig(
+                                colorIndex = colorIdx,
+                                sizeDp = sizeDp,
+                                opacity = opacity,
+                                offsetX = offX,
+                                offsetY = offY
+                            )
+                        },
+                        onResetCrosshair = viewModel::resetCrosshairConfig,
+                        onToggleEdgeMistouchGuard = { en -> viewModel.toggleEdgeMistouchGuard(en) },
+                        onLaunchAfkDimmer = { viewModel.setAfkDimmerActive(true) },
+                        onApplyAudioPro = { en, preset, boost, lim ->
+                            viewModel.applyAudioProConfig(en, preset, boost, lim)
+                        },
+                        onPlayAudioTestTone = viewModel::playAudioProTestTone,
+                        onRefreshStorageHealth = viewModel::refreshStorageHealth,
+                        onRunPreLaunchClean = {
+                            activeProStudioTab = null
+                            viewModel.runPreLaunchStorageClean()
+                        },
+                        onDismiss = { activeProStudioTab = null }
+                    )
+
+                    // Pre-Launch Storage & RAM Pressure Cleaner Dialog (Feature 9)
+                    StoragePressureCleanerDialog(
+                        state = storageCleanState,
+                        onReClean = { viewModel.runPreLaunchStorageClean() },
+                        onDismiss = viewModel::dismissStorageCleanDialog
+                    )
+
+                    // AFK OLED Battery Saver Dimmer Overlay (Feature 7)
+                    AfkDimmerOverlay(
+                        visible = settings.afkDimmerActive,
+                        telemetry = telemetry,
+                        settings = settings,
+                        onUnlock = { viewModel.setAfkDimmerActive(false) }
                     )
 
                     // Turbo Time Gate & Real AdMob Rewarded Ad Dialog

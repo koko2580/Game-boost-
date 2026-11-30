@@ -87,8 +87,15 @@ import com.example.data.CapabilityStatus
 import com.example.data.FrameDropRiskLevel
 import com.example.data.GameTurboSettings
 import com.example.data.GamingOverlayPerfUiState
+import androidx.compose.material.icons.rounded.MyLocation
+import androidx.compose.material.icons.rounded.Storage
+import com.example.data.AudioFxEngineStatus
+import com.example.data.CrosshairStyle
+import com.example.data.EqPreset
 import com.example.data.HardwareTelemetry
 import com.example.data.PerformanceEngineStatus
+import com.example.data.StoragePressureLevel
+import com.example.data.StorageRamHealthSnapshot
 import com.example.ui.theme.CyberAmber
 import com.example.ui.theme.CyberBorder
 import com.example.ui.theme.CyberSlate
@@ -110,7 +117,10 @@ enum class PerfSuiteTab(val label: String, val icon: ImageVector) {
     BOOST("Boost", Icons.Rounded.Bolt),
     FRAME_DROP("Drop Guard", Icons.Rounded.Shield),
     FPS_OPT("FPS Opt", Icons.Rounded.Tune),
-    HIGH_FPS("High FPS", Icons.Rounded.GraphicEq)
+    HIGH_FPS("High FPS", Icons.Rounded.GraphicEq),
+    AIM_GUARD("Aim & AFK", Icons.Rounded.MyLocation),
+    AUDIO_PRO("Audio Pro", Icons.Rounded.GraphicEq),
+    STORAGE_CLEAN("Storage", Icons.Rounded.Storage)
 }
 
 @Composable
@@ -123,7 +133,9 @@ internal fun OverlayPerformanceSuiteSheet(
     perfState: GamingOverlayPerfUiState,
     accent: Color,
     callbacks: OverlayCallbacks,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    audioFxStatus: AudioFxEngineStatus = AudioFxEngineStatus(),
+    storageHealth: StorageRamHealthSnapshot = StorageRamHealthSnapshot()
 ) {
     if (!visible) return
 
@@ -219,6 +231,9 @@ internal fun OverlayPerformanceSuiteSheet(
                             PerfSuiteTab.FRAME_DROP -> settings.frameDropProtectionEnabled
                             PerfSuiteTab.FPS_OPT -> settings.fpsOptimizationTarget > 0
                             PerfSuiteTab.HIGH_FPS -> settings.highFpsModeEnabled
+                            PerfSuiteTab.AIM_GUARD -> settings.crosshairStyle != CrosshairStyle.NONE || settings.edgeMistouchGuard
+                            PerfSuiteTab.AUDIO_PRO -> settings.effectSoundEnabled && settings.eqPreset != EqPreset.OFF
+                            PerfSuiteTab.STORAGE_CLEAN -> storageHealth.pressureLevel != StoragePressureLevel.HEALTHY
                         }
                         Row(
                             modifier = Modifier
@@ -311,6 +326,36 @@ internal fun OverlayPerformanceSuiteSheet(
                                 telemetry = telemetry,
                                 perfState = perfState,
                                 callbacks = callbacks
+                            )
+                            PerfSuiteTab.AIM_GUARD -> CrosshairAndMistouchCard(
+                                settings = settings,
+                                accentColor = accent,
+                                animateVisuals = animateVisuals,
+                                onSelectStyle = callbacks.onSelectCrosshairStyle,
+                                onUpdateConfig = callbacks.onUpdateCrosshairConfig,
+                                onResetConfig = callbacks.onResetCrosshair,
+                                onToggleEdgeMistouchGuard = callbacks.onToggleEdgeMistouchGuard,
+                                onLaunchAfkDimmer = {
+                                    onDismiss()
+                                    callbacks.onSetAfkDimmerActive(true)
+                                }
+                            )
+                            PerfSuiteTab.AUDIO_PRO -> FootstepsAudioProCard(
+                                settings = settings,
+                                audioFxStatus = audioFxStatus,
+                                accentColor = ElectricCyan,
+                                animateVisuals = animateVisuals,
+                                onApplyAudioConfig = callbacks.onApplyAudioPro,
+                                onPlayTestTone = callbacks.onPlayAudioTestTone
+                            )
+                            PerfSuiteTab.STORAGE_CLEAN -> StoragePressureCleanerCard(
+                                health = storageHealth,
+                                telemetry = telemetry,
+                                lastFreedKb = settings.lastStorageFreedKb,
+                                accentColor = EmeraldBright,
+                                animateVisuals = animateVisuals,
+                                onRefreshHealth = callbacks.onRefreshStorageHealth,
+                                onRunPreLaunchClean = callbacks.onRunPreLaunchStorageClean
                             )
                         }
                     }

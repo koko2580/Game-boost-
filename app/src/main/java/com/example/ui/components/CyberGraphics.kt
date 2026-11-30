@@ -65,9 +65,13 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.systemGestureExclusion
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.CpuMode
+import com.example.data.CrosshairColorOption
 import com.example.data.CrosshairStyle
 import com.example.ui.theme.CyberAmber
 import com.example.ui.theme.CyberBorder
@@ -728,56 +732,135 @@ fun SegmentedVerticalBar(
 @Composable
 fun CrosshairOverlay(
     style: CrosshairStyle,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    colorIndex: Int = 0,
+    sizeDp: Float = 48f,
+    opacity: Float = 0.92f,
+    offsetX: Int = 0,
+    offsetY: Int = 0
 ) {
     if (style == CrosshairStyle.NONE) return
-    val accent = LocalTurboAccent.current.accentBright
+    val colorOption = CrosshairColorOption.entries[colorIndex.coerceIn(0, CrosshairColorOption.entries.lastIndex)]
+    val primaryColor = Color(colorOption.hexArgb).copy(alpha = opacity.coerceIn(0.35f, 1f))
+    val secondaryColor = if (colorOption == CrosshairColorOption.PURE_WHITE) {
+        ElectricCyan.copy(alpha = opacity.coerceIn(0.35f, 1f))
+    } else {
+        Color.White.copy(alpha = (opacity * 0.85f).coerceIn(0.25f, 1f))
+    }
+    val clampedSize = sizeDp.coerceIn(32f, 76f)
+    val scaleFactor = clampedSize / 48f
+
     Box(
         modifier = modifier.fillMaxSize(),
         contentAlignment = Alignment.Center
     ) {
-        Canvas(modifier = Modifier.size(48.dp)) {
+        Canvas(
+            modifier = Modifier
+                .offset { IntOffset(offsetX, offsetY) }
+                .size(clampedSize.dp)
+                .testTag("crosshair_canvas_${style.name}")
+        ) {
             val cx = size.width / 2f
             val cy = size.height / 2f
             when (style) {
                 CrosshairStyle.DOT -> {
-                    drawCircle(color = accent, radius = 4.dp.toPx(), center = Offset(cx, cy))
                     drawCircle(
-                        color = Color.White,
-                        radius = 6.dp.toPx(),
+                        color = primaryColor,
+                        radius = (4.2f * scaleFactor).dp.toPx(),
+                        center = Offset(cx, cy)
+                    )
+                    drawCircle(
+                        color = secondaryColor,
+                        radius = (6.5f * scaleFactor).dp.toPx(),
                         center = Offset(cx, cy),
-                        style = Stroke(width = 1.5.dp.toPx())
+                        style = Stroke(width = (1.6f * scaleFactor).dp.toPx())
                     )
                 }
                 CrosshairStyle.RETICLE -> {
                     drawCircle(
-                        color = ElectricCyan,
-                        radius = 12.dp.toPx(),
+                        color = primaryColor,
+                        radius = (12f * scaleFactor).dp.toPx(),
                         center = Offset(cx, cy),
-                        style = Stroke(width = 2.dp.toPx())
+                        style = Stroke(width = (2f * scaleFactor).dp.toPx())
                     )
-                    drawCircle(color = accent, radius = 2.5.dp.toPx(), center = Offset(cx, cy))
-                    val gap = 7.dp.toPx()
-                    val len = 18.dp.toPx()
-                    drawLine(ElectricCyan, Offset(cx - len, cy), Offset(cx - gap, cy), 2.dp.toPx())
-                    drawLine(ElectricCyan, Offset(cx + gap, cy), Offset(cx + len, cy), 2.dp.toPx())
-                    drawLine(ElectricCyan, Offset(cx, cy - len), Offset(cx, cy - gap), 2.dp.toPx())
-                    drawLine(ElectricCyan, Offset(cx, cy + gap), Offset(cx, cy + len), 2.dp.toPx())
+                    drawCircle(
+                        color = secondaryColor,
+                        radius = (2.4f * scaleFactor).dp.toPx(),
+                        center = Offset(cx, cy)
+                    )
+                    val gap = (7f * scaleFactor).dp.toPx()
+                    val len = (18.5f * scaleFactor).dp.toPx()
+                    val stroke = (2f * scaleFactor).dp.toPx()
+                    drawLine(primaryColor, Offset(cx - len, cy), Offset(cx - gap, cy), stroke, cap = StrokeCap.Round)
+                    drawLine(primaryColor, Offset(cx + gap, cy), Offset(cx + len, cy), stroke, cap = StrokeCap.Round)
+                    drawLine(primaryColor, Offset(cx, cy - len), Offset(cx, cy - gap), stroke, cap = StrokeCap.Round)
+                    drawLine(primaryColor, Offset(cx, cy + gap), Offset(cx, cy + len), stroke, cap = StrokeCap.Round)
                 }
                 CrosshairStyle.SNIPER -> {
-                    val r = 18.dp.toPx()
+                    val r = (18f * scaleFactor).dp.toPx()
                     drawCircle(
-                        color = EmeraldBright,
+                        color = primaryColor,
                         radius = r,
                         center = Offset(cx, cy),
-                        style = Stroke(width = 1.5.dp.toPx())
+                        style = Stroke(width = (1.6f * scaleFactor).dp.toPx())
                     )
-                    drawLine(EmeraldBright, Offset(0f, cy), Offset(size.width, cy), 1.4.dp.toPx())
-                    drawLine(EmeraldBright, Offset(cx, 0f), Offset(cx, size.height), 1.4.dp.toPx())
-                    drawCircle(accent, radius = 2.dp.toPx(), center = Offset(cx, cy))
+                    val lineStroke = (1.4f * scaleFactor).dp.toPx()
+                    drawLine(primaryColor, Offset(0f, cy), Offset(size.width, cy), lineStroke)
+                    drawLine(primaryColor, Offset(cx, 0f), Offset(cx, size.height), lineStroke)
+                    drawCircle(secondaryColor, radius = (2.2f * scaleFactor).dp.toPx(), center = Offset(cx, cy))
                 }
                 CrosshairStyle.NONE -> Unit
             }
         }
     }
 }
+
+/**
+ * Edge Mistouch Guard: applies Android Q+ systemGestureExclusion along both screen edges
+ * and draws non-intrusive cyber corner brackets so accidental swipe-back gestures are shielded.
+ */
+@Composable
+fun EdgeMistouchGuardOverlay(
+    enabled: Boolean,
+    accentColor: Color = ElectricCyan,
+    modifier: Modifier = Modifier
+) {
+    if (!enabled) return
+    Box(modifier = modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .align(Alignment.CenterStart)
+                .width(24.dp)
+                .fillMaxHeight(0.75f)
+                .systemGestureExclusion()
+                .testTag("edge_guard_left")
+        )
+        Box(
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .width(24.dp)
+                .fillMaxHeight(0.75f)
+                .systemGestureExclusion()
+                .testTag("edge_guard_right")
+        )
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val bracketLen = 20.dp.toPx()
+            val inset = 8.dp.toPx()
+            val stroke = 2.dp.toPx()
+            val color = accentColor.copy(alpha = 0.55f)
+            // Top-left
+            drawLine(color, Offset(inset, inset), Offset(inset + bracketLen, inset), stroke, cap = StrokeCap.Round)
+            drawLine(color, Offset(inset, inset), Offset(inset, inset + bracketLen), stroke, cap = StrokeCap.Round)
+            // Top-right
+            drawLine(color, Offset(size.width - inset, inset), Offset(size.width - inset - bracketLen, inset), stroke, cap = StrokeCap.Round)
+            drawLine(color, Offset(size.width - inset, inset), Offset(size.width - inset, inset + bracketLen), stroke, cap = StrokeCap.Round)
+            // Bottom-left
+            drawLine(color, Offset(inset, size.height - inset), Offset(inset + bracketLen, size.height - inset), stroke, cap = StrokeCap.Round)
+            drawLine(color, Offset(inset, size.height - inset), Offset(inset, size.height - inset - bracketLen), stroke, cap = StrokeCap.Round)
+            // Bottom-right
+            drawLine(color, Offset(size.width - inset, size.height - inset), Offset(size.width - inset - bracketLen, size.height - inset), stroke, cap = StrokeCap.Round)
+            drawLine(color, Offset(size.width - inset, size.height - inset), Offset(size.width - inset, size.height - inset - bracketLen), stroke, cap = StrokeCap.Round)
+        }
+    }
+}
+

@@ -64,6 +64,64 @@ enum class EqPreset(val label: String) {
     BASS_BOOST("Turbo Bass")
 }
 
+enum class CrosshairColorOption(val label: String, val hexArgb: Long) {
+    NEON_RED("Crimson", 0xFFFF2438L),
+    ELECTRIC_CYAN("Cyan", 0xFF00E5FFL),
+    EMERALD("Emerald", 0xFF00E676L),
+    CYBER_AMBER("Amber", 0xFFFFB300L),
+    PURE_WHITE("White", 0xFFFFFFFFL)
+}
+
+data class AudioFxEngineStatus(
+    val engineType: String = "Standby",
+    val activePreset: EqPreset = EqPreset.FPS_FOOTSTEPS,
+    val footstepsBoostDb: Float = 4.5f,
+    val limiterEnabled: Boolean = true,
+    val bandGainsDb: List<Float> = listOf(-1.5f, 0.5f, 2.0f, 4.5f, 3.0f),
+    val bandFreqLabels: List<String> = listOf("60Hz", "230Hz", "910Hz", "3.6kHz", "14kHz"),
+    val hardwareApplied: Boolean = false
+)
+
+enum class StoragePressureLevel(val label: String) {
+    HEALTHY("OPTIMAL"),
+    MODERATE("MODERATE"),
+    THROTTLE_RISK("THROTTLE RISK")
+}
+
+data class StorageRamHealthSnapshot(
+    val storageTotalGb: Float = 0f,
+    val storageFreeGb: Float = 0f,
+    val storageUsedPercent: Int = 0,
+    val appCacheKb: Long = 0L,
+    val externalCacheKb: Long = 0L,
+    val ramTotalMb: Long = 0L,
+    val ramAvailableMb: Long = 0L,
+    val ramUsedPercent: Int = 0,
+    val zramTotalMb: Long = 0L,
+    val pressureLevel: StoragePressureLevel = StoragePressureLevel.HEALTHY,
+    val advice: String = "Storage & memory headroom ready for launch."
+)
+
+enum class StorageCleanPhase(val label: String) {
+    IDLE("Ready to Scan"),
+    SCANNING("Inspecting Storage & I/O Headroom"),
+    CLEANING_CACHE("Purging App & Shader Caches"),
+    TRIMMING_RAM("Reclaiming Background Memory"),
+    VERIFYING("Verifying Launch Readiness"),
+    COMPLETED("Pre-Launch Cleanup Complete")
+}
+
+data class StorageCleanUiState(
+    val isVisible: Boolean = false,
+    val phase: StorageCleanPhase = StorageCleanPhase.IDLE,
+    val progress: Float = 0f,
+    val beforeSnapshot: StorageRamHealthSnapshot? = null,
+    val afterSnapshot: StorageRamHealthSnapshot? = null,
+    val freedStorageKb: Long = 0L,
+    val freedRamMb: Int = 0,
+    val trimmedApps: Int = 0
+)
+
 data class InstalledAppInfo(
     val packageName: String,
     val appName: String,
@@ -229,7 +287,19 @@ data class GameTurboSettings(
     val fpsOptimizationTarget: Int = 0, // 0=OFF, 30, 60, 90, 120
     val fpsOptDisplayConsent: Boolean = false,
     val highFpsModeEnabled: Boolean = false,
-    val highFpsTargetHz: Int = 60
+    val highFpsTargetHz: Int = 60,
+    // Pro Features 7, 8, 9: Crosshair Studio, Mistouch/AFK Dimmer, Footsteps Audio Pro, Storage Cleaner
+    val crosshairColorIndex: Int = 0,
+    val crosshairSizeDp: Float = 48f,
+    val crosshairOpacity: Float = 0.92f,
+    val crosshairOffsetX: Int = 0,
+    val crosshairOffsetY: Int = 0,
+    val edgeMistouchGuard: Boolean = false,
+    val afkDimmerActive: Boolean = false,
+    val footstepsBoostDb: Float = 4.5f,
+    val audioLimiterEnabled: Boolean = true,
+    val lastStorageFreedKb: Long = 0L,
+    val lastStorageCleanedAtMs: Long = 0L
 )
 
 const val AD_REWARD_DURATION_MS: Long = 3_600_000L // 1 hour per ad

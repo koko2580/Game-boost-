@@ -117,7 +117,10 @@ import com.example.data.GameTurboSettings
 import com.example.data.HardwareTelemetry
 import com.example.data.InstalledAppInfo
 import com.example.data.PermissionStatus
+import com.example.data.StorageRamHealthSnapshot
 import com.example.data.WallpaperTheme
+import com.example.ui.components.ProTacticalLaunchStrip
+import com.example.ui.components.ProToolkitStudioTab
 import com.example.ui.components.TurboCockpitReactor
 import com.example.ui.components.TurboXLogoMark
 import com.example.ui.components.cpuModeColor
@@ -169,7 +172,9 @@ fun LauncherHomeScreen(
     onSelectWallpaperTheme: (WallpaperTheme, String?) -> Unit,
     onDismissStatus: () -> Unit,
     onNavigateXGameSpace: () -> Unit = {},
-    onNavigateSuperPerf: () -> Unit = {}
+    onNavigateSuperPerf: () -> Unit = {},
+    storageHealth: StorageRamHealthSnapshot = StorageRamHealthSnapshot(),
+    onOpenProStudio: (ProToolkitStudioTab) -> Unit = {}
 ) {
     val palette = LocalTurboAccent.current
     val modeGlowColor = cpuModeColor(settings.cpuMode, palette.accent)
@@ -582,7 +587,16 @@ fun LauncherHomeScreen(
                                         onOpenSuperPerf = onNavigateSuperPerf
                                     )
 
-                                    Spacer(modifier = Modifier.height(10.dp))
+                                    ProTacticalLaunchStrip(
+                                        settings = settings,
+                                        storageHealth = storageHealth,
+                                        accentColor = palette.accent,
+                                        compact = true,
+                                        onOpenStudio = onOpenProStudio,
+                                        modifier = Modifier
+                                            .widthIn(max = 520.dp)
+                                            .padding(vertical = 4.dp)
+                                    )
 
                                     // Horizontal Game Shelf
                                     Row(
@@ -648,10 +662,12 @@ fun LauncherHomeScreen(
                                 isOverlayRunning = isOverlayServiceRunning,
                                 isWide = isWide,
                                 isCompactHeight = isCompactHeight,
+                                storageHealth = storageHealth,
                                 onAddTurboTime = onAddTurboTimeClick,
                                 onBoostRam = onBoostRam,
                                 onRunPingTest = onRunPingTest,
-                                onToggleOverlayService = onToggleOverlayService
+                                onToggleOverlayService = onToggleOverlayService,
+                                onOpenProStudio = onOpenProStudio
                             )
                         }
                     }
@@ -1782,10 +1798,12 @@ private fun TelemetryPageContent(
     isOverlayRunning: Boolean,
     isWide: Boolean = false,
     isCompactHeight: Boolean = false,
+    storageHealth: StorageRamHealthSnapshot = StorageRamHealthSnapshot(),
     onAddTurboTime: () -> Unit,
     onBoostRam: () -> Unit,
     onRunPingTest: () -> Unit,
-    onToggleOverlayService: () -> Unit
+    onToggleOverlayService: () -> Unit,
+    onOpenProStudio: (ProToolkitStudioTab) -> Unit = {}
 ) {
     val palette = LocalTurboAccent.current
     Column(
@@ -1865,6 +1883,13 @@ private fun TelemetryPageContent(
                         onRunPingTest = onRunPingTest,
                         onToggleOverlayService = onToggleOverlayService
                     )
+                    ProTacticalLaunchStrip(
+                        settings = settings,
+                        storageHealth = storageHealth,
+                        accentColor = palette.accent,
+                        compact = isCompactHeight,
+                        onOpenStudio = onOpenProStudio
+                    )
                     RecentLaunchSessionsCard(sessionHistory = sessionHistory)
                 }
             }
@@ -1925,6 +1950,13 @@ private fun TelemetryPageContent(
                 onBoostRam = onBoostRam,
                 onRunPingTest = onRunPingTest,
                 onToggleOverlayService = onToggleOverlayService
+            )
+            ProTacticalLaunchStrip(
+                settings = settings,
+                storageHealth = storageHealth,
+                accentColor = palette.accent,
+                compact = false,
+                onOpenStudio = onOpenProStudio
             )
             RecentLaunchSessionsCard(sessionHistory = sessionHistory)
         }

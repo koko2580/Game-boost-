@@ -1175,7 +1175,8 @@ internal fun XGameBottomCommandBar(
     onVolumeChange: (Float) -> Unit,
     onBoostRam: () -> Unit,
     onToggleOverlayService: () -> Unit,
-    onOpenInAppOverlay: () -> Unit
+    onOpenInAppOverlay: () -> Unit,
+    onOpenProStudio: (ProToolkitStudioTab) -> Unit = {}
 ) {
     val barShape = CutCornerShape(topStart = 10.dp, topEnd = 10.dp, bottomStart = 4.dp, bottomEnd = 4.dp)
     val pillShape = CutCornerShape(topStart = 7.dp, bottomEnd = 7.dp, topEnd = 2.dp, bottomStart = 2.dp)
@@ -1277,6 +1278,25 @@ internal fun XGameBottomCommandBar(
             }
 
             if (!compact) {
+                Row(
+                    modifier = Modifier
+                        .testTag("xgame_pro_studio_btn")
+                        .minimumInteractiveComponentSize()
+                        .clip(pillShape)
+                        .background(ElectricCyan.copy(alpha = 0.14f))
+                        .border(1.dp, ElectricCyan.copy(alpha = 0.65f), pillShape)
+                        .clickable { onOpenProStudio(ProToolkitStudioTab.AIM_GUARD) }
+                        .padding(horizontal = 9.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Icon(Icons.Rounded.MyLocation, contentDescription = "Open Pro Tactical Suite", tint = ElectricCyan, modifier = Modifier.size(13.dp))
+                    Text(
+                        text = "PRO",
+                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = RajdhaniFontFamily, fontWeight = FontWeight.Bold),
+                        color = TextPrimary
+                    )
+                }
                 Row(
                     modifier = Modifier
                         .testTag("xgame_overlay_preview_btn")

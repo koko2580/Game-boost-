@@ -53,6 +53,7 @@ import com.example.data.HardwareTelemetry
 import com.example.data.InstalledAppInfo
 import com.example.data.PerformanceEngineStatus
 import com.example.data.PermissionStatus
+import com.example.ui.components.ProToolkitStudioTab
 import com.example.ui.components.XGameBottomCommandBar
 import com.example.ui.components.XGameCenterGameplayFrame
 import com.example.ui.components.XGameControlsRightPanel
@@ -116,7 +117,8 @@ fun TurboXGamingPanel(
     onNavigateAddApps: () -> Unit,
     onNavigatePermissions: () -> Unit,
     onNavigateSettings: () -> Unit,
-    onDismissStatus: () -> Unit
+    onDismissStatus: () -> Unit,
+    onOpenProStudio: (ProToolkitStudioTab) -> Unit = {}
 ) {
     var clockText by remember {
         mutableStateOf(SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date()))
@@ -317,7 +319,8 @@ fun TurboXGamingPanel(
                     onVolumeChange = onVolumeChange,
                     onBoostRam = onBoostRam,
                     onToggleOverlayService = onToggleOverlayService,
-                    onOpenInAppOverlay = onOpenInAppOverlay
+                    onOpenInAppOverlay = onOpenInAppOverlay,
+                    onOpenProStudio = onOpenProStudio
                 )
             }
 
