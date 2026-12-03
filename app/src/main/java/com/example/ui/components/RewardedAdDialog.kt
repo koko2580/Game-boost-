@@ -73,6 +73,7 @@ fun RewardedAdDialog(
     cooldownSeconds: Int = 0,
     onWatchAd: () -> Unit,
     onRetryLoad: () -> Unit,
+    onPlayWithoutAd: (() -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     val palette = LocalTurboAccent.current
@@ -82,7 +83,6 @@ fun RewardedAdDialog(
 
         is RewardedAdStep.TimeGatePrompt -> {
             val isLoadingNow = adLoading || step.waitingForLoad
-            val isCoolingDown = !adReady && !isLoadingNow && cooldownSeconds > 0
             Dialog(
                 onDismissRequest = onDismiss,
                 properties = DialogProperties(
@@ -148,21 +148,21 @@ fun RewardedAdDialog(
                                     text = when {
                                         adReady -> "Ad Ready"
                                         isLoadingNow -> "Preparing..."
-                                        isCoolingDown -> "Ready in ${cooldownSeconds}s"
-                                        else -> "Tap to Load"
+                                        cooldownSeconds > 0 -> "Retrying (${cooldownSeconds}s)"
+                                        else -> "Optional Boost"
                                     },
                                     style = MaterialTheme.typography.labelMedium,
                                     color = when {
                                         adReady -> EmeraldBright
                                         isLoadingNow -> ElectricCyan
-                                        isCoolingDown -> CyberAmber
+                                        cooldownSeconds > 0 -> CyberAmber
                                         else -> TextSecondary
                                     }
                                 )
                             }
 
-                            if (!adReady && !isLoadingNow && (!adError.isNullOrBlank() || isCoolingDown)) {
-                                val statusText = adError ?: "Preparing next ad automatically..."
+                            if (!adReady && !isLoadingNow && (!adError.isNullOrBlank() || cooldownSeconds > 0)) {
+                                val statusText = adError ?: "Ad optional — launch your game anytime or tap Refresh."
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     verticalAlignment = Alignment.CenterVertically,
@@ -177,7 +177,7 @@ fun RewardedAdDialog(
                                     Spacer(modifier = Modifier.width(8.dp))
                                     OutlinedButton(
                                         onClick = onRetryLoad,
-                                        enabled = !isCoolingDown,
+                                        enabled = true,
                                         modifier = Modifier
                                             .testTag("retry_ad_load_button")
                                             .height(48.dp)
@@ -188,9 +188,7 @@ fun RewardedAdDialog(
                                             modifier = Modifier.size(16.dp)
                                         )
                                         Spacer(modifier = Modifier.width(4.dp))
-                                        Text(
-                                            text = if (isCoolingDown) "${cooldownSeconds}s" else "Refresh"
-                                        )
+                                        Text(text = "Retry")
                                     }
                                 }
                             }
@@ -203,18 +201,28 @@ fun RewardedAdDialog(
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             OutlinedButton(
-                                onClick = onDismiss,
+                                onClick = {
+                                    if (step.launchAfterReward) {
+                                        (onPlayWithoutAd ?: onDismiss)()
+                                    } else {
+                                        onDismiss()
+                                    }
+                                },
                                 modifier = Modifier
                                     .testTag("cancel_ad_prompt_button")
                                     .weight(1f)
                                     .height(48.dp),
                                 shape = RoundedCornerShape(12.dp)
                             ) {
-                                Text("Later", color = TextSecondary)
+                                Text(
+                                    text = if (step.launchAfterReward) "Play Now" else "Later",
+                                    color = if (step.launchAfterReward) EmeraldBright else TextSecondary,
+                                    fontWeight = if (step.launchAfterReward) FontWeight.Bold else FontWeight.Medium
+                                )
                             }
                             Button(
                                 onClick = onWatchAd,
-                                enabled = !step.waitingForLoad && !isCoolingDown,
+                                enabled = !step.waitingForLoad,
                                 colors = ButtonDefaults.buttonColors(containerColor = palette.accent),
                                 shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier
@@ -242,11 +250,7 @@ fun RewardedAdDialog(
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
-                                        text = when {
-                                            adReady -> "Watch Ad (+1h)"
-                                            isCoolingDown -> "Wait ${cooldownSeconds}s..."
-                                            else -> "Load & Watch Ad"
-                                        },
+                                        text = if (adReady) "Watch Ad (+1h)" else "Try Watch Ad (+1h)",
                                         fontWeight = FontWeight.Bold,
                                         color = Color.White
                                     )
@@ -255,15 +259,11 @@ fun RewardedAdDialog(
                         }
                     }
 
-                    val titleString = if (step.launchAfterReward && remainingTurboSeconds <= 0L) {
-                        "Turbo Time Required"
-                    } else {
-                        "Add +1 Hour Turbo Time"
-                    }
+                    val titleString = "Optional +1 Hour Boost"
                     val bodyString = if (step.launchAfterReward && step.targetGameName != null) {
-                        "Time is 0:00:00. Watch 1 Rewarded Ad to unlock +1 hour (1:00:00) and launch ${step.targetGameName}."
+                        "Ads are optional — tap Play Now to launch ${step.targetGameName} immediately, or watch 1 short ad for +1h Bonus Boost."
                     } else {
-                        "Balance: ${formatCountdownClock(remainingTurboSeconds)}. Watch 1 Rewarded Ad to add +1 hour (1:00:00) Turbo Time."
+                        "Balance: ${formatCountdownClock(remainingTurboSeconds)}. Optionally watch 1 Rewarded Ad to add +1 hour (1:00:00) bonus Turbo Boost."
                     }
 
                     if (isLandscape) {

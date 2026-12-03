@@ -1217,7 +1217,7 @@ private fun HeaderStatusCluster(
         animationSpec = tween(250),
         label = "turbo_time_color"
     )
-    val formattedRemaining = formatCompactTurboClock(remainingTurboSeconds)
+    val formattedRemaining = if (hasTime) formatCompactTurboClock(remainingTurboSeconds) else "READY"
 
     Row(
         modifier = if (fillWidth) Modifier.fillMaxWidth() else Modifier,
@@ -1639,16 +1639,12 @@ private fun StartPlayButtonCluster(
                 .clip(RoundedCornerShape(16.dp))
                 .background(
                     Brush.horizontalGradient(
-                        colors = if (hasTime) {
-                            listOf(accentColor, accentDeep)
-                        } else {
-                            listOf(CyberElevated, CyberSlate)
-                        }
+                        colors = listOf(accentColor, accentDeep)
                     )
                 )
                 .border(
                     1.2.dp,
-                    if (hasTime) accentColor.copy(alpha = 0.9f) else CyberAmber.copy(alpha = 0.8f),
+                    accentColor.copy(alpha = 0.9f),
                     RoundedCornerShape(16.dp)
                 )
                 .clickable(interactionSource = interactionSource, indication = null) { onStartPlay() }
@@ -1660,20 +1656,20 @@ private fun StartPlayButtonCluster(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Icon(
-                    imageVector = if (hasTime) Icons.Rounded.PlayArrow else Icons.Rounded.Bolt,
+                    imageVector = Icons.Rounded.PlayArrow,
                     contentDescription = null,
-                    tint = if (hasTime) Color.White else CyberAmber,
+                    tint = Color.White,
                     modifier = Modifier.size(if (compact) 19.dp else 22.dp)
                 )
                 Text(
-                    text = if (hasTime) "LAUNCH TURBO" else "UNLOCK +1H PLAY",
+                    text = "LAUNCH TURBO",
                     style = MaterialTheme.typography.titleMedium.copy(
                         fontFamily = RajdhaniFontFamily,
                         fontWeight = FontWeight.Bold,
                         fontSize = if (compact) 15.sp else 17.sp,
                         letterSpacing = 0.9.sp
                     ),
-                    color = if (hasTime) Color.White else CyberAmber,
+                    color = Color.White,
                     maxLines = 1
                 )
             }
@@ -1682,10 +1678,10 @@ private fun StartPlayButtonCluster(
             text = if (hasTime) {
                 "Turbo Active • ${formatCompactTurboClock(remainingTurboSeconds)} left"
             } else {
-                "Timer 0:00:00 • Watch Ad (+1h)"
+                "Instant Play Ready • Tap + for optional +1h Boost"
             },
             style = MaterialTheme.typography.labelSmall,
-            color = if (hasTime) EmeraldBright else CyberAmber,
+            color = if (hasTime) EmeraldBright else TextSecondary,
             textAlign = TextAlign.Center,
             maxLines = 2,
             modifier = Modifier.widthIn(max = if (compact) 220.dp else 280.dp)

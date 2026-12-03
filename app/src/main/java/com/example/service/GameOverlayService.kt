@@ -79,6 +79,7 @@ import com.example.data.CpuMode
 import com.example.data.CrosshairColorOption
 import com.example.data.CrosshairStyle
 import com.example.data.EqPreset
+import com.example.data.FrameDropRiskLevel
 import com.example.data.GameAudioEnhancer
 import com.example.data.GameTurboPreferencesRepository
 import com.example.data.GameTurboSettings
@@ -622,11 +623,48 @@ class GameOverlayService : Service() {
             showTransientStatus("CPU: ${mode.label}")
         },
         onCycleFrameRate = {
-            hardware.audioEnhancer.pulseHaptic(false)
+            hardware.audioEnhancer.pulseHaptic(true)
             val opts = listOf(60, 90, 120, 144)
             val next = opts[(opts.indexOf(settings.frameRateTarget).coerceAtLeast(0) + 1) % opts.size]
-            serviceScope.launch { repo.updateSettings { it.copy(frameRateTarget = next) } }
-            showTransientStatus("Target: ${next}Hz")
+            val modes = hardware.performanceEngine.status.value.supportedResolutionModes
+            val matchedMode = modes.firstOrNull { abs(it.refreshRateHz - next) <= 3 }
+            serviceScope.launch {
+                if (next <= 60) {
+                    repo.updateSettings { cur ->
+                        cur.copy(
+                            frameRateTarget = 60,
+                            fps60StableEnabled = false,
+                            highFpsModeEnabled = false,
+                            fpsOptimizationTarget = 60,
+                            fpsOptDisplayConsent = true,
+                            fpsGameTarget = 0,
+                            highPerfFpsControl = false,
+                            displayResolutionOpt = matchedMode != null,
+                            preferredDisplayModeId = matchedMode?.modeId ?: 0
+                        )
+                    }
+                    showTransientStatus("High FPS: 60Hz (Standard)")
+                } else {
+                    val highHz = if (next >= 120) 120 else 90
+                    repo.updateSettings { cur ->
+                        cur.copy(
+                            frameRateTarget = next,
+                            fpsGameTarget = next,
+                            fps60StableEnabled = false,
+                            highFpsModeEnabled = true,
+                            highFpsTargetHz = highHz,
+                            fpsOptimizationTarget = highHz,
+                            fpsOptDisplayConsent = true,
+                            highPerfFpsControl = true,
+                            optimizeFramePacing = true,
+                            displayResolutionOpt = matchedMode != null,
+                            preferredDisplayModeId = matchedMode?.modeId ?: cur.preferredDisplayModeId
+                        )
+                    }
+                    showTransientStatus("High FPS: ${next}Hz Active")
+                }
+                overlayPerfController.refreshDiagnostics(latestSettings, telemetryFlow.value, hardware.performanceEngine.status.value)
+            }
         },
         onBoostRam = {
             hardware.audioEnhancer.pulseHaptic(true)
@@ -1038,16 +1076,79 @@ class GameOverlayService : Service() {
                     allKnownPackages = knownPackages,
                     backgroundLimitIndex = settings.backgroundLimitIndex,
                     cacheLimitIndex = settings.cacheLimitIndex,
-                    stepDelayMs = 80L
+                    stepDelayMs = 0L
                 )
                 res.afterSnapshot?.let { storageHealthFlow.value = it }
                 repo.updateSettings {
                     it.copy(
+                        lastFreedMb = res.freedRamMb.coerceAtLeast(it.lastFreedMb),
                         lastStorageFreedKb = res.freedStorageKb,
                         lastStorageCleanedAtMs = System.currentTimeMillis()
                     )
                 }
-                showTransientStatus("Cleaned ${res.freedStorageKb} KB cache • +${res.freedRamMb} MB RAM")
+                hardware.audioEnhancer.playTacticalTone()
+                showTransientStatus("Cleaned ${res.freedStorageKb} KB • +${res.freedRamMb} MB RAM")
+            }
+        },
+        onOneTapCooling = {
+            val next = !overlayPerfController.uiState.value.xCoolingEngineActive
+            hardware.audioEnhancer.pulseHaptic(next)
+            if (next) {
+                val snap = overlayPerfController.toggleCoolingEngine(
+                    enable = true,
+                    telemetry = telemetryFlow.value,
+                    perfStatus = hardware.performanceEngine.status.value
+                )
+                serviceScope.launch {
+                    val kb = overlayPerfController.applyManualCoolingAction { t -> repo.updateSettings(t) }
+                    overlayPerfController.refreshDiagnostics(latestSettings, telemetryFlow.value, hardware.performanceEngine.status.value)
+                    showTransientStatus("Cooling Active • ${snap.batteryTempCelsius}°C • Cleared $kb KB")
+                }
+            } else {
+                overlayPerfController.toggleCoolingEngine(
+                    enable = false,
+                    telemetry = telemetryFlow.value,
+                    perfStatus = hardware.performanceEngine.status.value
+                )
+                showTransientStatus("X Cooling Engine Stopped")
+            }
+        },
+        onOneTapDropGuard = {
+            val next = !settings.frameDropProtectionEnabled
+            hardware.audioEnhancer.pulseHaptic(next)
+            serviceScope.launch {
+                overlayPerfController.toggleFrameDropProtection(next) { t -> repo.updateSettings(t) }
+                val risk = overlayPerfController.uiState.value.frameDropRisk.level
+                if (next && risk != FrameDropRiskLevel.LOW) {
+                    overlayPerfController.applyFrameDropMitigation { t -> repo.updateSettings(t) }
+                    overlayPerfController.refreshDiagnostics(latestSettings, telemetryFlow.value, hardware.performanceEngine.status.value)
+                    showTransientStatus("Drop Guard ON • Mitigation applied")
+                } else {
+                    overlayPerfController.refreshDiagnostics(latestSettings, telemetryFlow.value, hardware.performanceEngine.status.value)
+                    showTransientStatus(if (next) "Drop Guard ON" else "Drop Guard Paused")
+                }
+            }
+        },
+        onOneTapStorageClean = {
+            hardware.audioEnhancer.pulseHaptic(true)
+            serviceScope.launch {
+                val res = storageCleaner.runPreLaunchClean(
+                    protectedPackages = settings.addedGamePackages,
+                    allKnownPackages = knownPackages,
+                    backgroundLimitIndex = settings.backgroundLimitIndex,
+                    cacheLimitIndex = settings.cacheLimitIndex,
+                    stepDelayMs = 0L
+                )
+                res.afterSnapshot?.let { storageHealthFlow.value = it }
+                repo.updateSettings {
+                    it.copy(
+                        lastFreedMb = res.freedRamMb.coerceAtLeast(it.lastFreedMb),
+                        lastStorageFreedKb = res.freedStorageKb,
+                        lastStorageCleanedAtMs = System.currentTimeMillis()
+                    )
+                }
+                hardware.audioEnhancer.playTacticalTone()
+                showTransientStatus("Cleaned ${res.freedStorageKb} KB • +${res.freedRamMb} MB RAM")
             }
         }
     )

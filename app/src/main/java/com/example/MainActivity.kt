@@ -637,7 +637,7 @@ class MainActivity : ComponentActivity() {
                                 },
                                 onMinimizeClick = viewModel::closeInAppOverlay,
                                 onSelectCpuMode = viewModel::setCpuMode,
-                                onCycleFrameRate = viewModel::cycleFrameRate,
+                                onCycleFrameRate = viewModel::cycleOverlayFrameRate,
                                 onBoostRam = viewModel::performBoost,
                                 onClearCache = viewModel::clearCache,
                                 onPingTest = viewModel::runPingTest,
@@ -707,7 +707,10 @@ class MainActivity : ComponentActivity() {
                                 },
                                 onPlayAudioTestTone = viewModel::playAudioProTestTone,
                                 onRefreshStorageHealth = viewModel::refreshStorageHealth,
-                                onRunPreLaunchStorageClean = { viewModel.runPreLaunchStorageClean() }
+                                onRunPreLaunchStorageClean = { viewModel.oneTapOverlayStorageClean() },
+                                onOneTapCooling = viewModel::oneTapCooling,
+                                onOneTapDropGuard = viewModel::oneTapDropGuard,
+                                onOneTapStorageClean = viewModel::oneTapOverlayStorageClean
                             ),
                             performanceStatus = performanceStatus,
                             overlayPerfState = overlayPerfState,
@@ -796,6 +799,7 @@ class MainActivity : ComponentActivity() {
                         cooldownSeconds = rewardedCooldownSeconds,
                         onWatchAd = { viewModel.watchRealRewardedAd(this@MainActivity) },
                         onRetryLoad = viewModel::retryLoadRewardedAd,
+                        onPlayWithoutAd = viewModel::skipAdAndLaunchSelectedGame,
                         onDismiss = viewModel::dismissAdDialog
                     )
 

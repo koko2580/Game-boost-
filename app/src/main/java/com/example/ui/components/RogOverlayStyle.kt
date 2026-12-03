@@ -165,52 +165,60 @@ internal fun RogArmouryOverlayContent(
     val toolById = remember(leftTools) { leftTools.associateBy { it.id } }
     val tileById = remember(rightTiles) { rightTiles.associateBy { it.id } }
 
-    // Left Wing Page 1 & 2 (all focus/perf/system shortcuts cleanly mapped without losing a single handler)
-    val leftPage1 = remember(toolById, tileById) {
+    // Left Wing Pages 1..3 (1-tap Turbo performance modes, tactical tools, and system utilities)
+    val leftPage1 = remember(toolById) {
         listOfNotNull(
-            tileById["frame_rate"]?.toUnifiedTool(),
-            tileById["no_notif"]?.toUnifiedTool(),
-            tileById["dnd"]?.toUnifiedTool(),
-            toolById["bg"]?.toUnifiedTool(),
-            toolById["ping"]?.toUnifiedTool(),
-            tileById["clear_trash"]?.toUnifiedTool()
+            toolById["cooling"]?.toUnifiedTool(),
+            toolById["esports"]?.toUnifiedTool(),
+            toolById["fps60_stable"]?.toUnifiedTool(),
+            toolById["perf_boost"]?.toUnifiedTool(),
+            toolById["drop_guard"]?.toUnifiedTool(),
+            toolById["turbo_x"]?.toUnifiedTool()
         )
     }
-    val leftPage2 = remember(toolById, tileById) {
+    val leftPage2 = remember(toolById) {
         listOfNotNull(
-            tileById["screenshot"]?.toUnifiedTool(),
-            tileById["auto_rotate"]?.toUnifiedTool(),
-            tileById["auto_light"]?.toUnifiedTool(),
-            tileById["wifi"]?.toUnifiedTool(),
-            tileById["booster"]?.toUnifiedTool(),
-            toolById["stopwatch"]?.toUnifiedTool()
+            toolById["crosshair"]?.toUnifiedTool(),
+            toolById["edge_guard"]?.toUnifiedTool(),
+            toolById["effect_sound"]?.toUnifiedTool(),
+            toolById["zoom"]?.toUnifiedTool(),
+            toolById["screen_color"]?.toUnifiedTool(),
+            toolById["keymap"]?.toUnifiedTool()
+        )
+    }
+    val leftPage3 = remember(toolById) {
+        listOfNotNull(
+            toolById["ping"]?.toUnifiedTool(),
+            toolById["bg"]?.toUnifiedTool(),
+            toolById["active_info"]?.toUnifiedTool(),
+            toolById["data_panel"]?.toUnifiedTool(),
+            toolById["stopwatch"]?.toUnifiedTool(),
+            toolById["screen_scale"]?.toUnifiedTool()
         )
     }
 
-    // Right Wing Page 1 & 2 (tactical overlays + quick apps)
-    val rightPage1 = remember(toolById) {
+    // Right Wing Pages 1..2 (display Hz, storage & RAM clean, AFK OLED dimmer, system controls & quick apps)
+    val rightPage1 = remember(tileById) {
         listOfNotNull(
-            toolById["keymap"]?.toUnifiedTool(),
-            toolById["turbo_x"]?.toUnifiedTool(),
-            toolById["data_panel"]?.toUnifiedTool(),
-            toolById["active_info"]?.toUnifiedTool(),
-            toolById["effect_sound"]?.toUnifiedTool(),
-            toolById["zoom"]?.toUnifiedTool()
+            tileById["frame_rate"]?.toUnifiedTool(),
+            tileById["clear_trash"]?.toUnifiedTool(),
+            tileById["afk_dimmer"]?.toUnifiedTool(),
+            tileById["booster"]?.toUnifiedTool(),
+            tileById["no_notif"]?.toUnifiedTool(),
+            tileById["dnd"]?.toUnifiedTool()
         )
     }
-    val rightPage2 = remember(toolById, callbacks) {
+    val rightPage2 = remember(tileById, callbacks) {
         listOfNotNull(
-            toolById["crosshair"]?.toUnifiedTool(),
-            toolById["screen_color"]?.toUnifiedTool(),
-            toolById["screen_scale"]?.toUnifiedTool(),
+            tileById["auto_rotate"]?.toUnifiedTool(),
+            tileById["auto_light"]?.toUnifiedTool(),
+            tileById["wifi"]?.toUnifiedTool(),
+            tileById["screenshot"]?.toUnifiedTool(),
             UnifiedWingTile("app_browser", "Browser", Icons.Rounded.Public, null, false) {
                 callbacks.onQuickApp(listOf("com.android.chrome"), "https://www.google.com")
             },
             UnifiedWingTile("app_chat", "Chat", Icons.Rounded.Forum, null, false) {
                 callbacks.onQuickApp(listOf("org.telegram.messenger", "com.whatsapp"), "https://web.telegram.org")
-            },
-            UnifiedWingTile("app_video", "Video", Icons.Rounded.VideoLibrary, null, false) {
-                callbacks.onQuickApp(listOf("com.google.android.youtube"), "https://m.youtube.com")
             }
         )
     }
@@ -369,13 +377,24 @@ internal fun RogArmouryOverlayContent(
                                             onVolumeChange = callbacks.onVolumeChange
                                         )
                                     } else {
+                                        val leftTitle = when (leftWingPage) {
+                                            0 -> "TURBO MODES"
+                                            1 -> "TACTICAL"
+                                            else -> "SYSTEM"
+                                        }
+                                        val leftItems = when (leftWingPage) {
+                                            0 -> leftPage1
+                                            1 -> leftPage2
+                                            else -> leftPage3
+                                        }
                                         RogWingToolsBlock(
-                                            title = if (leftWingPage == 0) "CORE TOOLS" else "SYSTEM",
-                                            pageLabel = "${leftWingPage + 1}/2",
-                                            items = if (leftWingPage == 0) leftPage1 else leftPage2,
+                                            title = leftTitle,
+                                            pageLabel = "${leftWingPage + 1}/3",
+                                            items = leftItems,
                                             accent = primaryAccent,
                                             inactiveSurface = tileSurface,
-                                            onTogglePage = { leftWingPage = (leftWingPage + 1) % 2 }
+                                            pageButtonTag = "rog_left_wing_next",
+                                            onTogglePage = { leftWingPage = (leftWingPage + 1) % 3 }
                                         )
                                     }
                                 }
@@ -424,11 +443,12 @@ internal fun RogArmouryOverlayContent(
                                         )
                                     } else {
                                         RogWingToolsBlock(
-                                            title = if (rightWingPage == 0) "TACTICAL" else "HUD & APPS",
+                                            title = if (rightWingPage == 0) "PERF & CLEAN" else "DEVICE & APPS",
                                             pageLabel = "${rightWingPage + 1}/2",
                                             items = if (rightWingPage == 0) rightPage1 else rightPage2,
                                             accent = primaryAccent,
                                             inactiveSurface = tileSurface,
+                                            pageButtonTag = "rog_right_wing_next",
                                             onTogglePage = { rightWingPage = (rightWingPage + 1) % 2 }
                                         )
                                     }
@@ -584,6 +604,7 @@ private data class UnifiedWingTile(
     val icon: ImageVector?,
     val badgeText: String?,
     val isActive: Boolean,
+    val testTag: String? = null,
     val onClick: () -> Unit
 )
 
@@ -593,6 +614,7 @@ private fun WingToolItem.toUnifiedTool() = UnifiedWingTile(
     icon = icon,
     badgeText = null,
     isActive = isActive,
+    testTag = testTag,
     onClick = onClick
 )
 
@@ -602,6 +624,7 @@ private fun RightTileItem.toUnifiedTool() = UnifiedWingTile(
     icon = icon,
     badgeText = customBadgeText,
     isActive = isActive,
+    testTag = testTag,
     onClick = onClick
 )
 
@@ -1049,6 +1072,7 @@ private fun RogWingToolsBlock(
     items: List<UnifiedWingTile>,
     accent: Color,
     inactiveSurface: Color,
+    pageButtonTag: String? = null,
     onTogglePage: () -> Unit
 ) {
     Column(
@@ -1082,6 +1106,7 @@ private fun RogWingToolsBlock(
                 ),
                 color = accent,
                 modifier = Modifier
+                    .then(if (pageButtonTag != null) Modifier.testTag(pageButtonTag) else Modifier)
                     .clip(RoundedCornerShape(4.dp))
                     .background(accent.copy(alpha = 0.14f))
                     .border(0.8.dp, accent.copy(alpha = 0.45f), RoundedCornerShape(4.dp))
@@ -1150,6 +1175,7 @@ private fun RogCircularWingTile(
 
     Column(
         modifier = modifier
+            .then(if (item.testTag != null) Modifier.testTag(item.testTag) else Modifier)
             .scale(scale)
             .clip(RoundedCornerShape(7.dp))
             .clickable(interactionSource = interactionSource, indication = null) { item.onClick() }
@@ -1158,30 +1184,45 @@ private fun RogCircularWingTile(
         verticalArrangement = Arrangement.Center
     ) {
         Box(
-            modifier = Modifier
-                .size(25.dp)
-                .clip(CircleShape)
-                .background(circleBg)
-                .border(if (item.isActive) 1.3.dp else 1.dp, ringColor, CircleShape),
+            modifier = Modifier.size(27.dp),
             contentAlignment = Alignment.Center
         ) {
-            if (item.badgeText != null) {
-                Text(
-                    text = item.badgeText.replace("Hz", ""),
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontFamily = RajdhaniFontFamily,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 9.sp
-                    ),
-                    color = if (item.isActive) accent else TextPrimary,
-                    maxLines = 1
-                )
-            } else if (item.icon != null) {
-                Icon(
-                    imageVector = item.icon,
-                    contentDescription = item.label,
-                    tint = if (item.isActive) Color.White else TextSecondary,
-                    modifier = Modifier.size(13.dp)
+            Box(
+                modifier = Modifier
+                    .size(25.dp)
+                    .clip(CircleShape)
+                    .background(circleBg)
+                    .border(if (item.isActive) 1.3.dp else 1.dp, ringColor, CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                if (item.badgeText != null) {
+                    Text(
+                        text = item.badgeText.replace("Hz", ""),
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontFamily = RajdhaniFontFamily,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 9.sp
+                        ),
+                        color = if (item.isActive) accent else TextPrimary,
+                        maxLines = 1
+                    )
+                } else if (item.icon != null) {
+                    Icon(
+                        imageVector = item.icon,
+                        contentDescription = item.label,
+                        tint = if (item.isActive) Color.White else TextSecondary,
+                        modifier = Modifier.size(13.dp)
+                    )
+                }
+            }
+            if (item.isActive) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(EmeraldBright)
+                        .border(0.8.dp, Color(0xFF070A13), CircleShape)
                 )
             }
         }

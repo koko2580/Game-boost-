@@ -438,6 +438,7 @@ internal fun XiaomiHyperOverlayContent(
                                     inactiveContainer = miTileBg,
                                     shape = RoundedCornerShape(10.dp),
                                     cardHeight = if (isWideLandscape) 41.dp else 48.dp,
+                                    testTag = tool.testTag,
                                     onClick = tool.onClick
                                 )
                             }
@@ -473,6 +474,7 @@ internal fun XiaomiHyperOverlayContent(
                                     inactiveContainer = miTileBg,
                                     shape = RoundedCornerShape(10.dp),
                                     cardHeight = if (isWideLandscape) 41.dp else 46.dp,
+                                    testTag = tile.testTag,
                                     onClick = tile.onClick
                                 )
                             }

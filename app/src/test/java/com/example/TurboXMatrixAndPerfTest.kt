@@ -22,6 +22,7 @@ import com.example.data.GamePanelStyle
 import com.example.data.GameTurboSettings
 import com.example.data.HardwareTelemetry
 import com.example.data.InstalledAppInfo
+import com.example.viewmodel.GameTurboViewModel
 import com.example.data.PerformanceEngineStatus
 import com.example.data.PerformanceSystemInspector
 import com.example.data.PerformanceTuningEngine
@@ -1878,6 +1879,93 @@ class TurboXMatrixAndPerfTest {
         onSetSustainedPerformanceMode = onSetSustainedPerformanceMode,
         onSetAutoPerformanceOptimization = onSetAutoPerformanceOptimization
     )
+
+    @Test
+    @Config(sdk = [36], qualifiers = "w411dp-h915dp")
+    fun `instant game launch never blocks behind 1 hour ad wait and dialog provides play now`() {
+        val sampleGame = InstalledAppInfo("com.test.instantplay", "Apex Strike", "2.0", false)
+        var launchClicked = false
+        var playWithoutAdClicked = false
+        val showOptionalDialog = androidx.compose.runtime.mutableStateOf(false)
+
+        composeTestRule.setContent {
+            TurboGameXTheme {
+                LauncherHomeScreen(
+                    settings = GameTurboSettings(
+                        addedGamePackages = setOf(sampleGame.packageName),
+                        selectedGamePackage = sampleGame.packageName,
+                        homeAnimation = false
+                    ),
+                    telemetry = HardwareTelemetry(actualFps = 120, cpuFreqMHz = 2600, ramUsedPercent = 40),
+                    permissions = PermissionStatus(true, true, true, true),
+                    addedGames = listOf(sampleGame),
+                    sessionHistory = emptyList(),
+                    remainingTurboSeconds = 0L,
+                    statusMessage = null,
+                    isOverlayServiceRunning = false,
+                    peekAppIcon = { null },
+                    loadAppIconAsync = { null },
+                    onSelectGame = {},
+                    onStartPlay = { launchClicked = true },
+                    onAddTurboTimeClick = {},
+                    onToggleOverlayService = {},
+                    onNavigateAddApps = {},
+                    onNavigateSettings = {},
+                    onNavigatePermissions = {},
+                    onBoostRam = {},
+                    onRunPingTest = {},
+                    onSelectCpuMode = {},
+                    onSelectWallpaperTheme = { _, _ -> },
+                    onDismissStatus = {}
+                )
+                if (showOptionalDialog.value) {
+                    RewardedAdDialog(
+                        step = RewardedAdStep.TimeGatePrompt(
+                            targetGameName = "Apex Strike",
+                            launchAfterReward = true,
+                            waitingForLoad = false
+                        ),
+                        remainingTurboSeconds = 0L,
+                        adReady = false,
+                        adLoading = false,
+                        adError = "Ad warming up",
+                        cooldownSeconds = 20,
+                        onWatchAd = {},
+                        onRetryLoad = {},
+                        onPlayWithoutAd = { playWithoutAdClicked = true },
+                        onDismiss = {}
+                    )
+                }
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("LAUNCH TURBO").assertIsDisplayed()
+        composeTestRule.onNodeWithText("READY").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("start_play_button").performClick()
+        assertTrue(launchClicked)
+
+        // Verify GameTurboViewModel.launchSelectedGame does not open TimeGatePrompt when remainingTurboSeconds == 0
+        val app = ApplicationProvider.getApplicationContext<android.app.Application>()
+        val vm = GameTurboViewModel(app)
+        vm.updateSettings {
+            it.copy(
+                addedGamePackages = setOf(sampleGame.packageName),
+                selectedGamePackage = sampleGame.packageName,
+                openingAnimation = false,
+                turboTimeExpiresAtMs = 0L
+            )
+        }
+        Thread.sleep(150L)
+        vm.launchSelectedGame()
+        Thread.sleep(200L)
+        assertEquals(RewardedAdStep.Hidden, vm.adStep.value)
+
+        // Verify optional RewardedAdDialog always allows Play Now even when cooldownSeconds > 0
+        composeTestRule.runOnUiThread { showOptionalDialog.value = true }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("Play Now").assertIsDisplayed().performClick()
+        assertTrue(playWithoutAdClicked)
+    }
 
     private fun testOverlayCallbacks(
         onSelectCpuMode: (CpuMode) -> Unit = {},

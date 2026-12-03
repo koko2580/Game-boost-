@@ -193,7 +193,7 @@ internal fun XGameTopStatusBar(
 ) {
     val badgeShape = CutCornerShape(topStart = 8.dp, bottomEnd = 8.dp, topEnd = 2.dp, bottomStart = 2.dp)
     val minsRemaining = (remainingTurboSeconds / 60L).coerceAtLeast(0L)
-    val timeLabel = if (remainingTurboSeconds <= 0L) "BOOST TIME" else String.format(Locale.US, "%02d:%02d", minsRemaining / 60L, minsRemaining % 60L)
+    val timeLabel = if (remainingTurboSeconds <= 0L) "INSTANT PLAY" else String.format(Locale.US, "%02d:%02d", minsRemaining / 60L, minsRemaining % 60L)
     val tightVertical = compact || compactHeight
 
     Row(

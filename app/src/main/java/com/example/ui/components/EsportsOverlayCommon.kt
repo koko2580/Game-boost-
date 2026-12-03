@@ -64,6 +64,7 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.VideoLibrary
+import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -100,8 +101,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.ControlPanelLayout
 import com.example.data.CpuMode
+import com.example.data.FrameDropRiskLevel
+import com.example.ui.theme.CyberAmber
 import com.example.ui.theme.CyberBorder
 import com.example.ui.theme.CyberSlate
+import com.example.ui.theme.ObsidianVoid
 import com.example.ui.theme.RajdhaniFontFamily
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
@@ -116,6 +120,7 @@ internal data class WingToolItem(
     val label: String,
     val icon: ImageVector,
     val isActive: Boolean,
+    val testTag: String? = null,
     val onClick: () -> Unit
 )
 
@@ -125,6 +130,7 @@ internal data class RightTileItem(
     val icon: ImageVector?,
     val customBadgeText: String? = null,
     val isActive: Boolean,
+    val testTag: String? = null,
     val onClick: () -> Unit
 )
 
@@ -505,7 +511,8 @@ internal fun EsportsToolCard(
     shape: Shape,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    cardHeight: Dp = 44.dp
+    cardHeight: Dp = 44.dp,
+    testTag: String? = null
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
@@ -527,6 +534,7 @@ internal fun EsportsToolCard(
 
     Box(
         modifier = modifier
+            .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
             .scale(scale)
             .height(cardHeight)
             .clip(shape)
@@ -957,6 +965,7 @@ internal fun AnimatedStyleGrid(
                         inactiveContainer = inactiveCard,
                         shape = shape,
                         cardHeight = cardHeight,
+                        testTag = tool.testTag,
                         onClick = tool.onClick
                     )
                 }
@@ -979,6 +988,7 @@ internal fun AnimatedStyleGrid(
                         inactiveContainer = inactiveCard,
                         shape = shape,
                         cardHeight = cardHeight,
+                        testTag = tile.testTag,
                         onClick = tile.onClick
                     )
                 }
@@ -1113,5 +1123,47 @@ internal fun EsportsStopwatchBar(
                 )
             }
         }
+    }
+}
+
+@Composable
+internal fun FrameDropAlertPill(
+    riskLevel: FrameDropRiskLevel,
+    onMitigateOneTap: () -> Unit,
+    onSnooze: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val color = if (riskLevel == FrameDropRiskLevel.HIGH) Color(0xFFFF3D57) else CyberAmber
+    Row(
+        modifier = modifier
+            .testTag("frame_drop_alert_banner")
+            .clip(RoundedCornerShape(999.dp))
+            .background(ObsidianVoid.copy(alpha = 0.94f))
+            .border(1.2.dp, color, RoundedCornerShape(999.dp))
+            .padding(horizontal = 10.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Icon(Icons.Rounded.WarningAmber, contentDescription = "Frame drop risk", tint = color, modifier = Modifier.size(15.dp))
+        Text(
+            text = "Drop Risk: ${riskLevel.label} • Fix 1-Tap",
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+            color = TextPrimary,
+            modifier = Modifier
+                .clip(RoundedCornerShape(6.dp))
+                .clickable { onMitigateOneTap() }
+                .padding(horizontal = 3.dp, vertical = 2.dp)
+                .testTag("frame_drop_banner_open")
+        )
+        Text(
+            text = "Snooze",
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+            color = color,
+            modifier = Modifier
+                .clip(RoundedCornerShape(6.dp))
+                .clickable { onSnooze() }
+                .padding(horizontal = 4.dp, vertical = 2.dp)
+                .testTag("frame_drop_banner_snooze")
+        )
     }
 }

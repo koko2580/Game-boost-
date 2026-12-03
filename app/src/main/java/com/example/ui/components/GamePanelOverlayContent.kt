@@ -33,14 +33,17 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.AcUnit
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.Brightness2
 import androidx.compose.material.icons.rounded.BrightnessAuto
 import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.ColorLens
 import androidx.compose.material.icons.rounded.Crop
 import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.Gamepad
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Memory
@@ -50,7 +53,9 @@ import androidx.compose.material.icons.rounded.NetworkCheck
 import androidx.compose.material.icons.rounded.NotificationsOff
 import androidx.compose.material.icons.rounded.RocketLaunch
 import androidx.compose.material.icons.rounded.ScreenRotation
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.WbSunny
@@ -89,7 +94,6 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.material.icons.rounded.Tune
 import com.example.data.AudioFxEngineStatus
 import com.example.data.CpuMode
 import com.example.data.CpuUnitFormat
@@ -101,6 +105,7 @@ import com.example.data.GamingOverlayPerfUiState
 import com.example.data.HardwareTelemetry
 import com.example.data.PerformanceEngineStatus
 import com.example.data.ScreenColorMode
+import com.example.data.StoragePressureLevel
 import com.example.data.StorageRamHealthSnapshot
 import com.example.ui.theme.CyberAmber
 import com.example.ui.theme.CyberBorder
@@ -171,7 +176,11 @@ data class OverlayCallbacks(
     val onApplyAudioPro: (Boolean, EqPreset, Float, Boolean) -> Unit = { _, _, _, _ -> },
     val onPlayAudioTestTone: () -> Unit = {},
     val onRefreshStorageHealth: () -> Unit = {},
-    val onRunPreLaunchStorageClean: () -> Unit = {}
+    val onRunPreLaunchStorageClean: () -> Unit = {},
+    // Unified 1-Tap Overlay Execution Hooks (no nested dialogs)
+    val onOneTapCooling: (() -> Unit)? = null,
+    val onOneTapDropGuard: (() -> Unit)? = null,
+    val onOneTapStorageClean: (() -> Unit)? = null
 )
 
 @Composable
@@ -202,8 +211,6 @@ fun GamePanelOverlayContent(
     var keyL1Y by remember { mutableFloatStateOf(0f) }
     var keyR1X by remember { mutableFloatStateOf(70f) }
     var keyR1Y by remember { mutableFloatStateOf(0f) }
-    var showPerfSuiteDrawer by remember { mutableStateOf(false) }
-    var selectedPerfTab by remember { mutableStateOf(PerfSuiteTab.COOLING) }
 
     val esportsBorderAlpha = if (settings.esportsModeEnabled && !settings.lowRamOverlayMode) {
         val inf = rememberInfiniteTransition(label = "esports_overlay_border")
@@ -221,6 +228,13 @@ fun GamePanelOverlayContent(
     }
 
     val leftTools = remember(
+        overlayPerfState.xCoolingEngineActive,
+        telemetry.batteryTempCelsius,
+        settings.esportsModeEnabled,
+        settings.fps60StableEnabled,
+        settings.performanceBoostActive,
+        settings.frameDropProtectionEnabled,
+        settings.edgeMistouchGuard,
         telemetry.pingMs,
         settings.reducePingEnabled,
         settings.backgroundControlEnabled,
@@ -240,18 +254,158 @@ fun GamePanelOverlayContent(
         callbacks
     ) {
         listOf(
-            WingToolItem("ping", telemetry.pingMs?.let { "Ping ${it}ms" } ?: "Reduce ping", Icons.Rounded.NetworkCheck, settings.reducePingEnabled, callbacks.onPingTest),
-            WingToolItem("bg", "Background", Icons.Rounded.Apps, settings.backgroundControlEnabled, callbacks.onToggleBackgroundControl),
-            WingToolItem("stopwatch", "Stopwatch", Icons.Rounded.Timer, isStopwatchRunning || stopwatchSeconds > 0, callbacks.onToggleStopwatch),
-            WingToolItem("active_info", "Active info", Icons.Rounded.MonitorHeart, settings.activeInfoHud, callbacks.onToggleActiveInfo),
-            WingToolItem("effect_sound", if (settings.eqPreset == EqPreset.OFF) "Audio EQ" else settings.eqPreset.label, Icons.Rounded.GraphicEq, settings.effectSoundEnabled && settings.eqPreset != EqPreset.OFF, callbacks.onToggleEffectSound),
-            WingToolItem("screen_scale", "Scaling", Icons.Rounded.AspectRatio, settings.screenScalingWide, callbacks.onToggleScreenScaling),
-            WingToolItem("keymap", "KeyMap L/R", Icons.Rounded.TouchApp, settings.keyMapTriggerVisible, callbacks.onToggleKeyMap),
-            WingToolItem("turbo_x", "Turbo X", Icons.Rounded.Speed, settings.turboXMode, callbacks.onToggleTurboX),
-            WingToolItem("data_panel", "Data Panel", Icons.Rounded.Memory, settings.dataPanelVisible, callbacks.onToggleDataPanel),
-            WingToolItem("crosshair", "Aim: ${settings.crosshairStyle.label}", Icons.Rounded.MyLocation, settings.crosshairStyle.ordinal > 0, callbacks.onCycleCrosshair),
-            WingToolItem("screen_color", "Color: ${settings.screenColorMode.label}", Icons.Rounded.ColorLens, settings.screenColorMode != ScreenColorMode.DEFAULT, callbacks.onCycleScreenColor),
-            WingToolItem("zoom", if (settings.screenZoomEnabled) "Zoom ${settings.zoomScale}x" else "Scope Zoom", Icons.Rounded.ZoomIn, settings.screenZoomEnabled, callbacks.onToggleScreenZoom)
+            WingToolItem(
+                id = "cooling",
+                label = if (overlayPerfState.xCoolingEngineActive) "Cool ${telemetry.batteryTempCelsius.toInt()}°" else "Cooling",
+                icon = Icons.Rounded.AcUnit,
+                isActive = overlayPerfState.xCoolingEngineActive,
+                testTag = "overlay_tool_cooling",
+                onClick = {
+                    (callbacks.onOneTapCooling ?: {
+                        callbacks.onToggleCoolingEngine(!overlayPerfState.xCoolingEngineActive)
+                    })()
+                }
+            ),
+            WingToolItem(
+                id = "esports",
+                label = "Esports",
+                icon = Icons.Rounded.SportsEsports,
+                isActive = settings.esportsModeEnabled,
+                testTag = "overlay_tool_esports",
+                onClick = { callbacks.onToggleEsportsMode(!settings.esportsModeEnabled) }
+            ),
+            WingToolItem(
+                id = "fps60_stable",
+                label = "60 FPS",
+                icon = Icons.Rounded.Speed,
+                isActive = settings.fps60StableEnabled,
+                testTag = "overlay_tool_fps60",
+                onClick = { callbacks.onToggle60FpsStable(!settings.fps60StableEnabled) }
+            ),
+            WingToolItem(
+                id = "perf_boost",
+                label = "Perf Boost",
+                icon = Icons.Rounded.Bolt,
+                isActive = settings.performanceBoostActive,
+                testTag = "overlay_tool_perf_boost",
+                onClick = { callbacks.onTogglePerformanceBoost(!settings.performanceBoostActive) }
+            ),
+            WingToolItem(
+                id = "drop_guard",
+                label = "Drop Guard",
+                icon = Icons.Rounded.Shield,
+                isActive = settings.frameDropProtectionEnabled,
+                testTag = "overlay_tool_drop_guard",
+                onClick = {
+                    (callbacks.onOneTapDropGuard ?: {
+                        callbacks.onToggleFrameDropProtection(!settings.frameDropProtectionEnabled)
+                    })()
+                }
+            ),
+            WingToolItem(
+                id = "turbo_x",
+                label = "Turbo X",
+                icon = Icons.Rounded.RocketLaunch,
+                isActive = settings.turboXMode,
+                testTag = "overlay_tool_turbo_x",
+                onClick = callbacks.onToggleTurboX
+            ),
+            WingToolItem(
+                id = "crosshair",
+                label = if (settings.crosshairStyle == CrosshairStyle.NONE) "Aim Off" else "Aim: ${settings.crosshairStyle.label}",
+                icon = Icons.Rounded.MyLocation,
+                isActive = settings.crosshairStyle.ordinal > 0,
+                testTag = "overlay_tool_crosshair",
+                onClick = callbacks.onCycleCrosshair
+            ),
+            WingToolItem(
+                id = "edge_guard",
+                label = "Edge Guard",
+                icon = Icons.Rounded.TouchApp,
+                isActive = settings.edgeMistouchGuard,
+                testTag = "overlay_tool_edge_guard",
+                onClick = { callbacks.onToggleEdgeMistouchGuard(!settings.edgeMistouchGuard) }
+            ),
+            WingToolItem(
+                id = "effect_sound",
+                label = if (settings.eqPreset == EqPreset.OFF) "Audio Pro" else settings.eqPreset.label,
+                icon = Icons.Rounded.GraphicEq,
+                isActive = settings.effectSoundEnabled && settings.eqPreset != EqPreset.OFF,
+                testTag = "overlay_tool_audio_pro",
+                onClick = callbacks.onToggleEffectSound
+            ),
+            WingToolItem(
+                id = "zoom",
+                label = if (settings.screenZoomEnabled) "Zoom ${settings.zoomScale}x" else "Scope Zoom",
+                icon = Icons.Rounded.ZoomIn,
+                isActive = settings.screenZoomEnabled,
+                testTag = "overlay_tool_zoom",
+                onClick = callbacks.onToggleScreenZoom
+            ),
+            WingToolItem(
+                id = "screen_color",
+                label = if (settings.screenColorMode == ScreenColorMode.DEFAULT) "Color FX" else settings.screenColorMode.label,
+                icon = Icons.Rounded.ColorLens,
+                isActive = settings.screenColorMode != ScreenColorMode.DEFAULT,
+                testTag = "overlay_tool_screen_color",
+                onClick = callbacks.onCycleScreenColor
+            ),
+            WingToolItem(
+                id = "keymap",
+                label = "KeyMap L/R",
+                icon = Icons.Rounded.Gamepad,
+                isActive = settings.keyMapTriggerVisible,
+                testTag = "overlay_tool_keymap",
+                onClick = callbacks.onToggleKeyMap
+            ),
+            WingToolItem(
+                id = "ping",
+                label = telemetry.pingMs?.let { "Ping ${it}ms" } ?: "Reduce Ping",
+                icon = Icons.Rounded.NetworkCheck,
+                isActive = settings.reducePingEnabled,
+                testTag = "overlay_tool_ping",
+                onClick = callbacks.onPingTest
+            ),
+            WingToolItem(
+                id = "bg",
+                label = "Background",
+                icon = Icons.Rounded.Apps,
+                isActive = settings.backgroundControlEnabled,
+                testTag = "overlay_tool_bg",
+                onClick = callbacks.onToggleBackgroundControl
+            ),
+            WingToolItem(
+                id = "active_info",
+                label = "Active HUD",
+                icon = Icons.Rounded.MonitorHeart,
+                isActive = settings.activeInfoHud,
+                testTag = "overlay_tool_active_info",
+                onClick = callbacks.onToggleActiveInfo
+            ),
+            WingToolItem(
+                id = "data_panel",
+                label = "Data Panel",
+                icon = Icons.Rounded.Memory,
+                isActive = settings.dataPanelVisible,
+                testTag = "overlay_tool_data_panel",
+                onClick = callbacks.onToggleDataPanel
+            ),
+            WingToolItem(
+                id = "stopwatch",
+                label = "Stopwatch",
+                icon = Icons.Rounded.Timer,
+                isActive = isStopwatchRunning || stopwatchSeconds > 0,
+                testTag = "overlay_tool_stopwatch",
+                onClick = callbacks.onToggleStopwatch
+            ),
+            WingToolItem(
+                id = "screen_scale",
+                label = "Scaling",
+                icon = Icons.Rounded.AspectRatio,
+                isActive = settings.screenScalingWide,
+                testTag = "overlay_tool_screen_scale",
+                onClick = callbacks.onToggleScreenScaling
+            )
         )
     }
 
@@ -260,6 +414,9 @@ fun GamePanelOverlayContent(
         settings.notificationMuteMode,
         autoBrightness,
         settings.frameRateTarget,
+        settings.highFpsModeEnabled,
+        settings.afkDimmerActive,
+        storageHealth.pressureLevel,
         telemetry.wifiLinkMbps,
         telemetry.networkType,
         settings.totalBoostCount,
@@ -267,15 +424,98 @@ fun GamePanelOverlayContent(
         callbacks
     ) {
         listOf(
-            RightTileItem("screenshot", "Capture", Icons.Rounded.Crop, null, false, callbacks.onScreenshotInfo),
-            RightTileItem("auto_rotate", "Auto Rotate", Icons.Rounded.ScreenRotation, null, autoRotate, callbacks.onToggleAutoRotate),
-            RightTileItem("no_notif", "Mute Notif", Icons.Rounded.NotificationsOff, null, settings.notificationMuteMode, callbacks.onToggleNoNotifications),
-            RightTileItem("auto_light", "AutoLight", Icons.Rounded.BrightnessAuto, null, autoBrightness, callbacks.onToggleAutoBrightness),
-            RightTileItem("frame_rate", "FrameRate", null, "${settings.frameRateTarget}Hz", true, callbacks.onCycleFrameRate),
-            RightTileItem("wifi", telemetry.wifiLinkMbps?.let { "${it}Mbps" } ?: "Wi-Fi", Icons.Rounded.Wifi, null, telemetry.networkType != "Offline", callbacks.onOpenWifi),
-            RightTileItem("booster", "RAM Boost", Icons.Rounded.RocketLaunch, null, settings.totalBoostCount > 0, callbacks.onBoostRam),
-            RightTileItem("dnd", "Do Not Disturb", Icons.Rounded.DarkMode, null, settings.dndMode, callbacks.onToggleDnd),
-            RightTileItem("clear_trash", "Clear Cache", Icons.Rounded.CleaningServices, null, false, callbacks.onClearCache)
+            RightTileItem(
+                id = "frame_rate",
+                label = "High FPS",
+                icon = null,
+                customBadgeText = "${settings.frameRateTarget}Hz",
+                isActive = settings.frameRateTarget > 60 || settings.highFpsModeEnabled,
+                testTag = "overlay_tile_frame_rate",
+                onClick = callbacks.onCycleFrameRate
+            ),
+            RightTileItem(
+                id = "clear_trash",
+                label = "Deep Clean",
+                icon = Icons.Rounded.CleaningServices,
+                customBadgeText = null,
+                isActive = storageHealth.pressureLevel != StoragePressureLevel.HEALTHY,
+                testTag = "overlay_tile_storage_clean",
+                onClick = {
+                    (callbacks.onOneTapStorageClean ?: callbacks.onRunPreLaunchStorageClean)()
+                }
+            ),
+            RightTileItem(
+                id = "afk_dimmer",
+                label = "AFK Dim",
+                icon = Icons.Rounded.Brightness2,
+                customBadgeText = null,
+                isActive = settings.afkDimmerActive,
+                testTag = "overlay_tile_afk_dimmer",
+                onClick = { callbacks.onSetAfkDimmerActive(!settings.afkDimmerActive) }
+            ),
+            RightTileItem(
+                id = "booster",
+                label = "RAM Boost",
+                icon = Icons.Rounded.RocketLaunch,
+                customBadgeText = null,
+                isActive = settings.totalBoostCount > 0,
+                testTag = "overlay_tile_ram_boost",
+                onClick = callbacks.onBoostRam
+            ),
+            RightTileItem(
+                id = "no_notif",
+                label = "Mute Notif",
+                icon = Icons.Rounded.NotificationsOff,
+                customBadgeText = null,
+                isActive = settings.notificationMuteMode,
+                testTag = "overlay_tile_no_notif",
+                onClick = callbacks.onToggleNoNotifications
+            ),
+            RightTileItem(
+                id = "dnd",
+                label = "Do Not Disturb",
+                icon = Icons.Rounded.DarkMode,
+                customBadgeText = null,
+                isActive = settings.dndMode,
+                testTag = "overlay_tile_dnd",
+                onClick = callbacks.onToggleDnd
+            ),
+            RightTileItem(
+                id = "auto_rotate",
+                label = "Auto Rotate",
+                icon = Icons.Rounded.ScreenRotation,
+                customBadgeText = null,
+                isActive = autoRotate,
+                testTag = "overlay_tile_auto_rotate",
+                onClick = callbacks.onToggleAutoRotate
+            ),
+            RightTileItem(
+                id = "auto_light",
+                label = "AutoLight",
+                icon = Icons.Rounded.BrightnessAuto,
+                customBadgeText = null,
+                isActive = autoBrightness,
+                testTag = "overlay_tile_auto_light",
+                onClick = callbacks.onToggleAutoBrightness
+            ),
+            RightTileItem(
+                id = "wifi",
+                label = telemetry.wifiLinkMbps?.let { "${it}Mbps" } ?: "Wi-Fi",
+                icon = Icons.Rounded.Wifi,
+                customBadgeText = null,
+                isActive = telemetry.networkType != "Offline",
+                testTag = "overlay_tile_wifi",
+                onClick = callbacks.onOpenWifi
+            ),
+            RightTileItem(
+                id = "screenshot",
+                label = "Capture",
+                icon = Icons.Rounded.Crop,
+                customBadgeText = null,
+                isActive = false,
+                testTag = "overlay_tile_screenshot",
+                onClick = callbacks.onScreenshotInfo
+            )
         )
     }
 
@@ -485,83 +725,17 @@ fun GamePanelOverlayContent(
             )
         }
 
-        if (!showPerfSuiteDrawer) {
-            Column(
+        if (overlayPerfState.frameDropRisk.bannerVisible) {
+            FrameDropAlertPill(
+                riskLevel = overlayPerfState.frameDropRisk.level,
+                onMitigateOneTap = callbacks.onApplyFrameDropMitigation,
+                onSnooze = callbacks.onSnoozeFrameDropWarning,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .safeDrawingPadding()
-                    .padding(top = 6.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(5.dp)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .testTag("perf_suite_trigger_chip")
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(ObsidianVoid.copy(alpha = 0.90f))
-                        .border(
-                            1.2.dp,
-                            if (settings.esportsModeEnabled || overlayPerfState.xCoolingEngineActive) EmeraldBright else panelAccent.copy(alpha = 0.85f),
-                            RoundedCornerShape(999.dp)
-                        )
-                        .clickable {
-                            selectedPerfTab = PerfSuiteTab.COOLING
-                            showPerfSuiteDrawer = true
-                        }
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Tune,
-                        contentDescription = "Open 7-mode Performance Suite",
-                        tint = panelAccent,
-                        modifier = Modifier.size(14.dp)
-                    )
-                    Text(
-                        text = buildString {
-                            append("PERF SUITE")
-                            if (overlayPerfState.xCoolingEngineActive) append(" • COOLING")
-                            if (settings.esportsModeEnabled) append(" • ESPORTS")
-                            if (settings.fps60StableEnabled) append(" • 60FPS")
-                            if (settings.highFpsModeEnabled) append(" • ${settings.highFpsTargetHz}HZ")
-                        },
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontFamily = RajdhaniFontFamily,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.7.sp
-                        ),
-                        color = TextPrimary,
-                        maxLines = 1
-                    )
-                }
-
-                if (overlayPerfState.frameDropRisk.bannerVisible) {
-                    FrameDropAlertPill(
-                        riskLevel = overlayPerfState.frameDropRisk.level,
-                        onOpenGuard = {
-                            selectedPerfTab = PerfSuiteTab.FRAME_DROP
-                            showPerfSuiteDrawer = true
-                        },
-                        onSnooze = callbacks.onSnoozeFrameDropWarning
-                    )
-                }
-            }
+                    .padding(top = 6.dp)
+            )
         }
-
-        OverlayPerformanceSuiteSheet(
-            visible = showPerfSuiteDrawer,
-            initialTab = selectedPerfTab,
-            settings = settings,
-            telemetry = telemetry,
-            perfStatus = performanceStatus,
-            perfState = overlayPerfState,
-            accent = panelAccent,
-            callbacks = callbacks,
-            onDismiss = { showPerfSuiteDrawer = false },
-            audioFxStatus = audioFxStatus,
-            storageHealth = storageHealth
-        )
     }
 }
 
@@ -793,6 +967,7 @@ private fun CyberWingHalfOverlayContent(
                                         inactiveContainer = Color(0xFF191E2D),
                                         shape = tileShape,
                                         cardHeight = if (isWideLandscape) 42.dp else 48.dp,
+                                        testTag = tool.testTag,
                                         onClick = tool.onClick
                                     )
                                 }
@@ -816,6 +991,7 @@ private fun CyberWingHalfOverlayContent(
                                         inactiveContainer = Color(0xFF191E2D),
                                         shape = tileShape,
                                         cardHeight = if (isWideLandscape) 42.dp else 48.dp,
+                                        testTag = tile.testTag,
                                         onClick = tile.onClick
                                     )
                                 }

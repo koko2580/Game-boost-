@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
@@ -16,7 +17,9 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.CapabilityStatus
 import com.example.data.CpuMode
+import com.example.data.CrosshairStyle
 import com.example.data.DisplayModeOption
+import com.example.data.EqPreset
 import com.example.data.FrameDropRiskLevel
 import com.example.data.GamePanelStyle
 import com.example.data.GameTurboSettings
@@ -57,7 +60,15 @@ class GamingOverlayPerfTest {
         onApplyMitigation: () -> Unit = {},
         onSelectFpsOpt: (Int) -> Unit = {},
         onSetConsent: (Boolean) -> Unit = {},
-        onConfigureHighFps: (Boolean, Int) -> Unit = { _, _ -> }
+        onConfigureHighFps: (Boolean, Int) -> Unit = { _, _ -> },
+        onCycleFrameRate: () -> Unit = {},
+        onCycleCrosshair: () -> Unit = {},
+        onToggleEffectSound: () -> Unit = {},
+        onToggleEdgeMistouchGuard: (Boolean) -> Unit = {},
+        onSetAfkDimmerActive: (Boolean) -> Unit = {},
+        onOneTapCooling: (() -> Unit)? = null,
+        onOneTapDropGuard: (() -> Unit)? = null,
+        onOneTapStorageClean: (() -> Unit)? = null
     ): OverlayCallbacks = OverlayCallbacks(
         onHomeClick = {},
         onSettingsClick = {},
@@ -65,7 +76,7 @@ class GamingOverlayPerfTest {
         onPowerExitClick = {},
         onMinimizeClick = {},
         onSelectCpuMode = {},
-        onCycleFrameRate = {},
+        onCycleFrameRate = onCycleFrameRate,
         onBoostRam = {},
         onClearCache = {},
         onPingTest = {},
@@ -74,11 +85,11 @@ class GamingOverlayPerfTest {
         onToggleActiveInfo = {},
         onToggleTurboX = {},
         onToggleDataPanel = {},
-        onCycleCrosshair = {},
+        onCycleCrosshair = onCycleCrosshair,
         onCycleScreenColor = {},
         onToggleScreenZoom = {},
         onToggleBackgroundControl = {},
-        onToggleEffectSound = {},
+        onToggleEffectSound = onToggleEffectSound,
         onToggleScreenScaling = {},
         onToggleKeyMap = {},
         onBrightnessChange = {},
@@ -100,7 +111,12 @@ class GamingOverlayPerfTest {
         onApplyFrameDropMitigation = onApplyMitigation,
         onSelectFpsOptTarget = onSelectFpsOpt,
         onSetFpsOptDisplayConsent = onSetConsent,
-        onConfigureHighFps = onConfigureHighFps
+        onConfigureHighFps = onConfigureHighFps,
+        onToggleEdgeMistouchGuard = onToggleEdgeMistouchGuard,
+        onSetAfkDimmerActive = onSetAfkDimmerActive,
+        onOneTapCooling = onOneTapCooling,
+        onOneTapDropGuard = onOneTapDropGuard,
+        onOneTapStorageClean = onOneTapStorageClean
     )
 
     @Test
@@ -282,11 +298,12 @@ class GamingOverlayPerfTest {
 
     @Test
     @Config(sdk = [36], qualifiers = "w840dp-h360dp")
-    fun `landscape overlay opens Perf Suite across styles and switches all 7 feature tabs cleanly`() {
+    fun `landscape overlay executes all 1-tap performance features directly without modal popup`() {
         var currentSettings by mutableStateOf(
             GameTurboSettings(
                 gamePanelStyle = GamePanelStyle.ROG_STYLE,
-                lowRamOverlayMode = true
+                lowRamOverlayMode = true,
+                frameRateTarget = 60
             )
         )
         var currentPerfState by mutableStateOf(
@@ -299,6 +316,8 @@ class GamingOverlayPerfTest {
                 )
             )
         )
+        var mitigated = false
+        var deepCleaned = false
 
         composeTestRule.setContent {
             TurboGameXTheme {
@@ -307,7 +326,7 @@ class GamingOverlayPerfTest {
                     telemetry = HardwareTelemetry(
                         actualFps = 60,
                         displayRefreshRateHz = 60,
-                        supportedRefreshRates = listOf(60, 90),
+                        supportedRefreshRates = listOf(60, 90, 120),
                         batteryTempCelsius = 42.5f,
                         ramUsedPercent = 87
                     ),
@@ -324,14 +343,39 @@ class GamingOverlayPerfTest {
                     ),
                     overlayPerfState = currentPerfState,
                     callbacks = noopCallbacks(
-                        onToggleCooling = { en -> currentPerfState = currentPerfState.copy(xCoolingEngineActive = en) },
+                        onOneTapCooling = {
+                            currentPerfState = currentPerfState.copy(xCoolingEngineActive = !currentPerfState.xCoolingEngineActive)
+                        },
                         onToggleEsports = { en -> currentSettings = currentSettings.copy(esportsModeEnabled = en) },
                         onToggle60Fps = { en -> currentSettings = currentSettings.copy(fps60StableEnabled = en) },
                         onTogglePerfBoost = { en -> currentSettings = currentSettings.copy(performanceBoostActive = en) },
+                        onOneTapDropGuard = {
+                            currentSettings = currentSettings.copy(frameDropProtectionEnabled = !currentSettings.frameDropProtectionEnabled)
+                        },
+                        onApplyMitigation = { mitigated = true },
                         onSnoozeFrameDrop = {
                             currentPerfState = currentPerfState.copy(
                                 frameDropRisk = currentPerfState.frameDropRisk.copy(bannerVisible = false)
                             )
+                        },
+                        onCycleFrameRate = {
+                            val next = if (currentSettings.frameRateTarget == 60) 90 else 120
+                            currentSettings = currentSettings.copy(frameRateTarget = next, highFpsModeEnabled = true)
+                        },
+                        onCycleCrosshair = {
+                            currentSettings = currentSettings.copy(crosshairStyle = CrosshairStyle.RETICLE)
+                        },
+                        onToggleEffectSound = {
+                            currentSettings = currentSettings.copy(effectSoundEnabled = true, eqPreset = EqPreset.FPS_FOOTSTEPS)
+                        },
+                        onToggleEdgeMistouchGuard = { en ->
+                            currentSettings = currentSettings.copy(edgeMistouchGuard = en)
+                        },
+                        onSetAfkDimmerActive = { en ->
+                            currentSettings = currentSettings.copy(afkDimmerActive = en)
+                        },
+                        onOneTapStorageClean = {
+                            deepCleaned = true
                         }
                     )
                 )
@@ -339,52 +383,73 @@ class GamingOverlayPerfTest {
         }
 
         composeTestRule.waitForIdle()
-        // Dismissible Frame Drop Risk banner is visible and snoozeable without spamming
+        // Old cluttered Performance Suite trigger & popup sheet are gone
+        assertEquals(0, composeTestRule.onAllNodesWithTag("perf_suite_trigger_chip").fetchSemanticsNodes().size)
+        assertEquals(0, composeTestRule.onAllNodesWithTag("perf_suite_sheet_root").fetchSemanticsNodes().size)
+
+        // Alert banner mitigates in 1 tap and snoozes cleanly
         composeTestRule.onNodeWithTag("frame_drop_alert_banner").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("frame_drop_banner_open").performClick()
+        assertTrue(mitigated)
         composeTestRule.onNodeWithTag("frame_drop_banner_snooze").performClick()
         composeTestRule.waitForIdle()
         assertFalse(currentPerfState.frameDropRisk.bannerVisible)
 
-        // Open 7-Mode Perf Suite drawer
-        composeTestRule.onNodeWithTag("perf_suite_trigger_chip").assertIsDisplayed().performClick()
-        composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("perf_suite_sheet_root").assertIsDisplayed()
-
-        // 1. X Cooling Engine manual toggle
-        composeTestRule.onNodeWithTag("cooling_toggle_btn").performScrollTo().performClick()
+        // Left Wing Page 1: 1-tap Cooling, Esports, 60 FPS, Perf Boost, Drop Guard
+        composeTestRule.onNodeWithTag("overlay_tool_cooling").performClick()
         assertTrue(currentPerfState.xCoolingEngineActive)
-
-        // 2. Gaming Esports Mode
-        composeTestRule.onNodeWithTag("perf_tab_ESPORTS").performScrollTo().performClick()
-        composeTestRule.onNodeWithTag("esports_mode_toggle_btn").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("overlay_tool_esports").performClick()
         assertTrue(currentSettings.esportsModeEnabled)
-
-        // 3. 60 FPS Stable
-        composeTestRule.onNodeWithTag("perf_tab_FPS60").performScrollTo().performClick()
-        composeTestRule.onNodeWithTag("fps60_stable_toggle_btn").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("overlay_tool_fps60").performClick()
         assertTrue(currentSettings.fps60StableEnabled)
-
-        // 4. Performance Boost
-        composeTestRule.onNodeWithTag("perf_tab_BOOST").performScrollTo().performClick()
-        composeTestRule.onNodeWithTag("perf_boost_toggle_btn").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("overlay_tool_perf_boost").performClick()
         assertTrue(currentSettings.performanceBoostActive)
+        composeTestRule.onNodeWithTag("overlay_tool_drop_guard").performClick()
+        assertFalse(currentSettings.frameDropProtectionEnabled)
+        composeTestRule.onNodeWithTag("overlay_tool_drop_guard").performClick()
+        assertTrue(currentSettings.frameDropProtectionEnabled)
 
-        // 5. Frame Drop Protection
-        composeTestRule.onNodeWithTag("perf_tab_FRAME_DROP").performScrollTo().performClick()
-        composeTestRule.onNodeWithTag("frame_drop_mitigate_btn").performScrollTo().assertIsDisplayed()
-
-        // 6. FPS Optimization
-        composeTestRule.onNodeWithTag("perf_tab_FPS_OPT").performScrollTo().performClick()
-        composeTestRule.onNodeWithTag("fps_opt_card_60").performScrollTo().assertIsDisplayed()
-        composeTestRule.onNodeWithTag("fps_opt_card_120").performScrollTo().assertIsDisplayed()
-
-        // 7. High FPS Mode
-        composeTestRule.onNodeWithTag("perf_tab_HIGH_FPS").performScrollTo().performClick()
-        composeTestRule.onAllNodesWithText("High FPS Mode").onFirst().performScrollTo().assertIsDisplayed()
-        composeTestRule.onNodeWithTag("high_fps_chip_90").performScrollTo().assertIsDisplayed()
-
-        // Close drawer cleanly
-        composeTestRule.onNodeWithTag("perf_suite_close_btn").performClick()
+        // Left Wing Page 2: 1-tap Crosshair, Edge Guard, Audio Pro
+        composeTestRule.onNodeWithTag("rog_left_wing_next").performClick()
         composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("overlay_tool_crosshair").performClick()
+        assertEquals(CrosshairStyle.RETICLE, currentSettings.crosshairStyle)
+        composeTestRule.onNodeWithTag("overlay_tool_edge_guard").performClick()
+        assertTrue(currentSettings.edgeMistouchGuard)
+        composeTestRule.onNodeWithTag("overlay_tool_audio_pro").performClick()
+        assertEquals(EqPreset.FPS_FOOTSTEPS, currentSettings.eqPreset)
+
+        // Right Wing Page 1: 1-tap High FPS cycle, Deep Clean, AFK Dim
+        composeTestRule.onNodeWithTag("overlay_tile_frame_rate").performClick()
+        assertEquals(90, currentSettings.frameRateTarget)
+        composeTestRule.onNodeWithTag("overlay_tile_storage_clean").performClick()
+        assertTrue(deepCleaned)
+        composeTestRule.onNodeWithTag("overlay_tile_afk_dimmer").performClick()
+        assertTrue(currentSettings.afkDimmerActive)
+
+        // Also works seamlessly in Xiaomi & RedMagic styles in 1 tap
+        composeTestRule.runOnUiThread { currentSettings = currentSettings.copy(gamePanelStyle = GamePanelStyle.XIAOMI_STYLE) }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("overlay_tool_cooling").performClick()
+        assertFalse(currentPerfState.xCoolingEngineActive)
+
+        composeTestRule.runOnUiThread { currentSettings = currentSettings.copy(gamePanelStyle = GamePanelStyle.REDMAGIC_STYLE) }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("overlay_tool_esports").performClick()
+        assertFalse(currentSettings.esportsModeEnabled)
+    }
+
+    @Test
+    @Config(sdk = [36])
+    fun `GameTurboViewModel 1-tap overlay handlers clean silently without modal dialog`() {
+        val app = ApplicationProvider.getApplicationContext<android.app.Application>()
+        val vm = com.example.viewmodel.GameTurboViewModel(app)
+        vm.oneTapCooling()
+        assertTrue(vm.overlayPerfState.value.xCoolingEngineActive)
+        vm.oneTapOverlayStorageClean()
+        // Overlay storage clean runs silently without opening StoragePressureCleanerDialog
+        assertFalse(vm.storageCleanState.value.isVisible)
+        vm.oneTapCooling()
+        assertFalse(vm.overlayPerfState.value.xCoolingEngineActive)
     }
 }

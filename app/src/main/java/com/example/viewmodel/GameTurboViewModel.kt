@@ -19,6 +19,7 @@ import com.example.data.CpuUnitFormat
 import com.example.data.CrosshairColorOption
 import com.example.data.CrosshairStyle
 import com.example.data.EqPreset
+import com.example.data.FrameDropRiskLevel
 import com.example.data.GameAudioEnhancer
 import com.example.data.GamePanelStyle
 import com.example.data.GameSessionRecord
@@ -62,6 +63,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 
 sealed interface RewardedAdStep {
     data object Hidden : RewardedAdStep
@@ -540,10 +542,9 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
         hardware.audioEnhancer.pulseHaptic(false)
         if (adMobManager != null &&
             !adMobManager.rewardedAdReady.value &&
-            !adMobManager.rewardedAdLoading.value &&
-            adMobManager.rewardedCooldownSeconds.value == 0
+            !adMobManager.rewardedAdLoading.value
         ) {
-            adMobManager.loadRewardedAd()
+            adMobManager.forceReloadRewardedAd()
         }
         _adStep.value = RewardedAdStep.TimeGatePrompt(
             targetGameName = targetGameName,
@@ -554,30 +555,24 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun retryLoadRewardedAd() {
         val manager = adMobManager ?: return
-        if (manager.rewardedCooldownSeconds.value > 0) {
-            showStatus("Ad warming up — auto-retrying in ${manager.rewardedCooldownSeconds.value}s")
-            return
-        }
-        manager.loadRewardedAd()
+        manager.forceReloadRewardedAd()
     }
 
     fun watchRealRewardedAd(activity: Activity?) {
         val currentStep = _adStep.value as? RewardedAdStep.TimeGatePrompt ?: return
         if (activity == null || adMobManager == null) {
-            showStatus("Ad service unavailable")
+            showStatus("Ad service unavailable — you can still launch any game directly")
             return
         }
         hardware.audioEnhancer.pulseHaptic(false)
 
         if (adMobManager.rewardedAdReady.value) {
             showLoadedRewardedAd(activity, currentStep.launchAfterReward)
-        } else if (adMobManager.rewardedCooldownSeconds.value > 0) {
-            showStatus("Ad warming up — ready in ${adMobManager.rewardedCooldownSeconds.value}s")
         } else {
             _adStep.value = currentStep.copy(waitingForLoad = true)
-            adMobManager.loadRewardedAd()
+            adMobManager.forceReloadRewardedAd()
             viewModelScope.launch {
-                withTimeoutOrNull(12_000L) {
+                withTimeoutOrNull(8_000L) {
                     adMobManager.rewardedAdLoading.first { !it }
                 }
                 val activeStep = _adStep.value as? RewardedAdStep.TimeGatePrompt
@@ -586,10 +581,18 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
                         showLoadedRewardedAd(activity, activeStep.launchAfterReward)
                     } else {
                         _adStep.value = activeStep.copy(waitingForLoad = false)
+                        if (activeStep.launchAfterReward) {
+                            showStatus("Ad unavailable right now — tap Play Now to launch immediately")
+                        }
                     }
                 }
             }
         }
+    }
+
+    fun skipAdAndLaunchSelectedGame() {
+        _adStep.value = RewardedAdStep.Hidden
+        launchSelectedGame()
     }
 
     private fun showLoadedRewardedAd(activity: Activity, launchAfterReward: Boolean) {
@@ -1132,15 +1135,10 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
 
         if (adMobManager.rewardedAdReady.value) {
             showSuperPerfRewardedAd(activity, step, token)
-        } else if (adMobManager.rewardedCooldownSeconds.value > 0) {
-            extremeManager.unlockManager.recordAdSkippedOrFailed(
-                "Ad warming up — retry in ${adMobManager.rewardedCooldownSeconds.value}s"
-            )
-            showStatus("Ad warming up — ready in ${adMobManager.rewardedCooldownSeconds.value}s")
         } else {
-            adMobManager.loadRewardedAd()
+            adMobManager.forceReloadRewardedAd()
             viewModelScope.launch {
-                withTimeoutOrNull(12_000L) {
+                withTimeoutOrNull(8_000L) {
                     adMobManager.rewardedAdLoading.first { !it }
                 }
                 if (adMobManager.rewardedAdReady.value && !activity.isFinishing && !activity.isDestroyed) {
@@ -1406,6 +1404,31 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
         _storageCleanState.value = _storageCleanState.value.copy(isVisible = false)
     }
 
+    fun oneTapOverlayStorageClean() {
+        hardware.audioEnhancer.pulseHaptic(true)
+        viewModelScope.launch {
+            val s = settings.value
+            val allPkgs = _installedApps.value.map { it.packageName }
+            val result = storageCleaner.runPreLaunchClean(
+                protectedPackages = s.addedGamePackages,
+                allKnownPackages = allPkgs,
+                backgroundLimitIndex = s.backgroundLimitIndex,
+                cacheLimitIndex = s.cacheLimitIndex,
+                stepDelayMs = 0L
+            )
+            result.afterSnapshot?.let { _storageRamHealth.value = it }
+            repo.updateSettings { cur ->
+                cur.copy(
+                    lastFreedMb = result.freedRamMb.coerceAtLeast(cur.lastFreedMb),
+                    lastStorageFreedKb = result.freedStorageKb,
+                    lastStorageCleanedAtMs = System.currentTimeMillis()
+                )
+            }
+            hardware.audioEnhancer.playTacticalTone()
+            showStatus("Cleaned ${result.freedStorageKb} KB • +${result.freedRamMb} MB RAM")
+        }
+    }
+
     fun cycleFrameRate() {
         hardware.audioEnhancer.pulseHaptic(false)
         val supported = _telemetry.value.supportedRefreshRates
@@ -1416,6 +1439,56 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
         val maxSupported = supported.maxOrNull() ?: 60
         val note = if (next > maxSupported) " (Panel max ${maxSupported}Hz)" else ""
         showStatus("Frame Rate Target: ${next}Hz$note")
+    }
+
+    fun cycleOverlayFrameRate() {
+        hardware.audioEnhancer.pulseHaptic(true)
+        viewModelScope.launch {
+            val modes = hardware.performanceEngine.status.value.supportedResolutionModes
+            val supported = _telemetry.value.supportedRefreshRates
+            val options = listOf(60, 90, 120, 144)
+            val currentIdx = options.indexOf(settings.value.frameRateTarget).coerceAtLeast(0)
+            val next = options[(currentIdx + 1) % options.size]
+            val matchedMode = modes.firstOrNull { abs(it.refreshRateHz - next) <= 3 }
+            if (next <= 60) {
+                repo.updateSettings { cur ->
+                    cur.copy(
+                        frameRateTarget = 60,
+                        fps60StableEnabled = false,
+                        highFpsModeEnabled = false,
+                        fpsOptimizationTarget = 60,
+                        fpsOptDisplayConsent = true,
+                        fpsGameTarget = 0,
+                        highPerfFpsControl = false,
+                        displayResolutionOpt = matchedMode != null,
+                        preferredDisplayModeId = matchedMode?.modeId ?: 0
+                    )
+                }
+                refreshOverlayPerfDiagnostics()
+                showStatus("High FPS: 60Hz (Standard)")
+            } else {
+                val highHz = if (next >= 120) 120 else 90
+                repo.updateSettings { cur ->
+                    cur.copy(
+                        frameRateTarget = next,
+                        fpsGameTarget = next,
+                        fps60StableEnabled = false,
+                        highFpsModeEnabled = true,
+                        highFpsTargetHz = highHz,
+                        fpsOptimizationTarget = highHz,
+                        fpsOptDisplayConsent = true,
+                        highPerfFpsControl = true,
+                        optimizeFramePacing = true,
+                        displayResolutionOpt = matchedMode != null,
+                        preferredDisplayModeId = matchedMode?.modeId ?: cur.preferredDisplayModeId
+                    )
+                }
+                refreshOverlayPerfDiagnostics()
+                val maxSupported = supported.maxOrNull() ?: 60
+                val note = if (next > maxSupported) " (Panel max ${maxSupported}Hz)" else ""
+                showStatus("High FPS: ${next}Hz Active$note")
+            }
+        }
     }
 
     fun runPingTest() {
@@ -1903,6 +1976,53 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
 
     // ---- Gaming Overlay Performance Update (7 New Features) ----
 
+    fun oneTapCooling() {
+        val next = !overlayPerfController.uiState.value.xCoolingEngineActive
+        hardware.audioEnhancer.pulseHaptic(next)
+        if (next) {
+            val snap = overlayPerfController.toggleCoolingEngine(
+                enable = true,
+                telemetry = _telemetry.value,
+                perfStatus = hardware.performanceEngine.status.value
+            )
+            viewModelScope.launch {
+                val clearedKb = overlayPerfController.applyManualCoolingAction { transform ->
+                    repo.updateSettings(transform)
+                }
+                refreshOverlayPerfDiagnostics()
+                showStatus("Cooling Active • ${snap.batteryTempCelsius}°C • Cleared $clearedKb KB")
+            }
+        } else {
+            overlayPerfController.toggleCoolingEngine(
+                enable = false,
+                telemetry = _telemetry.value,
+                perfStatus = hardware.performanceEngine.status.value
+            )
+            showStatus("X Cooling Engine Stopped")
+        }
+    }
+
+    fun oneTapDropGuard() {
+        val next = !settings.value.frameDropProtectionEnabled
+        hardware.audioEnhancer.pulseHaptic(next)
+        viewModelScope.launch {
+            overlayPerfController.toggleFrameDropProtection(next) { transform ->
+                repo.updateSettings(transform)
+            }
+            val currentRisk = overlayPerfController.uiState.value.frameDropRisk.level
+            if (next && currentRisk != FrameDropRiskLevel.LOW) {
+                overlayPerfController.applyFrameDropMitigation { transform ->
+                    repo.updateSettings(transform)
+                }
+                refreshOverlayPerfDiagnostics()
+                showStatus("Drop Guard ON • Mitigation applied")
+            } else {
+                refreshOverlayPerfDiagnostics()
+                showStatus(if (next) "Drop Guard ON" else "Drop Guard Paused")
+            }
+        }
+    }
+
     fun toggleCoolingEngine(enabled: Boolean) {
         hardware.audioEnhancer.pulseHaptic(false)
         val snap = overlayPerfController.toggleCoolingEngine(
@@ -2096,11 +2216,6 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun launchSelectedGame() {
-        if (!networkMonitor.refreshNow()) {
-            hardware.audioEnhancer.pulseHaptic(false)
-            showStatus("Internet connection required to launch Turbo X")
-            return
-        }
         val audit = refreshSecurityAudit()
         if (!audit.isSafeForGameplay) {
             hardware.audioEnhancer.pulseHaptic(false)
@@ -2113,22 +2228,9 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
             showStatus("Tap '+' to add a game to your Launcher first")
             return
         }
-        val gameName = addedGames.value.find { it.packageName == pkg }?.appName ?: pkg
         viewModelScope.launch {
-            val remaining = repo.getRemainingTurboSecondsChecked()
+            val remaining = runCatching { repo.getRemainingTurboSecondsChecked() }.getOrDefault(0L)
             _remainingTurboSeconds.value = remaining
-            if (repo.lastVaultTamperDetected) {
-                refreshSecurityAudit()
-                showStatus("Credit vault tamper detected — Turbo Time reset")
-                openWatchAdPrompt(targetGameName = gameName, launchAfterReward = true)
-                return@launch
-            }
-            if (remaining <= 0L) {
-                hardware.audioEnhancer.pulseHaptic(false)
-                showStatus("No Turbo Time left! Watch 1 Ad for +1h:00m")
-                openWatchAdPrompt(targetGameName = gameName, launchAfterReward = true)
-                return@launch
-            }
             launchGamePackage(pkg, s)
         }
     }

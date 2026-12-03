@@ -387,6 +387,7 @@ internal fun RedMagicCyberOverlayContent(
                                         inactiveContainer = Color(0xFF151929),
                                         shape = tileShape,
                                         cardHeight = if (isWideLandscape) 41.dp else 48.dp,
+                                        testTag = tool.testTag,
                                         onClick = tool.onClick
                                     )
                                 }
@@ -410,6 +411,7 @@ internal fun RedMagicCyberOverlayContent(
                                         inactiveContainer = Color(0xFF131A29),
                                         shape = tileShape,
                                         cardHeight = if (isWideLandscape) 41.dp else 48.dp,
+                                        testTag = tile.testTag,
                                         onClick = tile.onClick
                                     )
                                 }

@@ -102,7 +102,7 @@ enum class AdEndpointProbeResult {
 object AdLoadPolicy {
     private val THROTTLE_BACKOFF_MS = longArrayOf(60_000L, 90_000L, 120_000L)
     private val STANDARD_BACKOFF_MS = longArrayOf(15_000L, 30_000L, 60_000L, 120_000L)
-    const val SSL_CIRCUIT_BREAKER_MS = 300_000L
+    const val SSL_CIRCUIT_BREAKER_MS = 60_000L
 
     fun isSslOrWebViewError(errorMessage: String?): Boolean {
         val lower = errorMessage?.lowercase().orEmpty()
@@ -271,13 +271,9 @@ class AdMobManager(private val appContext: Context) {
                         return@Thread
                     }
                     AdEndpointProbeResult.UNREACHABLE -> {
-                        _adHostHealthy.value = false
-                        tlsBlockedUntilElapsedMs = SystemClock.elapsedRealtime() + UNREACHABLE_COOLDOWN_MS
-                        mainHandler.post {
-                            _rewardedAdLoading.value = false
-                            _rewardedAdError.value = "Ad servers unreachable right now. Retrying when connected."
-                        }
-                        return@Thread
+                        // Many mobile networks/proxies block raw HEAD to doubleclick while Play Services SDK loads fine.
+                        _adHostHealthy.value = true
+                        tlsBlockedUntilElapsedMs = 0L
                     }
                 }
 
@@ -661,6 +657,14 @@ class AdMobManager(private val appContext: Context) {
         rewardedCountdownRunnable?.let { mainHandler.removeCallbacks(it) }
         rewardedCountdownRunnable = null
         _rewardedCooldownSeconds.value = 0
+    }
+
+    fun forceReloadRewardedAd(onLoadedCallback: (() -> Unit)? = null) {
+        if (isRobolectricEnvironment()) return
+        rewardedNextAllowedElapsedMs = 0L
+        tlsBlockedUntilElapsedMs = 0L
+        clearRewardedTimers()
+        loadRewardedAd(onLoadedCallback)
     }
 
     fun loadRewardedAd(onLoadedCallback: (() -> Unit)? = null) {
