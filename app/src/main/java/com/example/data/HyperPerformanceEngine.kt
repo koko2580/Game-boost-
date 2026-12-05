@@ -430,7 +430,11 @@ class HyperPerformanceEngine(private val context: Context) {
             runCatching {
                 val ai = pm.getApplicationInfo(targetPackage, 0)
                 val hasNative = !ai.nativeLibraryDir.isNullOrBlank()
-                val splitCount = ai.splitNames?.size ?: 0
+                val splitCount = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    ai.splitNames?.size ?: 0
+                } else {
+                    0
+                }
                 if (hasNative && splitCount > 0) "ART Split-AOT Ready ($splitCount splits)"
                 else if (hasNative) "ART Native Profile Ready"
                 else "ART Standard Profile"
