@@ -111,7 +111,6 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.material3.minimumInteractiveComponentSize
 import com.example.ads.AdMobBannerBar
-import com.example.cloud.AppConfig
 import com.example.data.CpuMode
 import com.example.data.GameSessionRecord
 import com.example.data.GameTurboSettings
@@ -119,14 +118,27 @@ import com.example.data.HardwareTelemetry
 import com.example.data.InstalledAppInfo
 import com.example.data.PermissionStatus
 import com.example.data.StorageRamHealthSnapshot
+import com.example.data.TelemetryHistorySample
 import com.example.data.WallpaperTheme
+import com.example.ui.components.EsportsTurbineRotor
+import com.example.ui.components.HoldToBoostLaunchButton
+import com.example.ui.components.InteractiveSpinReactorDial
+import com.example.ui.components.LiveTelemetrySparklineCard
+import com.example.ui.components.MechaParallaxHudBackground
+import com.example.ui.components.PerspectiveGameDeck
 import com.example.ui.components.ProTacticalLaunchStrip
 import com.example.ui.components.ProToolkitStudioTab
-import com.example.ui.components.RemoteAdminBannerCard
-import com.example.ui.components.TurboCockpitReactor
+import com.example.ui.components.QuickDrawGesturePill
+import com.example.ui.components.QuickDrawToolDockSheet
+import com.example.ui.components.ThermalAmbientState
+import com.example.ui.components.ThermalZoneBadge
 import com.example.ui.components.TurboXLogoMark
+import com.example.ui.components.computeThermalAmbientState
 import com.example.ui.components.cpuModeColor
+import com.example.ui.components.deriveGameAccentColor
 import com.example.ui.components.formatCompactTurboClock
+import com.example.ui.components.glassmorphicHoloCard
+import com.example.ui.components.rememberGyroParallaxOffset
 import com.example.ui.components.rememberTurboFlingBehavior
 import com.example.ui.theme.CyberAmber
 import com.example.ui.theme.CyberBorder
@@ -177,14 +189,13 @@ fun LauncherHomeScreen(
     onNavigateSuperPerf: () -> Unit = {},
     storageHealth: StorageRamHealthSnapshot = StorageRamHealthSnapshot(),
     onOpenProStudio: (ProToolkitStudioTab) -> Unit = {},
-    remoteAppConfig: AppConfig? = null,
-    onApplyRecommendedCpuMode: (CpuMode) -> Unit = onSelectCpuMode,
-    onOpenCloudSupport: () -> Unit = onNavigateSettings
+    telemetryHistory: List<TelemetryHistorySample> = emptyList(),
+    onHoldBoostAndLaunch: () -> Unit = onStartPlay
 ) {
     val palette = LocalTurboAccent.current
-    val modeGlowColor = cpuModeColor(settings.cpuMode, palette.accent)
     var selectedBottomTab by remember { mutableIntStateOf(0) } // 0 = Cockpit, 1 = Telemetry
     var showWallpaperDialog by remember { mutableStateOf(false) }
+    var showQuickDrawDock by remember { mutableStateOf(false) }
 
     var currentClock by remember { mutableStateOf(formatClock()) }
     LaunchedEffect(Unit) {
@@ -214,6 +225,27 @@ fun LauncherHomeScreen(
             null
         }
     }
+
+    val selectedGameAccent = remember(selectedGame?.packageName, selectedGameIcon, palette.accent) {
+        deriveGameAccentColor(selectedGame?.packageName, selectedGameIcon, palette.accent)
+    }
+    val modeGlowColor = cpuModeColor(settings.cpuMode, selectedGameAccent)
+    val thermalAmbient = remember(
+        telemetry.batteryTempCelsius,
+        settings.cpuMode,
+        selectedGameAccent,
+        settings.turboXMode
+    ) {
+        computeThermalAmbientState(
+            tempCelsius = telemetry.batteryTempCelsius,
+            cpuMode = settings.cpuMode,
+            baseAccent = selectedGameAccent,
+            isBoosting = settings.turboXMode
+        )
+    }
+    val gyroParallax = rememberGyroParallaxOffset(
+        enabled = settings.gyroParallaxEnabled && !settings.lowRamOverlayMode
+    )
 
     val context = LocalContext.current
     val customWallpaperBitmap by produceState<ImageBitmap?>(
@@ -257,19 +289,11 @@ fun LauncherHomeScreen(
                 )
             )
     ) {
-        // Subtle top-left signature ambient glow
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(
-                    Brush.radialGradient(
-                        colors = listOf(
-                            modeGlowColor.copy(alpha = 0.11f),
-                            Color.Transparent
-                        ),
-                        radius = 850f
-                    )
-                )
+        // #4 Mecha HUD Gyro Parallax Grid + #7 Thermal Reactive Ambient Glow
+        MechaParallaxHudBackground(
+            ambient = thermalAmbient,
+            parallaxOffset = gyroParallax,
+            animateVisuals = settings.homeAnimation && !settings.lowRamOverlayMode
         )
 
         customWallpaperBitmap?.let { wallpaper ->
@@ -447,20 +471,6 @@ fun LauncherHomeScreen(
                     }
                 }
 
-                if (remoteAppConfig != null && (remoteAppConfig.bannerEnabled || remoteAppConfig.latestVersionCode > com.example.BuildConfig.VERSION_CODE)) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = if (isCompactHeight) 12.dp else 16.dp, vertical = 4.dp)
-                    ) {
-                        RemoteAdminBannerCard(
-                            appConfig = remoteAppConfig,
-                            onApplyRecommendedCpuMode = onApplyRecommendedCpuMode,
-                            onOpenSupportInbox = onOpenCloudSupport
-                        )
-                    }
-                }
-
                 // MAIN ANIMATED BODY AREA
                 Box(
                     modifier = Modifier
@@ -542,6 +552,7 @@ fun LauncherHomeScreen(
                                                 selectedGameIcon = selectedGameIcon,
                                                 settings = settings,
                                                 telemetry = telemetry,
+                                                thermalAmbient = thermalAmbient,
                                                 glowColor = modeGlowColor,
                                                 secondaryColor = palette.secondaryGlow,
                                                 compact = isCompactHeight,
@@ -554,11 +565,12 @@ fun LauncherHomeScreen(
                                         }
 
                                         StartPlayButtonCluster(
-                                            accentColor = palette.accent,
+                                            accentColor = selectedGameAccent,
                                             accentDeep = palette.accentDeep,
                                             remainingTurboSeconds = remainingTurboSeconds,
                                             compact = isCompactHeight,
                                             onStartPlay = onStartPlay,
+                                            onHoldBoostAndLaunch = onHoldBoostAndLaunch,
                                             onOpenSuperPerf = onNavigateSuperPerf
                                         )
                                     }
@@ -585,6 +597,7 @@ fun LauncherHomeScreen(
                                             selectedGameIcon = selectedGameIcon,
                                             settings = settings,
                                             telemetry = telemetry,
+                                            thermalAmbient = thermalAmbient,
                                             glowColor = modeGlowColor,
                                             secondaryColor = palette.secondaryGlow,
                                             narrowPortrait = isNarrowPortrait,
@@ -599,25 +612,39 @@ fun LauncherHomeScreen(
                                     }
 
                                     StartPlayButtonCluster(
-                                        accentColor = palette.accent,
+                                        accentColor = selectedGameAccent,
                                         accentDeep = palette.accentDeep,
                                         remainingTurboSeconds = remainingTurboSeconds,
                                         onStartPlay = onStartPlay,
+                                        onHoldBoostAndLaunch = onHoldBoostAndLaunch,
                                         onOpenSuperPerf = onNavigateSuperPerf
                                     )
+
+                                    Row(
+                                        modifier = Modifier
+                                            .widthIn(max = 520.dp)
+                                            .fillMaxWidth()
+                                            .padding(vertical = 3.dp),
+                                        horizontalArrangement = Arrangement.Center
+                                    ) {
+                                        QuickDrawGesturePill(
+                                            accentColor = selectedGameAccent,
+                                            onOpenQuickDock = { showQuickDrawDock = true }
+                                        )
+                                    }
 
                                     ProTacticalLaunchStrip(
                                         settings = settings,
                                         storageHealth = storageHealth,
-                                        accentColor = palette.accent,
+                                        accentColor = selectedGameAccent,
                                         compact = true,
                                         onOpenStudio = onOpenProStudio,
                                         modifier = Modifier
                                             .widthIn(max = 520.dp)
-                                            .padding(vertical = 4.dp)
+                                            .padding(vertical = 3.dp)
                                     )
 
-                                    // Horizontal Game Shelf
+                                    // #2 3D Perspective Game Deck + Add Games
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         verticalAlignment = Alignment.CenterVertically,
@@ -643,32 +670,18 @@ fun LauncherHomeScreen(
                                                 )
                                             }
                                         } else {
-                                            LazyRow(
-                                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                                flingBehavior = rememberTurboFlingBehavior(),
+                                            PerspectiveGameDeck(
+                                                games = addedGames,
+                                                selectedPackage = selectedGame?.packageName,
+                                                accentColor = selectedGameAccent,
+                                                peekAppIcon = peekAppIcon,
+                                                loadAppIconAsync = loadAppIconAsync,
+                                                onSelectGame = onSelectGame,
                                                 modifier = Modifier.weight(1f)
-                                            ) {
-                                                items(addedGames, key = { it.packageName }) { game ->
-                                                    val chipIcon by produceState<ImageBitmap?>(
-                                                        initialValue = peekAppIcon(game.packageName),
-                                                        key1 = game.packageName
-                                                    ) {
-                                                        if (value == null) {
-                                                            value = loadAppIconAsync(game.packageName)
-                                                        }
-                                                    }
-                                                    PortraitGameChip(
-                                                        game = game,
-                                                        selected = game.packageName == selectedGame?.packageName,
-                                                        accentColor = palette.accent,
-                                                        icon = chipIcon,
-                                                        onClick = { onSelectGame(game.packageName) }
-                                                    )
-                                                }
-                                            }
+                                            )
                                         }
                                     }
-                                    Spacer(modifier = Modifier.height(6.dp))
+                                    Spacer(modifier = Modifier.height(4.dp))
                                 }
                             }
                         } else {
@@ -676,6 +689,7 @@ fun LauncherHomeScreen(
                             TelemetryPageContent(
                                 settings = settings,
                                 telemetry = telemetry,
+                                telemetryHistory = telemetryHistory,
                                 sessionHistory = sessionHistory,
                                 remainingTurboSeconds = remainingTurboSeconds,
                                 isOverlayRunning = isOverlayServiceRunning,
@@ -800,6 +814,19 @@ fun LauncherHomeScreen(
                 }
             }
         }
+
+        // #9 Swipe-Up Quick-Draw Tactical Dock Sheet
+        QuickDrawToolDockSheet(
+            visible = showQuickDrawDock,
+            settings = settings,
+            storageHealth = storageHealth,
+            accentColor = selectedGameAccent,
+            onDismiss = { showQuickDrawDock = false },
+            onBoostRam = onBoostRam,
+            onRunPingTest = onRunPingTest,
+            onToggleOverlay = onToggleOverlayService,
+            onOpenProStudio = onOpenProStudio
+        )
     }
 
     if (showWallpaperDialog) {
@@ -826,6 +853,7 @@ private fun CockpitHeroCard(
     selectedGameIcon: ImageBitmap?,
     settings: GameTurboSettings,
     telemetry: HardwareTelemetry,
+    thermalAmbient: ThermalAmbientState,
     glowColor: Color,
     secondaryColor: Color,
     compact: Boolean = false,
@@ -863,31 +891,12 @@ private fun CockpitHeroCard(
     Column(
         modifier = modifier
             .testTag("cockpit_hero_card")
-            .clip(heroShape)
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(
-                        Color(0xF00B101D),
-                        Color(0xF6070A14)
-                    )
-                )
-            )
-            .border(
-                width = 1.2.dp,
-                brush = Brush.linearGradient(
-                    colors = listOf(
-                        animatedAccent.copy(alpha = 0.72f),
-                        CyberBorder.copy(alpha = 0.75f),
-                        secondaryColor.copy(alpha = 0.48f)
-                    )
-                ),
-                shape = heroShape
-            )
+            .glassmorphicHoloCard(accentColor = animatedAccent, shape = heroShape)
             .padding(
                 horizontal = if (compact) 12.dp else 16.dp,
-                vertical = if (compact) 5.dp else 16.dp
+                vertical = if (compact) 5.dp else 14.dp
             ),
-        verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 14.dp)
+        verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 11.dp)
     ) {
         // 1. Selected Game Profile Header + Quick Boost Chip
         Row(
@@ -1008,19 +1017,55 @@ private fun CockpitHeroCard(
                 .background(CyberBorder.copy(alpha = 0.45f))
         )
 
-        // 2. Precision FPS Dial + Live Hardware Readout Stack
+        // #7 Thermal Reactive Badge + #8 Esports Turbine Strip (non-compact)
+        if (!compact) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                ThermalZoneBadge(
+                    ambient = thermalAmbient,
+                    tempCelsius = telemetry.batteryTempCelsius
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    EsportsTurbineRotor(
+                        accentColor = animatedAccent,
+                        isTurboOrCooling = settings.cpuMode == CpuMode.ACCELERATION || settings.turboXMode,
+                        animateVisuals = settings.homeAnimation && !settings.lowRamOverlayMode,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Text(
+                        text = "SPIN DIAL",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontFamily = RajdhaniFontFamily,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 9.5.sp
+                        ),
+                        color = TextMuted
+                    )
+                }
+            }
+        }
+
+        // 2. #1 Interactive Spin Reactor Dial + Live Hardware Readout Stack
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 14.dp)
         ) {
-            TurboCockpitReactor(
+            InteractiveSpinReactorDial(
                 glowColor = animatedAccent,
                 secondaryColor = secondaryColor,
+                cpuMode = settings.cpuMode,
                 actualFps = telemetry.actualFps,
                 cpuFreqMHz = telemetry.cpuFreqMHz,
                 ramUsedPercent = telemetry.ramUsedPercent,
                 animatePulse = settings.homeAnimation,
+                onSelectCpuMode = onSelectCpuMode,
                 modifier = Modifier.size(
                     when {
                         compact -> 70.dp
@@ -1632,72 +1677,29 @@ private fun StartPlayButtonCluster(
     remainingTurboSeconds: Long,
     compact: Boolean = false,
     onStartPlay: () -> Unit,
+    onHoldBoostAndLaunch: () -> Unit = onStartPlay,
     onOpenSuperPerf: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val hasTime = remainingTurboSeconds > 0L
-    val interactionSource = remember { MutableInteractionSource() }
-    val pressed by interactionSource.collectIsPressedAsState()
-    val buttonScale by animateFloatAsState(
-        targetValue = if (pressed) 0.95f else 1f,
-        animationSpec = spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMedium),
-        label = "launch_btn_scale"
-    )
 
     Column(
         modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
-        Box(
-            modifier = Modifier
-                .scale(buttonScale)
-                .testTag("start_play_button")
-                .height(if (compact) 48.dp else 52.dp)
-                .widthIn(min = if (compact) 192.dp else 220.dp, max = if (compact) 224.dp else 264.dp)
-                .clip(RoundedCornerShape(16.dp))
-                .background(
-                    Brush.horizontalGradient(
-                        colors = listOf(accentColor, accentDeep)
-                    )
-                )
-                .border(
-                    1.2.dp,
-                    accentColor.copy(alpha = 0.9f),
-                    RoundedCornerShape(16.dp)
-                )
-                .clickable(interactionSource = interactionSource, indication = null) { onStartPlay() }
-                .padding(horizontal = if (compact) 16.dp else 24.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.PlayArrow,
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(if (compact) 19.dp else 22.dp)
-                )
-                Text(
-                    text = "LAUNCH TURBO",
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontFamily = RajdhaniFontFamily,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = if (compact) 15.sp else 17.sp,
-                        letterSpacing = 0.9.sp
-                    ),
-                    color = Color.White,
-                    maxLines = 1
-                )
-            }
-        }
+        HoldToBoostLaunchButton(
+            accentColor = accentColor,
+            accentDeep = accentDeep,
+            compact = compact,
+            onInstantLaunch = onStartPlay,
+            onHoldBoostAndLaunch = onHoldBoostAndLaunch
+        )
         Text(
             text = if (hasTime) {
-                "Turbo Active • ${formatCompactTurboClock(remainingTurboSeconds)} left"
+                "Turbo Active • ${formatCompactTurboClock(remainingTurboSeconds)} left • Hold to Overdrive"
             } else {
-                "Instant Play Ready • Tap + for optional +1h Boost"
+                "Tap to Play • Hold LAUNCH to Boost + Launch"
             },
             style = MaterialTheme.typography.labelSmall,
             color = if (hasTime) EmeraldBright else TextSecondary,
@@ -1808,6 +1810,7 @@ private fun CockpitNavPill(
 private fun TelemetryPageContent(
     settings: GameTurboSettings,
     telemetry: HardwareTelemetry,
+    telemetryHistory: List<TelemetryHistorySample> = emptyList(),
     sessionHistory: List<GameSessionRecord>,
     remainingTurboSeconds: Long,
     isOverlayRunning: Boolean,
@@ -1882,6 +1885,16 @@ private fun TelemetryPageContent(
                     modifier = Modifier.weight(0.95f),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
+                    // #8 Esports Turbine & Live Sparkline Telemetry
+                    LiveTelemetrySparklineCard(
+                        samples = telemetryHistory,
+                        currentTelemetry = telemetry,
+                        accentColor = palette.accent,
+                        isTurboOrCooling = settings.cpuMode == CpuMode.ACCELERATION || settings.turboXMode,
+                        animateVisuals = settings.homeAnimation && !settings.lowRamOverlayMode,
+                        compact = isCompactHeight,
+                        modifier = Modifier.fillMaxWidth()
+                    )
                     TurboPlayTimeTelemetryCard(
                         settings = settings,
                         remainingTurboSeconds = remainingTurboSeconds,
@@ -1909,6 +1922,16 @@ private fun TelemetryPageContent(
                 }
             }
         } else {
+            // #8 Esports Turbine & Live Sparkline Telemetry
+            LiveTelemetrySparklineCard(
+                samples = telemetryHistory,
+                currentTelemetry = telemetry,
+                accentColor = palette.accent,
+                isTurboOrCooling = settings.cpuMode == CpuMode.ACCELERATION || settings.turboXMode,
+                animateVisuals = settings.homeAnimation && !settings.lowRamOverlayMode,
+                compact = false,
+                modifier = Modifier.fillMaxWidth()
+            )
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),

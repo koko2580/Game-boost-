@@ -95,6 +95,9 @@ import com.example.ui.components.CrosshairOverlay
 import com.example.ui.components.EdgeMistouchGuardOverlay
 import com.example.ui.components.GamePanelOverlayContent
 import com.example.ui.components.OverlayCallbacks
+import com.example.ui.components.RadialWeaponWheelOverlay
+import com.example.ui.components.RadialWheelSector
+import com.example.ui.components.SmartFloatingTriggerPill
 import com.example.ui.theme.CrimsonTurbo
 import com.example.ui.theme.CyberAmber
 import com.example.ui.theme.CyberBorder
@@ -145,7 +148,7 @@ class GameOverlayService : Service() {
     private var telemetryJob: Job? = null
 
     private var isExpanded by mutableStateOf(false)
-    private var isRightMenuCollapsed by mutableStateOf(false)
+    private var isRadialWheelOpen by mutableStateOf(false)
     private val telemetryFlow = MutableStateFlow(HardwareTelemetry())
     private val statusMsgFlow = MutableStateFlow<String?>(null)
     private val brightnessFlow = MutableStateFlow(0.5f)
@@ -428,9 +431,18 @@ class GameOverlayService : Service() {
         val ctrlView = ComposeView(this).apply {
             isFocusableInTouchMode = true
             setOnKeyListener { _, keyCode, event ->
-                if (keyCode == KeyEvent.KEYCODE_BACK && event.action == KeyEvent.ACTION_UP && isExpanded) {
-                    toggleExpanded(false, latestSettings.controlPanelLayout)
-                    true
+                if (keyCode == KeyEvent.KEYCODE_BACK && event.action == KeyEvent.ACTION_UP) {
+                    when {
+                        isRadialWheelOpen -> {
+                            toggleRadialWheel(false, latestSettings.controlPanelLayout)
+                            true
+                        }
+                        isExpanded -> {
+                            toggleExpanded(false, latestSettings.controlPanelLayout)
+                            true
+                        }
+                        else -> false
+                    }
                 } else {
                     false
                 }
@@ -453,9 +465,9 @@ class GameOverlayService : Service() {
                 val ownAppInForeground by TurboGameApplication.isForegroundAppFlow.collectAsState()
                 val showServiceDimmer = settings.afkDimmerActive && !ownAppInForeground
 
-                LaunchedEffect(showServiceDimmer, settings.controlPanelLayout) {
+                LaunchedEffect(showServiceDimmer, settings.controlPanelLayout, isRadialWheelOpen) {
                     val view = controlView ?: return@LaunchedEffect
-                    val wantFull = isExpanded || showServiceDimmer
+                    val wantFull = isExpanded || isRadialWheelOpen || showServiceDimmer
                     val params = createControlParams(expanded = wantFull, layout = settings.controlPanelLayout)
                     val (_, supportedRates) = hardware.readDisplayRefreshInfo()
                     hardware.performanceEngine.applyToOverlayWindowParams(params, latestSettings, supportedRates, view)
@@ -464,6 +476,7 @@ class GameOverlayService : Service() {
                 }
 
                 TurboGameXTheme(wallpaperTheme = settings.wallpaperTheme) {
+                    val callbacks = createCallbacks(settings)
                     if (showServiceDimmer) {
                         AfkDimmerOverlay(
                             visible = true,
@@ -484,20 +497,52 @@ class GameOverlayService : Service() {
                             stopwatchSeconds = stopwatchSec,
                             isStopwatchRunning = stopwatchRunning,
                             statusMessage = statusMsg,
-                            callbacks = createCallbacks(settings),
+                            callbacks = callbacks,
                             performanceStatus = perfStatus,
                             overlayPerfState = overlayPerfState,
                             audioFxStatus = audioFxStatus,
                             storageHealth = storageHealth
                         )
+                    } else if (isRadialWheelOpen) {
+                        RadialWeaponWheelOverlay(
+                            settings = settings,
+                            telemetry = telemetry,
+                            isCoolingActive = overlayPerfState.xCoolingEngineActive,
+                            accentColor = ElectricCyan,
+                            onSectorClick = { sector ->
+                                when (sector) {
+                                    RadialWheelSector.BOOST -> callbacks.onBoostRam()
+                                    RadialWheelSector.COOLING -> (callbacks.onOneTapCooling ?: callbacks.onApplyCoolingPrep).invoke()
+                                    RadialWheelSector.FPS -> callbacks.onCycleFrameRate()
+                                    RadialWheelSector.CROSSHAIR -> callbacks.onCycleCrosshair()
+                                    RadialWheelSector.CAPTURE -> callbacks.onScreenshotInfo()
+                                    RadialWheelSector.TURBO_X -> callbacks.onToggleTurboX()
+                                }
+                                toggleRadialWheel(false, settings.controlPanelLayout)
+                            },
+                            onOpenFullPanel = {
+                                isRadialWheelOpen = false
+                                toggleExpanded(true, settings.controlPanelLayout)
+                            },
+                            onDismiss = {
+                                toggleRadialWheel(false, settings.controlPanelLayout)
+                            }
+                        )
                     } else {
-                        FloatingTriggerHandle(
+                        SmartFloatingTriggerPill(
+                            style = settings.floatingPillStyle,
                             layout = settings.controlPanelLayout,
-                            isCollapsed = isRightMenuCollapsed,
-                            onExpand = { toggleExpanded(true, settings.controlPanelLayout) },
-                            onToggleCollapse = { isRightMenuCollapsed = !isRightMenuCollapsed },
-                            onOpenSettings = { openMainActivity("settings") },
-                            onClose = { stopSelf() },
+                            telemetry = telemetry,
+                            settings = settings,
+                            accentColor = ElectricCyan,
+                            onPrimaryTap = {
+                                if (settings.radialOverlayWheelEnabled) {
+                                    toggleRadialWheel(true, settings.controlPanelLayout)
+                                } else {
+                                    toggleExpanded(true, settings.controlPanelLayout)
+                                }
+                            },
+                            onOpenFullPanel = { toggleExpanded(true, settings.controlPanelLayout) },
                             onDrag = { dx, dy -> dragHandleBy(dx, dy) }
                         )
                     }
@@ -520,17 +565,30 @@ class GameOverlayService : Service() {
     private fun dragHandleBy(dx: Float, dy: Float) {
         val params = controlLayoutParams ?: return
         val view = controlView ?: return
-        if (isExpanded) return
+        if (isExpanded || isRadialWheelOpen) return
         val mult = hardware.performanceEngine.computeScrollMultiplier(latestSettings)
         params.x = (params.x + (dx * mult).roundToInt())
         params.y = (params.y + (dy * mult).roundToInt())
         runCatching { windowManager.updateViewLayout(view, params) }
     }
 
+    private fun toggleRadialWheel(open: Boolean, layout: ControlPanelLayout) {
+        isRadialWheelOpen = open
+        if (open) isExpanded = false
+        val view = controlView ?: return
+        val params = createControlParams(open || isExpanded, layout)
+        val (_, supportedRates) = hardware.readDisplayRefreshInfo()
+        hardware.performanceEngine.applyToOverlayWindowParams(params, latestSettings, supportedRates, view)
+        controlLayoutParams = params
+        runCatching { windowManager.updateViewLayout(view, params) }
+        if (open) view.requestFocus()
+    }
+
     private fun toggleExpanded(expand: Boolean, layout: ControlPanelLayout) {
         isExpanded = expand
+        if (expand) isRadialWheelOpen = false
         val view = controlView ?: return
-        val params = createControlParams(expand, layout)
+        val params = createControlParams(expand || isRadialWheelOpen, layout)
         val (_, supportedRates) = hardware.readDisplayRefreshInfo()
         hardware.performanceEngine.applyToOverlayWindowParams(params, latestSettings, supportedRates, view)
         controlLayoutParams = params
@@ -1332,134 +1390,6 @@ private fun PersistentHudPassThroughLayer(
                     text = String.format(Locale.US, "%02d:%02d", mins, secs),
                     style = MaterialTheme.typography.labelLarge,
                     color = CyberAmber
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun FloatingTriggerHandle(
-    layout: ControlPanelLayout,
-    isCollapsed: Boolean,
-    onExpand: () -> Unit,
-    onToggleCollapse: () -> Unit,
-    onOpenSettings: () -> Unit,
-    onClose: () -> Unit,
-    onDrag: (Float, Float) -> Unit
-) {
-    val dragModifier = Modifier.pointerInput(Unit) {
-        detectDragGestures { change, dragAmount ->
-            change.consume()
-            onDrag(dragAmount.x, dragAmount.y)
-        }
-    }
-
-    when (layout) {
-        ControlPanelLayout.LEFT_EDGE_SWIPE,
-        ControlPanelLayout.LEFT_EDGE_MINIMAL -> {
-            // Subtle non-intrusive visual capsule with generous 20.dp touch area; tap OR swipe inward to open
-            Box(
-                modifier = Modifier
-                    .width(20.dp)
-                    .height(92.dp)
-                    .pointerInput(Unit) {
-                        var swipeX = 0f
-                        detectDragGestures(
-                            onDragEnd = { swipeX = 0f },
-                            onDragCancel = { swipeX = 0f }
-                        ) { change, dragAmount ->
-                            change.consume()
-                            swipeX += dragAmount.x
-                            if (swipeX > 26f && abs(dragAmount.x) >= abs(dragAmount.y) * 0.6f) {
-                                swipeX = 0f
-                                onExpand()
-                            } else {
-                                onDrag(0f, dragAmount.y)
-                            }
-                        }
-                    }
-                    .clickable { onExpand() },
-                contentAlignment = Alignment.CenterStart
-            ) {
-                Box(
-                    modifier = Modifier
-                        .padding(start = 2.dp)
-                        .width(6.dp)
-                        .height(74.dp)
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(Color.White.copy(alpha = 0.72f))
-                        .border(1.2.dp, CrimsonTurbo.copy(alpha = 0.9f), RoundedCornerShape(4.dp))
-                )
-            }
-        }
-        ControlPanelLayout.RIGHT_EDGE_MENU -> {
-            if (isCollapsed) {
-                Box(
-                    modifier = Modifier
-                        .padding(end = 2.dp)
-                        .size(28.dp, 50.dp)
-                        .clip(RoundedCornerShape(topStart = 10.dp, bottomStart = 10.dp))
-                        .background(ObsidianVoid.copy(alpha = 0.78f))
-                        .border(1.dp, CrimsonTurbo.copy(alpha = 0.85f), RoundedCornerShape(topStart = 10.dp, bottomStart = 10.dp))
-                        .pointerInput(Unit) {
-                            var swipeX = 0f
-                            detectDragGestures(
-                                onDragEnd = { swipeX = 0f },
-                                onDragCancel = { swipeX = 0f }
-                            ) { change, dragAmount ->
-                                change.consume()
-                                swipeX += dragAmount.x
-                                if (swipeX < -26f) {
-                                    swipeX = 0f
-                                    onExpand()
-                                } else {
-                                    onDrag(0f, dragAmount.y)
-                                }
-                            }
-                        }
-                        .clickable { onExpand() },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text("G", color = CrimsonTurbo, fontWeight = FontWeight.Bold)
-                }
-            } else {
-                Column(
-                    modifier = Modifier
-                        .padding(end = 2.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(ObsidianVoid.copy(alpha = 0.86f))
-                        .border(1.dp, CrimsonTurbo.copy(alpha = 0.85f), RoundedCornerShape(10.dp))
-                        .padding(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Icon(Icons.Rounded.ExpandMore, "Hide", tint = Color.White, modifier = Modifier.size(22.dp).clickable { onToggleCollapse() })
-                    Icon(Icons.Rounded.Fullscreen, "Open Game Mode", tint = ElectricCyan, modifier = Modifier.size(22.dp).clickable { onExpand() })
-                    Icon(Icons.Rounded.Settings, "Settings", tint = Color.White, modifier = Modifier.size(22.dp).clickable { onOpenSettings() })
-                    Icon(Icons.Rounded.Close, "Close", tint = CrimsonTurbo, modifier = Modifier.size(22.dp).clickable { onClose() })
-                    Icon(Icons.Rounded.SwapVert, "Drag", tint = TextSecondary, modifier = dragModifier.size(22.dp))
-                }
-            }
-        }
-        ControlPanelLayout.TOP_G_HANDLE -> {
-            Box(
-                modifier = dragModifier
-                    .padding(top = 4.dp)
-                    .size(40.dp, 26.dp)
-                    .clip(RoundedCornerShape(bottomStart = 10.dp, bottomEnd = 10.dp))
-                    .background(ObsidianVoid.copy(alpha = 0.80f))
-                    .border(1.2.dp, CrimsonTurbo.copy(alpha = 0.9f), RoundedCornerShape(bottomStart = 10.dp, bottomEnd = 10.dp))
-                    .clickable { onExpand() },
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = "G",
-                    style = MaterialTheme.typography.labelLarge.copy(
-                        fontFamily = RajdhaniFontFamily,
-                        fontWeight = FontWeight.Bold
-                    ),
-                    color = CrimsonTurbo
                 )
             }
         }

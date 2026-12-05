@@ -75,6 +75,7 @@ import com.example.service.GameOverlayService
 import com.example.service.PerformanceSessionService
 import com.example.ui.components.AfkDimmerOverlay
 import com.example.ui.components.CrosshairOverlay
+import com.example.ui.components.CyberWarpLaunchOverlay
 import com.example.ui.components.EdgeMistouchGuardOverlay
 import com.example.ui.components.GamePanelOverlayContent
 import com.example.ui.components.LocalTurboTouchConfig
@@ -86,7 +87,6 @@ import com.example.ui.components.ProToolkitStudioTab
 import com.example.ui.components.RewardedAdDialog
 import com.example.ui.components.StoragePressureCleanerDialog
 import com.example.ui.components.SuperHighPerformanceWarningDialog
-import com.example.ui.components.TurboCockpitReactor
 import com.example.ui.components.TurboTouchConfig
 import com.example.ui.components.cpuModeColor
 import com.example.ui.screens.AddAppsScreen
@@ -107,31 +107,6 @@ import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.TurboGameXTheme
 import com.example.viewmodel.GameTurboViewModel
-import androidx.compose.runtime.key
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.credentials.CredentialManager
-import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
-import androidx.lifecycle.viewmodel.initializer
-import androidx.lifecycle.viewmodel.viewModelFactory
-import com.example.cloud.AppConfig
-import com.example.cloud.CloudSyncViewModel
-import com.example.cloud.DeviceIdentityHelper
-import com.example.cloud.RemoteAppControlRepository
-import com.example.cloud.RemoteConfigViewModel
-import com.example.cloud.TurboCloudRepository
-import com.example.cloud.UiState
-import com.example.cloud.UserCloudProfile
-import com.example.cloud.attemptAutoSignIn
-import com.example.cloud.ensureFirebaseInitialized
-import com.example.cloud.safeAuthStateFlow
-import com.example.cloud.safeCurrentFirebaseUser
-import com.example.cloud.signOutFromGoogle
-import com.example.ui.components.AdminGiftReceivedDialog
-import com.example.ui.components.CloudAccountAndFeedbackSection
-import com.example.ui.components.CloudSupportAndGiftsSection
-import com.example.ui.components.MaintenanceBlockingOverlay
-import com.google.firebase.FirebaseApp
-import com.google.firebase.firestore.FirebaseFirestore
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -168,6 +143,7 @@ class MainActivity : ComponentActivity() {
             val viewModel: GameTurboViewModel = viewModel()
             val settings by viewModel.settings.collectAsStateWithLifecycle()
             val telemetry by viewModel.telemetry.collectAsStateWithLifecycle()
+            val telemetryHistory by viewModel.telemetryHistory.collectAsStateWithLifecycle()
             val permissions by viewModel.permissions.collectAsStateWithLifecycle()
             val installedApps by viewModel.installedApps.collectAsStateWithLifecycle()
             val appsLoading by viewModel.appsLoading.collectAsStateWithLifecycle()
@@ -292,177 +268,6 @@ class MainActivity : ComponentActivity() {
 
             CompositionLocalProvider(LocalTurboTouchConfig provides touchConfig) {
                 TurboGameXTheme(wallpaperTheme = settings.wallpaperTheme) {
-                    val scope = rememberCoroutineScope()
-                    val firebaseReady = remember { ensureFirebaseInitialized(this@MainActivity) }
-                    val credentialManager = remember { CredentialManager.create(this@MainActivity) }
-                    val authFlow = remember(firebaseReady) { safeAuthStateFlow(this@MainActivity) }
-                    val currentUser by authFlow.collectAsStateWithLifecycle(
-                        initialValue = safeCurrentFirebaseUser(this@MainActivity)
-                    )
-
-                    LaunchedEffect(firebaseReady) {
-                        if (!firebaseReady) return@LaunchedEffect
-                        attemptAutoSignIn(
-                            context = this@MainActivity,
-                            credentialManager = credentialManager,
-                            onAuthSuccess = {},
-                            onUnauthenticated = {},
-                            scope = scope
-                        )
-                    }
-
-                    val adminGiftNotice by viewModel.adminGiftNotice.collectAsStateWithLifecycle()
-                    val turboDeviceId = remember { DeviceIdentityHelper.resolveDeviceId(this@MainActivity) }
-                    val remoteConfigViewModel: RemoteConfigViewModel = viewModel(
-                        key = "${turboDeviceId}_$firebaseReady",
-                        factory = viewModelFactory {
-                            initializer {
-                                val app = checkNotNull(this[APPLICATION_KEY]) {
-                                    "APPLICATION_KEY missing from CreationExtras"
-                                }
-                                val repo = if (ensureFirebaseInitialized(app)) {
-                                    val databaseId = app.getString(R.string.firestore_database_id)
-                                    val db = FirebaseFirestore.getInstance(FirebaseApp.getInstance(), databaseId)
-                                    RemoteAppControlRepository(db)
-                                } else {
-                                    null
-                                }
-                                RemoteConfigViewModel(repo, turboDeviceId)
-                            }
-                        }
-                    )
-                    val appConfigState by remoteConfigViewModel.appConfigState.collectAsStateWithLifecycle()
-                    val deviceGiftState by remoteConfigViewModel.deviceGiftState.collectAsStateWithLifecycle()
-                    val isRedeemingCode by remoteConfigViewModel.isRedeemingCode.collectAsStateWithLifecycle()
-                    val giftCodeFeedback by remoteConfigViewModel.giftCodeFeedback.collectAsStateWithLifecycle()
-                    val remoteAppConfig = (appConfigState as? UiState.Success)?.data
-                    val remoteDeviceGift = (deviceGiftState as? UiState.Success)?.data
-
-                    LaunchedEffect(remoteAppConfig?.turboRewardMinutes) {
-                        remoteAppConfig?.let { viewModel.setRemoteRewardMinutes(it.turboRewardMinutes) }
-                    }
-
-                    LaunchedEffect(
-                        prefsLoaded,
-                        remoteAppConfig?.globalGiftId,
-                        remoteAppConfig?.globalGiftMinutes,
-                        remoteAppConfig?.globalGiftTitle
-                    ) {
-                        val cfg = remoteAppConfig ?: return@LaunchedEffect
-                        if (prefsLoaded && cfg.hasActiveGlobalGift()) {
-                            viewModel.grantAdminGiftMinutes(
-                                giftId = "GLOBAL_${cfg.globalGiftId.trim()}",
-                                bonusMinutes = cfg.globalGiftMinutes,
-                                title = cfg.globalGiftTitle.ifBlank { "Global Turbo Gift" },
-                                message = "Admin sent +${cfg.globalGiftMinutes}m Turbo Time to all gamers!",
-                                sourceLabel = "Global Gift Drop"
-                            )
-                        }
-                    }
-
-                    LaunchedEffect(
-                        prefsLoaded,
-                        remoteDeviceGift?.giftId,
-                        remoteDeviceGift?.bonusMinutes,
-                        remoteDeviceGift?.status
-                    ) {
-                        val gift = remoteDeviceGift ?: return@LaunchedEffect
-                        if (prefsLoaded && gift.isActiveGift()) {
-                            viewModel.grantAdminGiftMinutes(
-                                giftId = "DEV_${gift.giftId.trim()}",
-                                bonusMinutes = gift.bonusMinutes,
-                                title = gift.giftTitle,
-                                message = gift.giftMessage,
-                                sourceLabel = "Device Gift ($turboDeviceId)"
-                            )
-                        }
-                    }
-
-                    val signedInUser = currentUser
-                    var adminBypassMaintenance by remember(signedInUser?.uid) { mutableStateOf(false) }
-                    var openCloudSupportTab by remember { mutableStateOf(false) }
-                    val uid = signedInUser?.uid
-
-                    var remoteUserProfileState: UserCloudProfile? = null
-                    var signedInAccountSection: (@Composable () -> Unit)? = null
-                    if (firebaseReady && uid != null && signedInUser != null) {
-                        key(uid) {
-                            val cloudViewModel: CloudSyncViewModel = viewModel(
-                                key = uid,
-                                factory = viewModelFactory {
-                                    initializer {
-                                        val app = checkNotNull(this[APPLICATION_KEY]) {
-                                            "APPLICATION_KEY missing from CreationExtras"
-                                        }
-                                        val databaseId = app.getString(R.string.firestore_database_id)
-                                        val db = FirebaseFirestore.getInstance(FirebaseApp.getInstance(), databaseId)
-                                        CloudSyncViewModel(TurboCloudRepository(db), uid)
-                                    }
-                                }
-                            )
-                            val userProfileState by cloudViewModel.userProfileState.collectAsStateWithLifecycle()
-                            val feedbackState by cloudViewModel.feedbackState.collectAsStateWithLifecycle()
-                            val isCloudSyncing by cloudViewModel.isSyncing.collectAsStateWithLifecycle()
-                            val cloudActionMessage by cloudViewModel.actionMessage.collectAsStateWithLifecycle()
-                            remoteUserProfileState = (userProfileState as? UiState.Success)?.data
-
-                            LaunchedEffect(
-                                uid,
-                                settings.cpuMode,
-                                settings.wallpaperTheme,
-                                settings.gamePanelStyle,
-                                settings.totalBoostCount,
-                                settings.adsWatchedCount
-                            ) {
-                                cloudViewModel.syncProfile(
-                                    cpuMode = settings.cpuMode,
-                                    wallpaperTheme = settings.wallpaperTheme,
-                                    panelStyle = settings.gamePanelStyle,
-                                    totalBoostCount = settings.totalBoostCount.toLong(),
-                                    adsWatchedCount = settings.adsWatchedCount.toLong()
-                                )
-                            }
-
-                            val accountContent: @Composable () -> Unit = {
-                                CloudAccountAndFeedbackSection(
-                                    userEmail = signedInUser.email,
-                                    userDisplayName = signedInUser.displayName,
-                                    telemetry = telemetry,
-                                    userProfileState = userProfileState,
-                                    feedbackState = feedbackState,
-                                    isSyncing = isCloudSyncing,
-                                    cloudActionMessage = cloudActionMessage,
-                                    onSyncNow = {
-                                        cloudViewModel.syncProfile(
-                                            cpuMode = settings.cpuMode,
-                                            wallpaperTheme = settings.wallpaperTheme,
-                                            panelStyle = settings.gamePanelStyle,
-                                            totalBoostCount = settings.totalBoostCount.toLong(),
-                                            adsWatchedCount = settings.adsWatchedCount.toLong(),
-                                            showFeedbackMessage = true
-                                        )
-                                    },
-                                    onSubmitFeedback = { category, msg, onDone ->
-                                        cloudViewModel.submitFeedback(
-                                            category = category,
-                                            message = msg,
-                                            deviceModel = telemetry.deviceModel,
-                                            appVersion = BuildConfig.VERSION_NAME,
-                                            onSuccess = onDone
-                                        )
-                                    },
-                                    onDeleteFeedback = cloudViewModel::deleteFeedback,
-                                    onBeforeSignOut = {
-                                        viewModel.closeInAppOverlay()
-                                        cloudViewModel.clearActionMessage()
-                                    },
-                                    onSignOutComplete = {}
-                                )
-                            }
-                            signedInAccountSection = accountContent
-                        }
-                    }
-
                     val navController = rememberNavController()
                     val backStackEntry by navController.currentBackStackEntryAsState()
                             val currentRoute = backStackEntry?.destination?.route
@@ -532,10 +337,7 @@ class MainActivity : ComponentActivity() {
                                     }
                                 },
                                 onNavigateAddApps = { navController.navigate(ROUTE_ADD_APPS) },
-                                onNavigateSettings = {
-                                    openCloudSupportTab = false
-                                    navController.navigate(ROUTE_SETTINGS)
-                                },
+                                onNavigateSettings = { navController.navigate(ROUTE_SETTINGS) },
                                 onNavigatePermissions = { navController.navigate(ROUTE_PERMISSIONS) },
                                 onBoostRam = { viewModel.runOneTapBooster() },
                                 onRunPingTest = viewModel::runPingTest,
@@ -556,12 +358,8 @@ class MainActivity : ComponentActivity() {
                                 },
                                 storageHealth = storageHealth,
                                 onOpenProStudio = { tab -> activeProStudioTab = tab },
-                                remoteAppConfig = remoteAppConfig,
-                                onApplyRecommendedCpuMode = viewModel::setCpuMode,
-                                onOpenCloudSupport = {
-                                    openCloudSupportTab = true
-                                    navController.navigate(ROUTE_SETTINGS)
-                                }
+                                telemetryHistory = telemetryHistory,
+                                onHoldBoostAndLaunch = viewModel::boostAndLaunchSelectedGame
                             )
                         }
 
@@ -739,36 +537,7 @@ class MainActivity : ComponentActivity() {
                                 onPlayAudioTestTone = viewModel::playAudioProTestTone,
                                 onRefreshStorageHealth = viewModel::refreshStorageHealth,
                                 onRunPreLaunchStorageClean = { viewModel.runPreLaunchStorageClean() },
-                                onLaunchAfkDimmer = { viewModel.setAfkDimmerActive(true) },
-                                initialCloudSupportSelected = openCloudSupportTab,
-                                cloudSupportContent = {
-                                    CloudSupportAndGiftsSection(
-                                        deviceId = turboDeviceId,
-                                        appConfigState = appConfigState,
-                                        deviceGiftState = deviceGiftState,
-                                        claimedGiftIds = settings.claimedGiftIds,
-                                        isRedeemingCode = isRedeemingCode,
-                                        giftCodeFeedback = giftCodeFeedback,
-                                        onRedeemGiftCode = { code ->
-                                            remoteConfigViewModel.redeemGiftCode(
-                                                rawCode = code,
-                                                claimedGiftIds = settings.claimedGiftIds,
-                                                onGiftGranted = { giftId, bonusMinutes, title, message ->
-                                                    viewModel.grantAdminGiftMinutes(
-                                                        giftId = giftId,
-                                                        bonusMinutes = bonusMinutes,
-                                                        title = title,
-                                                        message = message,
-                                                        sourceLabel = "Gift Code"
-                                                    )
-                                                }
-                                            )
-                                        },
-                                        onApplyRecommendedCpuMode = viewModel::setCpuMode,
-                                        isSignedIn = signedInUser != null,
-                                        signedInAccountContent = signedInAccountSection
-                                    )
-                                }
+                                onLaunchAfkDimmer = { viewModel.setAfkDimmerActive(true) }
                             )
                         }
 
@@ -953,13 +722,13 @@ class MainActivity : ComponentActivity() {
                         )
                     }
 
-                    // GameMode Opening Animation Splash
+                    // Cyber Warp Tunnel 0.6s Launch Animation Overlay (#10)
                     AnimatedVisibility(
                         visible = launchingGameName != null,
-                        enter = fadeIn(tween(220)) + scaleIn(initialScale = 0.92f, animationSpec = tween(260)),
-                        exit = fadeOut(tween(200))
+                        enter = fadeIn(tween(140)) + scaleIn(initialScale = 0.94f, animationSpec = tween(180)),
+                        exit = fadeOut(tween(150))
                     ) {
-                        GameLaunchAnimationOverlay(
+                        CyberWarpLaunchOverlay(
                             gameName = launchingGameName ?: "",
                             cpuModeLabel = settings.cpuMode.label,
                             glowColor = cpuModeColor(settings.cpuMode, LocalTurboAccent.current.accent)
@@ -1078,35 +847,6 @@ class MainActivity : ComponentActivity() {
                         )
                     }
 
-                    AdminGiftReceivedDialog(
-                        notice = adminGiftNotice,
-                        onDismiss = viewModel::dismissAdminGiftNotice
-                    )
-
-                    val showMaintenance = (remoteAppConfig?.maintenanceMode == true && !adminBypassMaintenance) ||
-                        remoteDeviceGift?.deviceSuspended == true ||
-                        remoteUserProfileState?.isSuspended() == true
-                    if (showMaintenance) {
-                        MaintenanceBlockingOverlay(
-                            appConfig = remoteAppConfig,
-                            userProfile = remoteUserProfileState,
-                            deviceGift = remoteDeviceGift,
-                            deviceId = turboDeviceId,
-                            isSignedIn = signedInUser != null,
-                            isBootstrappedAdminUser = signedInUser != null &&
-                                signedInUser.isEmailVerified &&
-                                signedInUser.email == "chink9646@gmail.com",
-                            onAdminBypass = { adminBypassMaintenance = true },
-                            onSignOut = {
-                                signOutFromGoogle(
-                                    credentialManager = credentialManager,
-                                    scope = scope,
-                                    onBeforeSignOut = { viewModel.closeInAppOverlay() }
-                                )
-                            }
-                        )
-                    }
-
                     // Mandatory Online Gate (blocks app usage completely when offline)
                     AnimatedVisibility(
                         visible = !isNetworkConnected && !showSplash,
@@ -1136,100 +876,5 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         pendingRoute = intent.getStringExtra(GameOverlayService.EXTRA_START_ROUTE)
-    }
-}
-
-@Composable
-private fun GameLaunchAnimationOverlay(
-    gameName: String,
-    cpuModeLabel: String,
-    glowColor: Color
-) {
-    BoxWithConstraints(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(
-                Brush.radialGradient(
-                    colors = listOf(glowColor.copy(alpha = 0.25f), ObsidianVoid)
-                )
-            )
-            .safeDrawingPadding(),
-        contentAlignment = Alignment.Center
-    ) {
-        val isLandscape = maxWidth > maxHeight
-        val reactorSize = (maxHeight * 0.56f).coerceIn(128.dp, 188.dp)
-        val portraitReactorSize = (maxWidth * 0.48f).coerceIn(148.dp, 196.dp)
-        if (isLandscape) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(24.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.padding(24.dp)
-            ) {
-                TurboCockpitReactor(
-                    glowColor = glowColor,
-                    animatePulse = true,
-                    centerTitle = "TURBO X",
-                    modifier = Modifier.size(reactorSize)
-                )
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        text = "TURBO X ENGINE ENGAGED",
-                        style = MaterialTheme.typography.headlineMedium.copy(
-                            fontFamily = RajdhaniFontFamily,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 2.sp
-                        ),
-                        color = glowColor
-                    )
-                    Text(
-                        text = "Launching $gameName • $cpuModeLabel",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = TextPrimary
-                    )
-                    Text(
-                        text = "Optimizing memory & touch latency...",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = TextSecondary
-                    )
-                }
-            }
-        } else {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(24.dp)
-            ) {
-                TurboCockpitReactor(
-                    glowColor = glowColor,
-                    animatePulse = true,
-                    centerTitle = "TURBO X",
-                    modifier = Modifier.size(portraitReactorSize)
-                )
-                Spacer(modifier = Modifier.height(16.dp))
-                Text(
-                    text = "TURBO X ENGINE ENGAGED",
-                    style = MaterialTheme.typography.headlineMedium.copy(
-                        fontFamily = RajdhaniFontFamily,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 2.sp
-                    ),
-                    color = glowColor
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text = "Launching $gameName • $cpuModeLabel",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = TextPrimary
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = "Optimizing memory & touch latency...",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = TextSecondary
-                )
-            }
-        }
     }
 }

@@ -68,6 +68,7 @@ import androidx.compose.ui.unit.sp
 import com.example.data.ControlPanelLayout
 import com.example.data.FPS_GAME_OPTIONS
 import com.example.data.FRAME_RATE_OPTIONS
+import com.example.data.FloatingPillStyle
 import com.example.data.GamePanelStyle
 import com.example.data.GameTurboSettings
 import com.example.data.HardwareTelemetry
@@ -640,10 +641,15 @@ fun DiscreteSliderRow(
 @Composable
 fun ControlPanelSettingSection(
     selectedLayout: ControlPanelLayout,
-    onSelectLayout: (ControlPanelLayout) -> Unit
+    onSelectLayout: (ControlPanelLayout) -> Unit,
+    selectedPillStyle: FloatingPillStyle = FloatingPillStyle.DYNAMIC_PILL,
+    onSelectPillStyle: (FloatingPillStyle) -> Unit = {},
+    radialWheelEnabled: Boolean = true,
+    onToggleRadialWheel: (Boolean) -> Unit = {}
 ) {
     val accent = LocalTurboAccent.current.accent
     val layouts = ControlPanelLayout.entries
+    val pillStyles = FloatingPillStyle.entries
 
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Text(
@@ -668,6 +674,97 @@ fun ControlPanelSettingSection(
                     )
                 }
             }
+        }
+
+        HorizontalDivider(color = CyberBorder.copy(alpha = 0.5f))
+
+        Text(
+            text = "Smart Floating Pill Style",
+            style = MaterialTheme.typography.titleMedium.copy(
+                fontFamily = RajdhaniFontFamily,
+                fontWeight = FontWeight.Bold
+            ),
+            color = TextPrimary
+        )
+        Text(
+            text = "Select the floating telemetry capsule rendered over games:",
+            style = MaterialTheme.typography.bodyMedium,
+            color = TextSecondary
+        )
+        pillStyles.chunked(2).forEach { pair ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                pair.forEach { style ->
+                    val selected = style == selectedPillStyle
+                    val shape = CutCornerShape(topStart = 12.dp, bottomEnd = 12.dp, topEnd = 4.dp, bottomStart = 4.dp)
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("floating_pill_style_${style.name}")
+                            .minimumInteractiveComponentSize()
+                            .clip(shape)
+                            .background(if (selected) accent.copy(alpha = 0.16f) else CyberSlate)
+                            .border(if (selected) 1.6.dp else 1.dp, if (selected) accent else CyberBorder, shape)
+                            .clickable { onSelectPillStyle(style) }
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = style.label,
+                            style = MaterialTheme.typography.titleSmall.copy(
+                                fontFamily = RajdhaniFontFamily,
+                                fontWeight = FontWeight.Bold
+                            ),
+                            color = if (selected) accent else TextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = style.tagline,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextMuted,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                if (pair.size == 1) Spacer(modifier = Modifier.weight(1f))
+            }
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("toggle_radial_wheel")
+                .clip(RoundedCornerShape(14.dp))
+                .background(CyberSlate.copy(alpha = 0.85f))
+                .border(1.dp, if (radialWheelEnabled) accent.copy(alpha = 0.7f) else CyberBorder, RoundedCornerShape(14.dp))
+                .clickable { onToggleRadialWheel(!radialWheelEnabled) }
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                Text(
+                    text = "Radial Weapon-Wheel Quick Launcher",
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        fontFamily = RajdhaniFontFamily,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    color = TextPrimary
+                )
+                Text(
+                    text = "Tap the floating pill for 6-way radial Boost, Cooling, FPS & Crosshair controls (long-press for Full HUD).",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = TextSecondary
+                )
+            }
+            CyberToggleSwitch(
+                checked = radialWheelEnabled,
+                onCheckedChange = onToggleRadialWheel
+            )
         }
     }
 }

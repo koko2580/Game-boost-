@@ -117,7 +117,6 @@ private enum class SettingsCategory(val title: String) {
     CONTROL_PANEL("HUD Handle"),
     GAME_PANEL("Overlay Style"),
     OTHER("Advanced"),
-    CLOUD_SUPPORT("Cloud & Support"),
     ABOUT("About & Security")
 }
 
@@ -143,18 +142,11 @@ fun SettingsScreen(
     onPlayAudioTestTone: () -> Unit = {},
     onRefreshStorageHealth: () -> Unit = {},
     onRunPreLaunchStorageClean: () -> Unit = {},
-    onLaunchAfkDimmer: () -> Unit = {},
-    initialCloudSupportSelected: Boolean = false,
-    cloudSupportContent: (@Composable () -> Unit)? = null
+    onLaunchAfkDimmer: () -> Unit = {}
 ) {
     val accent = LocalTurboAccent.current.accent
     val turboFling = rememberTurboFlingBehavior()
-    var selectedCategory by remember(initialCloudSupportSelected) {
-        mutableStateOf(
-            if (initialCloudSupportSelected) SettingsCategory.CLOUD_SUPPORT
-            else SettingsCategory.DISTURBANCE
-        )
-    }
+    var selectedCategory by remember { mutableStateOf(SettingsCategory.DISTURBANCE) }
 
     LaunchedEffect(statusMessage) {
         if (statusMessage != null) {
@@ -332,8 +324,7 @@ fun SettingsScreen(
                                     onPlayAudioTestTone = onPlayAudioTestTone,
                                     onRefreshStorageHealth = onRefreshStorageHealth,
                                     onRunPreLaunchStorageClean = onRunPreLaunchStorageClean,
-                                    onLaunchAfkDimmer = onLaunchAfkDimmer,
-                                    cloudSupportContent = cloudSupportContent
+                                    onLaunchAfkDimmer = onLaunchAfkDimmer
                                 )
                             }
                         }
@@ -419,8 +410,7 @@ fun SettingsScreen(
                                 onPlayAudioTestTone = onPlayAudioTestTone,
                                 onRefreshStorageHealth = onRefreshStorageHealth,
                                 onRunPreLaunchStorageClean = onRunPreLaunchStorageClean,
-                                onLaunchAfkDimmer = onLaunchAfkDimmer,
-                                cloudSupportContent = cloudSupportContent
+                                onLaunchAfkDimmer = onLaunchAfkDimmer
                             )
                         }
                     }
@@ -450,8 +440,7 @@ private fun SettingsCategoryDetail(
     onPlayAudioTestTone: () -> Unit,
     onRefreshStorageHealth: () -> Unit,
     onRunPreLaunchStorageClean: () -> Unit,
-    onLaunchAfkDimmer: () -> Unit,
-    cloudSupportContent: (@Composable () -> Unit)? = null
+    onLaunchAfkDimmer: () -> Unit
 ) {
     when (category) {
         SettingsCategory.DISTURBANCE -> {
@@ -594,7 +583,11 @@ private fun SettingsCategoryDetail(
         SettingsCategory.CONTROL_PANEL -> {
             ControlPanelSettingSection(
                 selectedLayout = settings.controlPanelLayout,
-                onSelectLayout = { layout -> onUpdateSettings { it.copy(controlPanelLayout = layout) } }
+                onSelectLayout = { layout -> onUpdateSettings { it.copy(controlPanelLayout = layout) } },
+                selectedPillStyle = settings.floatingPillStyle,
+                onSelectPillStyle = { style -> onUpdateSettings { it.copy(floatingPillStyle = style) } },
+                radialWheelEnabled = settings.radialOverlayWheelEnabled,
+                onToggleRadialWheel = { enabled -> onUpdateSettings { it.copy(radialOverlayWheelEnabled = enabled) } }
             )
         }
 
@@ -666,17 +659,12 @@ private fun SettingsCategoryDetail(
                     checked = settings.lowRamOverlayMode,
                     onCheckedChange = { v -> onUpdateSettings { it.copy(lowRamOverlayMode = v) } }
                 )
-            }
-        }
-
-        SettingsCategory.CLOUD_SUPPORT -> {
-            if (cloudSupportContent != null) {
-                cloudSupportContent()
-            } else {
-                Text(
-                    text = "Sign in with Google to sync your Turbo X profile and send feedback to the Admin team.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = TextSecondary
+                SettingToggleRow(
+                    title = "Mecha Cockpit Gyro Parallax",
+                    subtitle = "Subtle 3D grid depth response to device tilt inside Turbo X Cockpit.",
+                    checked = settings.gyroParallaxEnabled,
+                    onCheckedChange = { v -> onUpdateSettings { it.copy(gyroParallaxEnabled = v) } },
+                    testTag = "toggle_gyro_parallax"
                 )
             }
         }

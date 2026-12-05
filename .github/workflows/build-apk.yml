@@ -63,19 +63,6 @@ jobs:
               -dname "CN=Android Debug,O=Android,C=US"
           fi
 
-      - name: Prepare Google Services Config
-        env:
-          SECRET_GOOGLE_SERVICES_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
-        run: |
-          if [ -n "$SECRET_GOOGLE_SERVICES_BASE64" ]; then
-            printf '%s' "$SECRET_GOOGLE_SERVICES_BASE64" | tr -d '\r\n ' | base64 -d > app/google-services.json
-            echo "Restored app/google-services.json from GOOGLE_SERVICES_JSON_BASE64 secret."
-          elif [ -f app/google-services.json ]; then
-            echo "Using repository app/google-services.json."
-          else
-            echo "::notice::app/google-services.json not found in repository; building with MissingGoogleServicesStrategy.WARN fallback."
-          fi
-
       - name: Prepare & Validate Release Keystore
         env:
           SECRET_KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}

@@ -35,6 +35,20 @@ enum class GamePanelStyle(val label: String, val tagline: String) {
     REDMAGIC_STYLE("Black Magic 1.0", "GameSpace • Dual arcs & dock")
 }
 
+enum class FloatingPillStyle(val label: String, val tagline: String) {
+    DYNAMIC_PILL("Dynamic Telemetry Pill", "Live FPS, temperature & radial trigger capsule"),
+    DUAL_SPEEDOMETER("Dual Speedo Chip", "Compact FPS + MHz readout badge"),
+    EDGE_BLADE("Edge Blade Tab", "Chamfered glowing side blade"),
+    DOT_RING("Minimal Reactor Ring", "Ultra-clean breathing reactor dot")
+}
+
+data class TelemetryHistorySample(
+    val cpuFreqMHz: Int,
+    val batteryTempCelsius: Float,
+    val actualFps: Int,
+    val frameTimeMs: Float
+)
+
 enum class WallpaperTheme(val label: String) {
     OBSIDIAN_CRIMSON("Obsidian Crimson"),
     CYBER_AMBER("Cyber Amber"),
@@ -230,6 +244,9 @@ data class GameTurboSettings(
     // Control Panel & Game Panel
     val controlPanelLayout: ControlPanelLayout = ControlPanelLayout.RIGHT_EDGE_MENU,
     val gamePanelStyle: GamePanelStyle = GamePanelStyle.NEW,
+    val floatingPillStyle: FloatingPillStyle = FloatingPillStyle.DYNAMIC_PILL,
+    val radialOverlayWheelEnabled: Boolean = true,
+    val gyroParallaxEnabled: Boolean = true,
     // Other Options
     val notificationMuteMode: Boolean = false,
     val dndMode: Boolean = false,
@@ -262,10 +279,9 @@ data class GameTurboSettings(
     val totalBoostCount: Int = 0,
     val lastFreedMb: Int = 0,
     val totalUsageMinutes: Int = 0,
-    // Turbo Time Credit (Rewarded Ad Gate & Admin Gifts)
+    // Turbo Time Credit (Rewarded Ad Gate)
     val turboTimeExpiresAtMs: Long = 0L,
     val adsWatchedCount: Int = 0,
-    val claimedGiftIds: Set<String> = emptySet(),
     val hasCompletedPermissionSetup: Boolean = false,
     // Super High Performance Mode (Selected Game Only)
     val superPerfSelectedGamePackage: String? = null,

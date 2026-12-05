@@ -61,6 +61,9 @@ class GameTurboPreferencesRepository(private val context: Context) {
         val CUSTOM_WALLPAPER_URI = stringPreferencesKey("custom_wallpaper_uri")
         val CONTROL_PANEL_LAYOUT = stringPreferencesKey("control_panel_layout")
         val GAME_PANEL_STYLE = stringPreferencesKey("game_panel_style")
+        val FLOATING_PILL_STYLE = stringPreferencesKey("floating_pill_style")
+        val RADIAL_OVERLAY_WHEEL = booleanPreferencesKey("radial_overlay_wheel")
+        val GYRO_PARALLAX_ENABLED = booleanPreferencesKey("gyro_parallax_enabled")
 
         val NOTIF_MUTE_MODE = booleanPreferencesKey("notification_mute_mode")
         val DND_MODE = booleanPreferencesKey("dnd_mode")
@@ -96,7 +99,6 @@ class GameTurboPreferencesRepository(private val context: Context) {
         val TURBO_TIME_EXPIRES_AT_MS = longPreferencesKey("turbo_time_expires_at_ms")
         val ADS_WATCHED_COUNT = intPreferencesKey("ads_watched_count")
         val TURBO_TIME_VAULT_TOKEN = stringPreferencesKey("turbo_time_vault_v1")
-        val CLAIMED_GIFT_IDS = stringSetPreferencesKey("claimed_gift_ids")
         val HAS_COMPLETED_PERMISSION_SETUP = booleanPreferencesKey("has_completed_permission_setup")
         val SUPER_PERF_SELECTED_GAME = stringPreferencesKey("super_perf_selected_game")
         val SUPER_PERF_UNLOCK_VAULT = stringPreferencesKey("super_perf_unlock_vault_v1")
@@ -170,6 +172,9 @@ class GameTurboPreferencesRepository(private val context: Context) {
             }
             prefs[Keys.CONTROL_PANEL_LAYOUT] = updated.controlPanelLayout.name
             prefs[Keys.GAME_PANEL_STYLE] = updated.gamePanelStyle.name
+            prefs[Keys.FLOATING_PILL_STYLE] = updated.floatingPillStyle.name
+            prefs[Keys.RADIAL_OVERLAY_WHEEL] = updated.radialOverlayWheelEnabled
+            prefs[Keys.GYRO_PARALLAX_ENABLED] = updated.gyroParallaxEnabled
             prefs[Keys.NOTIF_MUTE_MODE] = updated.notificationMuteMode
             prefs[Keys.DND_MODE] = updated.dndMode
             prefs[Keys.LOCK_BRIGHTNESS] = updated.lockBrightness
@@ -214,7 +219,6 @@ class GameTurboPreferencesRepository(private val context: Context) {
             }
             prefs.remove(Keys.TURBO_TIME_EXPIRES_AT_MS)
             prefs.remove(Keys.ADS_WATCHED_COUNT)
-            prefs[Keys.CLAIMED_GIFT_IDS] = updated.claimedGiftIds
             prefs[Keys.HAS_COMPLETED_PERMISSION_SETUP] = updated.hasCompletedPermissionSetup
 
             // Super High Performance Mode (Single Selected Game + Sealed 2-Ad Unlock + Warning)
@@ -323,6 +327,9 @@ class GameTurboPreferencesRepository(private val context: Context) {
             customWallpaperUri = prefs[Keys.CUSTOM_WALLPAPER_URI],
             controlPanelLayout = enumOrDefault(prefs[Keys.CONTROL_PANEL_LAYOUT], ControlPanelLayout.RIGHT_EDGE_MENU),
             gamePanelStyle = enumOrDefault(prefs[Keys.GAME_PANEL_STYLE], GamePanelStyle.NEW),
+            floatingPillStyle = enumOrDefault(prefs[Keys.FLOATING_PILL_STYLE], FloatingPillStyle.DYNAMIC_PILL),
+            radialOverlayWheelEnabled = prefs[Keys.RADIAL_OVERLAY_WHEEL] ?: true,
+            gyroParallaxEnabled = prefs[Keys.GYRO_PARALLAX_ENABLED] ?: true,
             notificationMuteMode = prefs[Keys.NOTIF_MUTE_MODE] ?: false,
             dndMode = prefs[Keys.DND_MODE] ?: false,
             lockBrightness = prefs[Keys.LOCK_BRIGHTNESS] ?: false,
@@ -354,7 +361,6 @@ class GameTurboPreferencesRepository(private val context: Context) {
             totalUsageMinutes = prefs[Keys.TOTAL_USAGE_MINUTES] ?: 0,
             turboTimeExpiresAtMs = resolvedExpiresAt,
             adsWatchedCount = resolvedAdsCount,
-            claimedGiftIds = prefs[Keys.CLAIMED_GIFT_IDS] ?: emptySet(),
             hasCompletedPermissionSetup = prefs[Keys.HAS_COMPLETED_PERMISSION_SETUP] ?: false,
             superPerfSelectedGamePackage = prefs[Keys.SUPER_PERF_SELECTED_GAME]
                 ?.takeIf { it in (prefs[Keys.ADDED_GAME_PACKAGES] ?: emptySet()) },
