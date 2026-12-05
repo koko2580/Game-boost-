@@ -96,6 +96,7 @@ class GameTurboPreferencesRepository(private val context: Context) {
         val TURBO_TIME_EXPIRES_AT_MS = longPreferencesKey("turbo_time_expires_at_ms")
         val ADS_WATCHED_COUNT = intPreferencesKey("ads_watched_count")
         val TURBO_TIME_VAULT_TOKEN = stringPreferencesKey("turbo_time_vault_v1")
+        val CLAIMED_GIFT_IDS = stringSetPreferencesKey("claimed_gift_ids")
         val HAS_COMPLETED_PERMISSION_SETUP = booleanPreferencesKey("has_completed_permission_setup")
         val SUPER_PERF_SELECTED_GAME = stringPreferencesKey("super_perf_selected_game")
         val SUPER_PERF_UNLOCK_VAULT = stringPreferencesKey("super_perf_unlock_vault_v1")
@@ -213,6 +214,7 @@ class GameTurboPreferencesRepository(private val context: Context) {
             }
             prefs.remove(Keys.TURBO_TIME_EXPIRES_AT_MS)
             prefs.remove(Keys.ADS_WATCHED_COUNT)
+            prefs[Keys.CLAIMED_GIFT_IDS] = updated.claimedGiftIds
             prefs[Keys.HAS_COMPLETED_PERMISSION_SETUP] = updated.hasCompletedPermissionSetup
 
             // Super High Performance Mode (Single Selected Game + Sealed 2-Ad Unlock + Warning)
@@ -352,6 +354,7 @@ class GameTurboPreferencesRepository(private val context: Context) {
             totalUsageMinutes = prefs[Keys.TOTAL_USAGE_MINUTES] ?: 0,
             turboTimeExpiresAtMs = resolvedExpiresAt,
             adsWatchedCount = resolvedAdsCount,
+            claimedGiftIds = prefs[Keys.CLAIMED_GIFT_IDS] ?: emptySet(),
             hasCompletedPermissionSetup = prefs[Keys.HAS_COMPLETED_PERMISSION_SETUP] ?: false,
             superPerfSelectedGamePackage = prefs[Keys.SUPER_PERF_SELECTED_GAME]
                 ?.takeIf { it in (prefs[Keys.ADDED_GAME_PACKAGES] ?: emptySet()) },

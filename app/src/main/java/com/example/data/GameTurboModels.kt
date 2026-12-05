@@ -262,9 +262,10 @@ data class GameTurboSettings(
     val totalBoostCount: Int = 0,
     val lastFreedMb: Int = 0,
     val totalUsageMinutes: Int = 0,
-    // Turbo Time Credit (Rewarded Ad Gate)
+    // Turbo Time Credit (Rewarded Ad Gate & Admin Gifts)
     val turboTimeExpiresAtMs: Long = 0L,
     val adsWatchedCount: Int = 0,
+    val claimedGiftIds: Set<String> = emptySet(),
     val hasCompletedPermissionSetup: Boolean = false,
     // Super High Performance Mode (Selected Game Only)
     val superPerfSelectedGamePackage: String? = null,

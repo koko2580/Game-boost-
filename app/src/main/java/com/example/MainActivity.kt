@@ -107,6 +107,30 @@ import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.TurboGameXTheme
 import com.example.viewmodel.GameTurboViewModel
+import androidx.compose.runtime.key
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.credentials.CredentialManager
+import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.cloud.AppConfig
+import com.example.cloud.CloudSyncViewModel
+import com.example.cloud.DeviceIdentityHelper
+import com.example.cloud.RemoteAppControlRepository
+import com.example.cloud.RemoteConfigViewModel
+import com.example.cloud.TurboCloudRepository
+import com.example.cloud.UiState
+import com.example.cloud.UserCloudProfile
+import com.example.cloud.attemptAutoSignIn
+import com.example.cloud.authStateFlow
+import com.example.cloud.signOutFromGoogle
+import com.example.ui.components.AdminGiftReceivedDialog
+import com.example.ui.components.CloudAccountAndFeedbackSection
+import com.example.ui.components.CloudSupportAndGiftsSection
+import com.example.ui.components.MaintenanceBlockingOverlay
+import com.google.firebase.Firebase
+import com.google.firebase.auth.auth
+import com.google.firebase.firestore.FirebaseFirestore
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -267,52 +291,214 @@ class MainActivity : ComponentActivity() {
 
             CompositionLocalProvider(LocalTurboTouchConfig provides touchConfig) {
                 TurboGameXTheme(wallpaperTheme = settings.wallpaperTheme) {
+                    val scope = rememberCoroutineScope()
+                    val credentialManager = remember { CredentialManager.create(this@MainActivity) }
+                    val authFlow = remember { Firebase.auth.authStateFlow() }
+                    val currentUser by authFlow.collectAsStateWithLifecycle(initialValue = Firebase.auth.currentUser)
+
+                    LaunchedEffect(Unit) {
+                        attemptAutoSignIn(
+                            context = this@MainActivity,
+                            credentialManager = credentialManager,
+                            onAuthSuccess = {},
+                            onUnauthenticated = {},
+                            scope = scope
+                        )
+                    }
+
+                    val adminGiftNotice by viewModel.adminGiftNotice.collectAsStateWithLifecycle()
+                    val turboDeviceId = remember { DeviceIdentityHelper.resolveDeviceId(this@MainActivity) }
+                    val remoteConfigViewModel: RemoteConfigViewModel = viewModel(
+                        key = turboDeviceId,
+                        factory = viewModelFactory {
+                            initializer {
+                                val app = checkNotNull(this[APPLICATION_KEY]) {
+                                    "APPLICATION_KEY missing from CreationExtras"
+                                }
+                                val databaseId = app.getString(R.string.firestore_database_id)
+                                val db = FirebaseFirestore.getInstance(databaseId)
+                                RemoteConfigViewModel(RemoteAppControlRepository(db), turboDeviceId)
+                            }
+                        }
+                    )
+                    val appConfigState by remoteConfigViewModel.appConfigState.collectAsStateWithLifecycle()
+                    val deviceGiftState by remoteConfigViewModel.deviceGiftState.collectAsStateWithLifecycle()
+                    val isRedeemingCode by remoteConfigViewModel.isRedeemingCode.collectAsStateWithLifecycle()
+                    val giftCodeFeedback by remoteConfigViewModel.giftCodeFeedback.collectAsStateWithLifecycle()
+                    val remoteAppConfig = (appConfigState as? UiState.Success)?.data
+                    val remoteDeviceGift = (deviceGiftState as? UiState.Success)?.data
+
+                    LaunchedEffect(remoteAppConfig?.turboRewardMinutes) {
+                        remoteAppConfig?.let { viewModel.setRemoteRewardMinutes(it.turboRewardMinutes) }
+                    }
+
+                    LaunchedEffect(
+                        prefsLoaded,
+                        remoteAppConfig?.globalGiftId,
+                        remoteAppConfig?.globalGiftMinutes,
+                        remoteAppConfig?.globalGiftTitle
+                    ) {
+                        val cfg = remoteAppConfig ?: return@LaunchedEffect
+                        if (prefsLoaded && cfg.hasActiveGlobalGift()) {
+                            viewModel.grantAdminGiftMinutes(
+                                giftId = "GLOBAL_${cfg.globalGiftId.trim()}",
+                                bonusMinutes = cfg.globalGiftMinutes,
+                                title = cfg.globalGiftTitle.ifBlank { "Global Turbo Gift" },
+                                message = "Admin sent +${cfg.globalGiftMinutes}m Turbo Time to all gamers!",
+                                sourceLabel = "Global Gift Drop"
+                            )
+                        }
+                    }
+
+                    LaunchedEffect(
+                        prefsLoaded,
+                        remoteDeviceGift?.giftId,
+                        remoteDeviceGift?.bonusMinutes,
+                        remoteDeviceGift?.status
+                    ) {
+                        val gift = remoteDeviceGift ?: return@LaunchedEffect
+                        if (prefsLoaded && gift.isActiveGift()) {
+                            viewModel.grantAdminGiftMinutes(
+                                giftId = "DEV_${gift.giftId.trim()}",
+                                bonusMinutes = gift.bonusMinutes,
+                                title = gift.giftTitle,
+                                message = gift.giftMessage,
+                                sourceLabel = "Device Gift ($turboDeviceId)"
+                            )
+                        }
+                    }
+
+                    val signedInUser = currentUser
+                    var adminBypassMaintenance by remember(signedInUser?.uid) { mutableStateOf(false) }
+                    var openCloudSupportTab by remember { mutableStateOf(false) }
+                    val uid = signedInUser?.uid
+
+                    var remoteUserProfileState: UserCloudProfile? = null
+                    var signedInAccountSection: (@Composable () -> Unit)? = null
+                    if (uid != null && signedInUser != null) {
+                        key(uid) {
+                            val cloudViewModel: CloudSyncViewModel = viewModel(
+                                key = uid,
+                                factory = viewModelFactory {
+                                    initializer {
+                                        val app = checkNotNull(this[APPLICATION_KEY]) {
+                                            "APPLICATION_KEY missing from CreationExtras"
+                                        }
+                                        val databaseId = app.getString(R.string.firestore_database_id)
+                                        val db = FirebaseFirestore.getInstance(databaseId)
+                                        CloudSyncViewModel(TurboCloudRepository(db), uid)
+                                    }
+                                }
+                            )
+                            val userProfileState by cloudViewModel.userProfileState.collectAsStateWithLifecycle()
+                            val feedbackState by cloudViewModel.feedbackState.collectAsStateWithLifecycle()
+                            val isCloudSyncing by cloudViewModel.isSyncing.collectAsStateWithLifecycle()
+                            val cloudActionMessage by cloudViewModel.actionMessage.collectAsStateWithLifecycle()
+                            remoteUserProfileState = (userProfileState as? UiState.Success)?.data
+
+                            LaunchedEffect(
+                                uid,
+                                settings.cpuMode,
+                                settings.wallpaperTheme,
+                                settings.gamePanelStyle,
+                                settings.totalBoostCount,
+                                settings.adsWatchedCount
+                            ) {
+                                cloudViewModel.syncProfile(
+                                    cpuMode = settings.cpuMode,
+                                    wallpaperTheme = settings.wallpaperTheme,
+                                    panelStyle = settings.gamePanelStyle,
+                                    totalBoostCount = settings.totalBoostCount.toLong(),
+                                    adsWatchedCount = settings.adsWatchedCount.toLong()
+                                )
+                            }
+
+                            val accountContent: @Composable () -> Unit = {
+                                CloudAccountAndFeedbackSection(
+                                    userEmail = signedInUser.email,
+                                    userDisplayName = signedInUser.displayName,
+                                    telemetry = telemetry,
+                                    userProfileState = userProfileState,
+                                    feedbackState = feedbackState,
+                                    isSyncing = isCloudSyncing,
+                                    cloudActionMessage = cloudActionMessage,
+                                    onSyncNow = {
+                                        cloudViewModel.syncProfile(
+                                            cpuMode = settings.cpuMode,
+                                            wallpaperTheme = settings.wallpaperTheme,
+                                            panelStyle = settings.gamePanelStyle,
+                                            totalBoostCount = settings.totalBoostCount.toLong(),
+                                            adsWatchedCount = settings.adsWatchedCount.toLong(),
+                                            showFeedbackMessage = true
+                                        )
+                                    },
+                                    onSubmitFeedback = { category, msg, onDone ->
+                                        cloudViewModel.submitFeedback(
+                                            category = category,
+                                            message = msg,
+                                            deviceModel = telemetry.deviceModel,
+                                            appVersion = BuildConfig.VERSION_NAME,
+                                            onSuccess = onDone
+                                        )
+                                    },
+                                    onDeleteFeedback = cloudViewModel::deleteFeedback,
+                                    onBeforeSignOut = {
+                                        viewModel.closeInAppOverlay()
+                                        cloudViewModel.clearActionMessage()
+                                    },
+                                    onSignOutComplete = {}
+                                )
+                            }
+                            signedInAccountSection = accountContent
+                        }
+                    }
+
                     val navController = rememberNavController()
                     val backStackEntry by navController.currentBackStackEntryAsState()
-                    val currentRoute = backStackEntry?.destination?.route
+                            val currentRoute = backStackEntry?.destination?.route
 
-                    var systemBarsHidden by remember { mutableStateOf(false) }
-                    LaunchedEffect(settings.screenScalingWide, currentRoute) {
-                        val isXSpaceImmersive = currentRoute == ROUTE_X_SPACE_INTRO || currentRoute == ROUTE_X_GAME_SPACE
-                        val shouldHide = settings.screenScalingWide || isXSpaceImmersive
-                        if (shouldHide != systemBarsHidden || isXSpaceImmersive) {
-                            val controller = WindowCompat.getInsetsController(window, window.decorView)
-                            controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-                            if (shouldHide) {
-                                controller.hide(WindowInsetsCompat.Type.systemBars())
-                            } else {
-                                controller.show(WindowInsetsCompat.Type.systemBars())
+                            var systemBarsHidden by remember { mutableStateOf(false) }
+                            LaunchedEffect(settings.screenScalingWide, currentRoute) {
+                                val isXSpaceImmersive = currentRoute == ROUTE_X_SPACE_INTRO || currentRoute == ROUTE_X_GAME_SPACE
+                                val shouldHide = settings.screenScalingWide || isXSpaceImmersive
+                                if (shouldHide != systemBarsHidden || isXSpaceImmersive) {
+                                    val controller = WindowCompat.getInsetsController(window, window.decorView)
+                                    controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                                    if (shouldHide) {
+                                        controller.hide(WindowInsetsCompat.Type.systemBars())
+                                    } else {
+                                        controller.show(WindowInsetsCompat.Type.systemBars())
+                                    }
+                                    systemBarsHidden = shouldHide
+                                }
                             }
-                            systemBarsHidden = shouldHide
-                        }
-                    }
 
-                    LaunchedEffect(settings.rotationLock, currentRoute) {
-                        val targetOrientation = when {
-                            settings.rotationLock -> ActivityInfo.SCREEN_ORIENTATION_LOCKED
-                            currentRoute == ROUTE_X_GAME_SPACE -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-                            currentRoute == ROUTE_X_SPACE_INTRO -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-                            else -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-                        }
-                        if (requestedOrientation != targetOrientation) {
-                            requestedOrientation = targetOrientation
-                        }
-                    }
+                            LaunchedEffect(settings.rotationLock, currentRoute) {
+                                val targetOrientation = when {
+                                    settings.rotationLock -> ActivityInfo.SCREEN_ORIENTATION_LOCKED
+                                    currentRoute == ROUTE_X_GAME_SPACE -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                                    currentRoute == ROUTE_X_SPACE_INTRO -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                                    else -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                                }
+                                if (requestedOrientation != targetOrientation) {
+                                    requestedOrientation = targetOrientation
+                                }
+                            }
 
-                    LaunchedEffect(pendingRoute) {
-                        val target = pendingRoute
-                        if (target != null && target != ROUTE_LAUNCHER) {
-                            viewModel.markSplashComplete()
-                            navController.navigate(target) { launchSingleTop = true }
-                            pendingRoute = null
-                        }
-                    }
+                            LaunchedEffect(pendingRoute) {
+                                val target = pendingRoute
+                                if (target != null && target != ROUTE_LAUNCHER) {
+                                    viewModel.markSplashComplete()
+                                    navController.navigate(target) { launchSingleTop = true }
+                                    pendingRoute = null
+                                }
+                            }
 
-                    Box(modifier = Modifier.fillMaxSize()) {
-                    NavHost(
-                        navController = navController,
-                        startDestination = ROUTE_LAUNCHER
-                    ) {
+                            Box(modifier = Modifier.fillMaxSize()) {
+                            NavHost(
+                                navController = navController,
+                                startDestination = ROUTE_LAUNCHER
+                            ) {
                         composable(ROUTE_LAUNCHER) {
                             LauncherHomeScreen(
                                 settings = settings,
@@ -336,7 +522,10 @@ class MainActivity : ComponentActivity() {
                                     }
                                 },
                                 onNavigateAddApps = { navController.navigate(ROUTE_ADD_APPS) },
-                                onNavigateSettings = { navController.navigate(ROUTE_SETTINGS) },
+                                onNavigateSettings = {
+                                    openCloudSupportTab = false
+                                    navController.navigate(ROUTE_SETTINGS)
+                                },
                                 onNavigatePermissions = { navController.navigate(ROUTE_PERMISSIONS) },
                                 onBoostRam = { viewModel.runOneTapBooster() },
                                 onRunPingTest = viewModel::runPingTest,
@@ -356,7 +545,13 @@ class MainActivity : ComponentActivity() {
                                     navController.navigate(ROUTE_SUPER_PERF) { launchSingleTop = true }
                                 },
                                 storageHealth = storageHealth,
-                                onOpenProStudio = { tab -> activeProStudioTab = tab }
+                                onOpenProStudio = { tab -> activeProStudioTab = tab },
+                                remoteAppConfig = remoteAppConfig,
+                                onApplyRecommendedCpuMode = viewModel::setCpuMode,
+                                onOpenCloudSupport = {
+                                    openCloudSupportTab = true
+                                    navController.navigate(ROUTE_SETTINGS)
+                                }
                             )
                         }
 
@@ -534,7 +729,36 @@ class MainActivity : ComponentActivity() {
                                 onPlayAudioTestTone = viewModel::playAudioProTestTone,
                                 onRefreshStorageHealth = viewModel::refreshStorageHealth,
                                 onRunPreLaunchStorageClean = { viewModel.runPreLaunchStorageClean() },
-                                onLaunchAfkDimmer = { viewModel.setAfkDimmerActive(true) }
+                                onLaunchAfkDimmer = { viewModel.setAfkDimmerActive(true) },
+                                initialCloudSupportSelected = openCloudSupportTab,
+                                cloudSupportContent = {
+                                    CloudSupportAndGiftsSection(
+                                        deviceId = turboDeviceId,
+                                        appConfigState = appConfigState,
+                                        deviceGiftState = deviceGiftState,
+                                        claimedGiftIds = settings.claimedGiftIds,
+                                        isRedeemingCode = isRedeemingCode,
+                                        giftCodeFeedback = giftCodeFeedback,
+                                        onRedeemGiftCode = { code ->
+                                            remoteConfigViewModel.redeemGiftCode(
+                                                rawCode = code,
+                                                claimedGiftIds = settings.claimedGiftIds,
+                                                onGiftGranted = { giftId, bonusMinutes, title, message ->
+                                                    viewModel.grantAdminGiftMinutes(
+                                                        giftId = giftId,
+                                                        bonusMinutes = bonusMinutes,
+                                                        title = title,
+                                                        message = message,
+                                                        sourceLabel = "Gift Code"
+                                                    )
+                                                }
+                                            )
+                                        },
+                                        onApplyRecommendedCpuMode = viewModel::setCpuMode,
+                                        isSignedIn = signedInUser != null,
+                                        signedInAccountContent = signedInAccountSection
+                                    )
+                                }
                             )
                         }
 
@@ -841,6 +1065,35 @@ class MainActivity : ComponentActivity() {
                             onBack = viewModel::completePermissionSetup,
                             isOnboardingMode = true,
                             onCompleteOnboarding = viewModel::completePermissionSetup
+                        )
+                    }
+
+                    AdminGiftReceivedDialog(
+                        notice = adminGiftNotice,
+                        onDismiss = viewModel::dismissAdminGiftNotice
+                    )
+
+                    val showMaintenance = (remoteAppConfig?.maintenanceMode == true && !adminBypassMaintenance) ||
+                        remoteDeviceGift?.deviceSuspended == true ||
+                        remoteUserProfileState?.isSuspended() == true
+                    if (showMaintenance) {
+                        MaintenanceBlockingOverlay(
+                            appConfig = remoteAppConfig,
+                            userProfile = remoteUserProfileState,
+                            deviceGift = remoteDeviceGift,
+                            deviceId = turboDeviceId,
+                            isSignedIn = signedInUser != null,
+                            isBootstrappedAdminUser = signedInUser != null &&
+                                signedInUser.isEmailVerified &&
+                                signedInUser.email == "chink9646@gmail.com",
+                            onAdminBypass = { adminBypassMaintenance = true },
+                            onSignOut = {
+                                signOutFromGoogle(
+                                    credentialManager = credentialManager,
+                                    scope = scope,
+                                    onBeforeSignOut = { viewModel.closeInAppOverlay() }
+                                )
+                            }
                         )
                     }
 

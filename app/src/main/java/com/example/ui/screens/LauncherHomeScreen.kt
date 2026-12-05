@@ -111,6 +111,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.material3.minimumInteractiveComponentSize
 import com.example.ads.AdMobBannerBar
+import com.example.cloud.AppConfig
 import com.example.data.CpuMode
 import com.example.data.GameSessionRecord
 import com.example.data.GameTurboSettings
@@ -121,6 +122,7 @@ import com.example.data.StorageRamHealthSnapshot
 import com.example.data.WallpaperTheme
 import com.example.ui.components.ProTacticalLaunchStrip
 import com.example.ui.components.ProToolkitStudioTab
+import com.example.ui.components.RemoteAdminBannerCard
 import com.example.ui.components.TurboCockpitReactor
 import com.example.ui.components.TurboXLogoMark
 import com.example.ui.components.cpuModeColor
@@ -174,7 +176,10 @@ fun LauncherHomeScreen(
     onNavigateXGameSpace: () -> Unit = {},
     onNavigateSuperPerf: () -> Unit = {},
     storageHealth: StorageRamHealthSnapshot = StorageRamHealthSnapshot(),
-    onOpenProStudio: (ProToolkitStudioTab) -> Unit = {}
+    onOpenProStudio: (ProToolkitStudioTab) -> Unit = {},
+    remoteAppConfig: AppConfig? = null,
+    onApplyRecommendedCpuMode: (CpuMode) -> Unit = onSelectCpuMode,
+    onOpenCloudSupport: () -> Unit = onNavigateSettings
 ) {
     val palette = LocalTurboAccent.current
     val modeGlowColor = cpuModeColor(settings.cpuMode, palette.accent)
@@ -438,6 +443,20 @@ fun LauncherHomeScreen(
                             accentColor = palette.accent,
                             fillWidth = true,
                             onAddTimeClick = onAddTurboTimeClick
+                        )
+                    }
+                }
+
+                if (remoteAppConfig != null && (remoteAppConfig.bannerEnabled || remoteAppConfig.latestVersionCode > com.example.BuildConfig.VERSION_CODE)) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = if (isCompactHeight) 12.dp else 16.dp, vertical = 4.dp)
+                    ) {
+                        RemoteAdminBannerCard(
+                            appConfig = remoteAppConfig,
+                            onApplyRecommendedCpuMode = onApplyRecommendedCpuMode,
+                            onOpenSupportInbox = onOpenCloudSupport
                         )
                     }
                 }

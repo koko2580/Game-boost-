@@ -74,6 +74,14 @@ sealed interface RewardedAdStep {
     ) : RewardedAdStep
 }
 
+data class AdminGiftNotice(
+    val giftId: String,
+    val title: String,
+    val message: String,
+    val bonusMinutes: Long,
+    val sourceLabel: String
+)
+
 class GameTurboViewModel(application: Application) : AndroidViewModel(application) {
 
     private val repo = GameTurboPreferencesRepository(application)
@@ -158,6 +166,12 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
 
     private val _remainingTurboSeconds = MutableStateFlow(0L)
     val remainingTurboSeconds: StateFlow<Long> = _remainingTurboSeconds.asStateFlow()
+
+    private val _adminGiftNotice = MutableStateFlow<AdminGiftNotice?>(null)
+    val adminGiftNotice: StateFlow<AdminGiftNotice?> = _adminGiftNotice.asStateFlow()
+
+    private val _remoteRewardMinutes = MutableStateFlow(60L)
+    private val claimedGiftMemoryGuard = mutableSetOf<String>()
 
     private val _adStep = MutableStateFlow<RewardedAdStep>(RewardedAdStep.Hidden)
     val adStep: StateFlow<RewardedAdStep> = _adStep.asStateFlow()
@@ -617,27 +631,93 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
         )
     }
 
+    fun setRemoteRewardMinutes(minutes: Long) {
+        _remoteRewardMinutes.value = minutes.coerceIn(1L, 360L)
+    }
+
+    fun grantAdminGiftMinutes(
+        giftId: String,
+        bonusMinutes: Long,
+        title: String,
+        message: String,
+        sourceLabel: String
+    ): Boolean {
+        val cleanId = giftId.trim()
+        val safeMinutes = bonusMinutes.coerceIn(0L, 10080L)
+        if (cleanId.isBlank() || safeMinutes <= 0L) return false
+        if (cleanId in claimedGiftMemoryGuard || cleanId in settings.value.claimedGiftIds) {
+            return false
+        }
+        val audit = refreshSecurityAudit()
+        if (!audit.isSafeForGameplay) {
+            showStatus("Security check failed: ${audit.reasons.firstOrNull() ?: "Tampered environment"}")
+            return false
+        }
+        claimedGiftMemoryGuard.add(cleanId)
+        hardware.audioEnhancer.playTacticalTone()
+        hardware.audioEnhancer.pulseHaptic(true)
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            val bonusMs = safeMinutes * 60_000L
+            var newExpiresAt = now + bonusMs
+            var granted = false
+            repo.updateSettings { current ->
+                if (cleanId in current.claimedGiftIds) {
+                    newExpiresAt = current.turboTimeExpiresAtMs
+                    current
+                } else {
+                    granted = true
+                    val base = maxOf(now, current.turboTimeExpiresAtMs)
+                    newExpiresAt = base + bonusMs
+                    current.copy(
+                        turboTimeExpiresAtMs = newExpiresAt,
+                        claimedGiftIds = current.claimedGiftIds + cleanId
+                    )
+                }
+            }
+            if (granted) {
+                _remainingTurboSeconds.value = computeRemainingSeconds(newExpiresAt)
+                _adminGiftNotice.value = AdminGiftNotice(
+                    giftId = cleanId,
+                    title = title.ifBlank { "Turbo X Gift" },
+                    message = message.ifBlank { "Admin gifted +${safeMinutes}m Turbo Time!" },
+                    bonusMinutes = safeMinutes,
+                    sourceLabel = sourceLabel
+                )
+                showStatus("+$safeMinutes min Turbo Time Gift claimed!")
+            }
+        }
+        return true
+    }
+
+    fun dismissAdminGiftNotice() {
+        _adminGiftNotice.value = null
+    }
+
     private fun grantOneHourReward(launchAfterReward: Boolean) {
         val audit = refreshSecurityAudit()
         if (!audit.isSafeForGameplay) {
             showStatus("Security check failed: ${audit.reasons.firstOrNull() ?: "Tampered environment"}")
             return
         }
+        val rewardMins = _remoteRewardMinutes.value.coerceIn(1L, 360L)
+        val rewardMs = if (rewardMins == 60L) AD_REWARD_DURATION_MS else rewardMins * 60_000L
         hardware.audioEnhancer.playTacticalTone()
         hardware.audioEnhancer.pulseHaptic(true)
         viewModelScope.launch {
             val now = System.currentTimeMillis()
-            var newExpiresAt = now + AD_REWARD_DURATION_MS
+            var newExpiresAt = now + rewardMs
             repo.updateSettings { current ->
                 val base = maxOf(now, current.turboTimeExpiresAtMs)
-                newExpiresAt = base + AD_REWARD_DURATION_MS
+                newExpiresAt = base + rewardMs
                 current.copy(
                     turboTimeExpiresAtMs = newExpiresAt,
                     adsWatchedCount = current.adsWatchedCount + 1
                 )
             }
             _remainingTurboSeconds.value = computeRemainingSeconds(newExpiresAt)
-            showStatus("+1h:00m Turbo Time unlocked!")
+            val label = if (rewardMins == 60L) "+1h:00m" else "+${rewardMins}m"
+            showStatus("$label Turbo Time unlocked!")
             if (launchAfterReward) {
                 val s = settings.value
                 val pkg = s.selectedGamePackage ?: addedGames.value.firstOrNull()?.packageName

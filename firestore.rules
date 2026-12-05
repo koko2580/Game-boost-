@@ -1,0 +1,350 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL HELPERS ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+    function incoming() {
+      return request.resource.data;
+    }
+    function existing() {
+      return resource.data;
+    }
+    function isSignedIn() {
+      return request.auth != null;
+    }
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+    function isBootstrappedAdmin() {
+      return isSignedIn() &&
+             'email_verified' in request.auth.token &&
+             request.auth.token.email_verified == true &&
+             'email' in request.auth.token &&
+             request.auth.token.email == 'chink9646@gmail.com';
+    }
+    function isAdmin() {
+      return isBootstrappedAdmin() ||
+             (isSignedIn() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)));
+    }
+    function isValidCpuMode(mode) {
+      return mode in ['ENERGY_SAVING', 'BALANCED', 'ACCELERATION'];
+    }
+    function isValidDeviceId(id) {
+      return id is string && id.size() >= 4 && id.size() <= 64 && id.matches('^[A-Z0-9-]+$');
+    }
+    function isValidGiftCodeId(code) {
+      return code is string && code.size() >= 3 && code.size() <= 32 && code.matches('^[A-Z0-9_-]+$');
+    }
+
+    // --- VALIDATION BLUEPRINTS ---
+
+    function isValidAppConfig(data) {
+      return data.bannerEnabled is bool &&
+             data.bannerTitle is string && data.bannerTitle.size() <= 80 &&
+             data.bannerMessage is string && data.bannerMessage.size() <= 300 &&
+             data.maintenanceMode is bool &&
+             data.maintenanceMessage is string && data.maintenanceMessage.size() <= 300 &&
+             data.latestVersionCode is int && data.latestVersionCode >= 1 &&
+             data.latestVersionName is string && data.latestVersionName.size() >= 1 && data.latestVersionName.size() <= 20 &&
+             data.forceUpdate is bool &&
+             data.updateNotes is string && data.updateNotes.size() <= 500 &&
+             (!('updateUrl' in data) || (data.updateUrl is string && data.updateUrl.size() <= 300)) &&
+             data.xSpacePromoEnabled is bool &&
+             data.turboRewardMinutes is int && data.turboRewardMinutes >= 1 && data.turboRewardMinutes <= 360 &&
+             data.recommendedCpuMode is string && isValidCpuMode(data.recommendedCpuMode) &&
+             (!('globalGiftId' in data) || (data.globalGiftId is string && data.globalGiftId.size() <= 64)) &&
+             (!('globalGiftMinutes' in data) || (data.globalGiftMinutes is int && data.globalGiftMinutes >= 0 && data.globalGiftMinutes <= 10080)) &&
+             (!('globalGiftTitle' in data) || (data.globalGiftTitle is string && data.globalGiftTitle.size() <= 80)) &&
+             (!('updatedBy' in data) || (data.updatedBy is string && data.updatedBy.size() <= 128)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidDeviceGift(data, deviceId) {
+      return data.deviceId is string && data.deviceId == deviceId &&
+             data.giftId is string && data.giftId.size() >= 1 && data.giftId.size() <= 64 &&
+             data.bonusMinutes is int && data.bonusMinutes >= 0 && data.bonusMinutes <= 10080 &&
+             data.giftTitle is string && data.giftTitle.size() >= 1 && data.giftTitle.size() <= 80 &&
+             data.giftMessage is string && data.giftMessage.size() <= 300 &&
+             data.status in ['ACTIVE', 'REVOKED'] &&
+             data.deviceSuspended is bool &&
+             (!('adminNote' in data) || (data.adminNote is string && data.adminNote.size() <= 300)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidGiftCode(data, code) {
+      return data.code is string && data.code == code &&
+             data.bonusMinutes is int && data.bonusMinutes >= 1 && data.bonusMinutes <= 10080 &&
+             data.giftTitle is string && data.giftTitle.size() >= 1 && data.giftTitle.size() <= 80 &&
+             data.giftMessage is string && data.giftMessage.size() <= 300 &&
+             data.active is bool &&
+             (!('targetDeviceId' in data) || (data.targetDeviceId is string && data.targetDeviceId.size() <= 64)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+             (!('email' in data) || (data.email is string && data.email.size() <= 160)) &&
+             data.deviceModel is string && data.deviceModel.size() >= 1 && data.deviceModel.size() <= 100 &&
+             data.androidVersion is string && data.androidVersion.size() >= 1 && data.androidVersion.size() <= 32 &&
+             data.appVersionName is string && data.appVersionName.size() >= 1 && data.appVersionName.size() <= 24 &&
+             data.appVersionCode is int && data.appVersionCode >= 1 &&
+             data.cpuMode is string && isValidCpuMode(data.cpuMode) &&
+             (!('wallpaperTheme' in data) || (data.wallpaperTheme is string && data.wallpaperTheme.size() <= 40)) &&
+             (!('panelStyle' in data) || (data.panelStyle is string && data.panelStyle.size() <= 40)) &&
+             (!('totalBoostCount' in data) || (data.totalBoostCount is int && data.totalBoostCount >= 0 && data.totalBoostCount <= 10000000)) &&
+             (!('adsWatchedCount' in data) || (data.adsWatchedCount is int && data.adsWatchedCount >= 0 && data.adsWatchedCount <= 1000000)) &&
+             data.accountStatus in ['ACTIVE', 'SUSPENDED'] &&
+             (!('adminNote' in data) || (data.adminNote is string && data.adminNote.size() <= 300)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidFeedback(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             (!('userEmail' in data) || (data.userEmail is string && data.userEmail.size() <= 160)) &&
+             (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 80)) &&
+             data.category in ['PERFORMANCE', 'OVERLAY', 'ADS', 'BUG', 'FEATURE', 'OTHER'] &&
+             data.message is string && data.message.size() >= 3 && data.message.size() <= 1000 &&
+             data.deviceModel is string && data.deviceModel.size() >= 1 && data.deviceModel.size() <= 100 &&
+             data.appVersion is string && data.appVersion.size() >= 1 && data.appVersion.size() <= 24 &&
+             data.status in ['OPEN', 'IN_PROGRESS', 'RESOLVED'] &&
+             (!('adminReply' in data) || (data.adminReply is string && data.adminReply.size() <= 500)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidAdminMember(data, adminUid) {
+      return data.uid is string && data.uid == adminUid &&
+             data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+             data.addedBy is string && data.addedBy == request.auth.uid &&
+             data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    // --- COLLECTION RULES ---
+
+    // 1. Remote Admin App Configuration (/app_config/global)
+    // Non-PII public config: single-doc get allowed for Game Space without login; list & writes are admin-only.
+    match /app_config/{configId} {
+      allow get: if isValidId(configId);
+      allow list: if isAdmin();
+
+      allow create: if isAdmin() &&
+                       isValidId(configId) &&
+                       incoming().keys().hasAll([
+                         'bannerEnabled', 'bannerTitle', 'bannerMessage',
+                         'maintenanceMode', 'maintenanceMessage',
+                         'latestVersionCode', 'latestVersionName', 'forceUpdate',
+                         'updateNotes', 'xSpacePromoEnabled', 'turboRewardMinutes',
+                         'recommendedCpuMode', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'bannerEnabled', 'bannerTitle', 'bannerMessage',
+                         'maintenanceMode', 'maintenanceMessage',
+                         'latestVersionCode', 'latestVersionName', 'forceUpdate',
+                         'updateNotes', 'updateUrl', 'xSpacePromoEnabled',
+                         'turboRewardMinutes', 'recommendedCpuMode',
+                         'globalGiftId', 'globalGiftMinutes', 'globalGiftTitle',
+                         'updatedBy', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidAppConfig(incoming());
+
+      allow update: if isAdmin() &&
+                       isValidId(configId) &&
+                       isValidAppConfig(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'bannerEnabled', 'bannerTitle', 'bannerMessage',
+                         'maintenanceMode', 'maintenanceMessage',
+                         'latestVersionCode', 'latestVersionName', 'forceUpdate',
+                         'updateNotes', 'updateUrl', 'xSpacePromoEnabled',
+                         'turboRewardMinutes', 'recommendedCpuMode',
+                         'globalGiftId', 'globalGiftMinutes', 'globalGiftTitle',
+                         'updatedBy', 'updatedAt'
+                       ]);
+
+      allow delete: if isAdmin() && isValidId(configId);
+    }
+
+    // 1b. Device-Targeted Gifts & Remote Device Control (/device_gifts/{deviceId})
+    // Single-doc get by exact Turbo Device ID (no PII, no list enumeration); writes are admin-only.
+    match /device_gifts/{deviceId} {
+      allow get: if isValidDeviceId(deviceId);
+      allow list: if isAdmin();
+
+      allow create: if isAdmin() &&
+                       isValidDeviceId(deviceId) &&
+                       incoming().keys().hasAll([
+                         'deviceId', 'giftId', 'bonusMinutes', 'giftTitle',
+                         'giftMessage', 'status', 'deviceSuspended',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'deviceId', 'giftId', 'bonusMinutes', 'giftTitle',
+                         'giftMessage', 'status', 'deviceSuspended',
+                         'adminNote', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidDeviceGift(incoming(), deviceId);
+
+      allow update: if isAdmin() &&
+                       isValidDeviceId(deviceId) &&
+                       isValidDeviceGift(incoming(), deviceId) &&
+                       incoming().deviceId == existing().deviceId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'giftId', 'bonusMinutes', 'giftTitle', 'giftMessage',
+                         'status', 'deviceSuspended', 'adminNote', 'updatedAt'
+                       ]);
+
+      allow delete: if isAdmin() && isValidDeviceId(deviceId);
+    }
+
+    // 1c. Redeemable Gift Codes (/gift_codes/{code})
+    // Single-doc get by exact uppercase code (no list enumeration); writes are admin-only.
+    match /gift_codes/{code} {
+      allow get: if isValidGiftCodeId(code);
+      allow list: if isAdmin();
+
+      allow create: if isAdmin() &&
+                       isValidGiftCodeId(code) &&
+                       incoming().keys().hasAll([
+                         'code', 'bonusMinutes', 'giftTitle', 'giftMessage',
+                         'active', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'code', 'bonusMinutes', 'giftTitle', 'giftMessage',
+                         'active', 'targetDeviceId', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidGiftCode(incoming(), code);
+
+      allow update: if isAdmin() &&
+                       isValidGiftCodeId(code) &&
+                       isValidGiftCode(incoming(), code) &&
+                       incoming().code == existing().code &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'bonusMinutes', 'giftTitle', 'giftMessage',
+                         'active', 'targetDeviceId', 'updatedAt'
+                       ]);
+
+      allow delete: if isAdmin() && isValidGiftCodeId(code);
+    }
+
+    // 2. User Profiles & Telemetry Summary (/users/{userId})
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isOwner(userId) &&
+                       isValidId(userId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().accountStatus == 'ACTIVE' &&
+                       !('adminNote' in incoming()) &&
+                       incoming().keys().hasAll([
+                         'userId', 'displayName', 'deviceModel', 'androidVersion',
+                         'appVersionName', 'appVersionCode', 'cpuMode',
+                         'accountStatus', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'displayName', 'email', 'deviceModel', 'androidVersion',
+                         'appVersionName', 'appVersionCode', 'cpuMode',
+                         'wallpaperTheme', 'panelStyle', 'totalBoostCount', 'adsWatchedCount',
+                         'accountStatus', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         // Tier 1: Admin moderation & notes
+                         (isAdmin() &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'accountStatus', 'adminNote', 'updatedAt'
+                          ])) ||
+                         // Tier 2: Owner profile & telemetry sync (cannot change accountStatus or adminNote)
+                         (isOwner(userId) &&
+                          incoming().accountStatus == existing().accountStatus &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'displayName', 'email', 'deviceModel', 'androidVersion',
+                            'appVersionName', 'appVersionCode', 'cpuMode',
+                            'wallpaperTheme', 'panelStyle', 'totalBoostCount', 'adsWatchedCount',
+                            'updatedAt'
+                          ]))
+                       );
+
+      allow delete: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
+    }
+
+    // 3. User Feedback & Support Inbox (/feedback/{feedbackId})
+    match /feedback/{feedbackId} {
+      allow get: if isSignedIn() && isValidId(feedbackId) && (existing().userId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+
+      allow create: if isSignedIn() &&
+                       isValidId(feedbackId) &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().status == 'OPEN' &&
+                       !('adminReply' in incoming()) &&
+                       incoming().keys().hasAll([
+                         'userId', 'category', 'message', 'deviceModel',
+                         'appVersion', 'status', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'userEmail', 'displayName', 'category',
+                         'message', 'deviceModel', 'appVersion', 'status',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidFeedback(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(feedbackId) &&
+                       isValidFeedback(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         // Tier 1: Admin triage & reply (works regardless of terminal status)
+                         (isAdmin() &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'status', 'adminReply', 'updatedAt'
+                          ])) ||
+                         // Tier 2: Owner edit while still OPEN (terminal lock prevents edits after IN_PROGRESS / RESOLVED)
+                         (existing().userId == request.auth.uid &&
+                          existing().status == 'OPEN' &&
+                          incoming().status == 'OPEN' &&
+                          !('adminReply' in incoming()) &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'category', 'message', 'updatedAt'
+                          ]))
+                       );
+
+      allow delete: if isSignedIn() && isValidId(feedbackId) && (existing().userId == request.auth.uid || isAdmin());
+    }
+
+    // 4. Delegated Admin Registry (/admins/{adminUid})
+    match /admins/{adminUid} {
+      allow get: if isSignedIn() && isValidId(adminUid) && (request.auth.uid == adminUid || isBootstrappedAdmin());
+      allow list: if isBootstrappedAdmin();
+      allow create: if isBootstrappedAdmin() &&
+                       isValidId(adminUid) &&
+                       incoming().keys().hasAll(['uid', 'email', 'addedBy', 'createdAt']) &&
+                       incoming().keys().hasOnly(['uid', 'email', 'addedBy', 'createdAt']) &&
+                       isValidAdminMember(incoming(), adminUid);
+      allow update: if false;
+      allow delete: if isBootstrappedAdmin() && isValidId(adminUid);
+    }
+  }
+}

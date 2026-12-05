@@ -117,6 +117,7 @@ private enum class SettingsCategory(val title: String) {
     CONTROL_PANEL("HUD Handle"),
     GAME_PANEL("Overlay Style"),
     OTHER("Advanced"),
+    CLOUD_SUPPORT("Cloud & Support"),
     ABOUT("About & Security")
 }
 
@@ -142,11 +143,18 @@ fun SettingsScreen(
     onPlayAudioTestTone: () -> Unit = {},
     onRefreshStorageHealth: () -> Unit = {},
     onRunPreLaunchStorageClean: () -> Unit = {},
-    onLaunchAfkDimmer: () -> Unit = {}
+    onLaunchAfkDimmer: () -> Unit = {},
+    initialCloudSupportSelected: Boolean = false,
+    cloudSupportContent: (@Composable () -> Unit)? = null
 ) {
     val accent = LocalTurboAccent.current.accent
     val turboFling = rememberTurboFlingBehavior()
-    var selectedCategory by remember { mutableStateOf(SettingsCategory.DISTURBANCE) }
+    var selectedCategory by remember(initialCloudSupportSelected) {
+        mutableStateOf(
+            if (initialCloudSupportSelected) SettingsCategory.CLOUD_SUPPORT
+            else SettingsCategory.DISTURBANCE
+        )
+    }
 
     LaunchedEffect(statusMessage) {
         if (statusMessage != null) {
@@ -324,7 +332,8 @@ fun SettingsScreen(
                                     onPlayAudioTestTone = onPlayAudioTestTone,
                                     onRefreshStorageHealth = onRefreshStorageHealth,
                                     onRunPreLaunchStorageClean = onRunPreLaunchStorageClean,
-                                    onLaunchAfkDimmer = onLaunchAfkDimmer
+                                    onLaunchAfkDimmer = onLaunchAfkDimmer,
+                                    cloudSupportContent = cloudSupportContent
                                 )
                             }
                         }
@@ -410,7 +419,8 @@ fun SettingsScreen(
                                 onPlayAudioTestTone = onPlayAudioTestTone,
                                 onRefreshStorageHealth = onRefreshStorageHealth,
                                 onRunPreLaunchStorageClean = onRunPreLaunchStorageClean,
-                                onLaunchAfkDimmer = onLaunchAfkDimmer
+                                onLaunchAfkDimmer = onLaunchAfkDimmer,
+                                cloudSupportContent = cloudSupportContent
                             )
                         }
                     }
@@ -440,7 +450,8 @@ private fun SettingsCategoryDetail(
     onPlayAudioTestTone: () -> Unit,
     onRefreshStorageHealth: () -> Unit,
     onRunPreLaunchStorageClean: () -> Unit,
-    onLaunchAfkDimmer: () -> Unit
+    onLaunchAfkDimmer: () -> Unit,
+    cloudSupportContent: (@Composable () -> Unit)? = null
 ) {
     when (category) {
         SettingsCategory.DISTURBANCE -> {
@@ -654,6 +665,18 @@ private fun SettingsCategoryDetail(
                     subtitle = "Enabling this will limit certain animations in the Game Mode Overlay to reduce latency.",
                     checked = settings.lowRamOverlayMode,
                     onCheckedChange = { v -> onUpdateSettings { it.copy(lowRamOverlayMode = v) } }
+                )
+            }
+        }
+
+        SettingsCategory.CLOUD_SUPPORT -> {
+            if (cloudSupportContent != null) {
+                cloudSupportContent()
+            } else {
+                Text(
+                    text = "Sign in with Google to sync your Turbo X profile and send feedback to the Admin team.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = TextSecondary
                 )
             }
         }
