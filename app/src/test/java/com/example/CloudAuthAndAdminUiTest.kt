@@ -11,13 +11,16 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.test.core.app.ApplicationProvider
 import com.example.cloud.AppConfig
 import com.example.cloud.DeviceGift
 import com.example.cloud.FeedbackCategory
 import com.example.cloud.FeedbackStatus
+import com.example.cloud.RemoteConfigViewModel
 import com.example.cloud.UiState
 import com.example.cloud.UserCloudProfile
 import com.example.cloud.UserFeedback
+import com.example.cloud.safeCurrentFirebaseUser
 import com.example.data.CpuMode
 import com.example.data.HardwareTelemetry
 import com.example.ui.components.AdminGiftReceivedDialog
@@ -29,6 +32,7 @@ import com.example.ui.components.TurboAuthScreen
 import com.example.ui.theme.TurboGameXTheme
 import com.example.viewmodel.AdminGiftNotice
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -246,5 +250,20 @@ class CloudAuthAndAdminUiTest {
         composeTestRule.onNodeWithText("Admin Reply: Fixed in v1.1!").performScrollTo().assertIsDisplayed()
         assertEquals(FeedbackCategory.ADS, existingTicket.resolvedCategory())
         assertEquals(FeedbackStatus.RESOLVED, existingTicket.resolvedStatus())
+    }
+
+    @Test
+    fun `uninitialized firebase config degrades safely without crashing`() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        assertNull(safeCurrentFirebaseUser(context))
+
+        val vm = RemoteConfigViewModel(repository = null, deviceId = "TX-1234-ABCD")
+        assertTrue(vm.appConfigState.value is UiState.Error)
+        assertEquals(UiState.Success(null), vm.deviceGiftState.value)
+
+        var granted = false
+        vm.redeemGiftCode("TURBO60", emptySet()) { _, _, _, _ -> granted = true }
+        assertTrue(!granted)
+        assertEquals("Firebase Cloud is not configured in this build.", vm.giftCodeFeedback.value)
     }
 }

@@ -122,14 +122,15 @@ import com.example.cloud.TurboCloudRepository
 import com.example.cloud.UiState
 import com.example.cloud.UserCloudProfile
 import com.example.cloud.attemptAutoSignIn
-import com.example.cloud.authStateFlow
+import com.example.cloud.ensureFirebaseInitialized
+import com.example.cloud.safeAuthStateFlow
+import com.example.cloud.safeCurrentFirebaseUser
 import com.example.cloud.signOutFromGoogle
 import com.example.ui.components.AdminGiftReceivedDialog
 import com.example.ui.components.CloudAccountAndFeedbackSection
 import com.example.ui.components.CloudSupportAndGiftsSection
 import com.example.ui.components.MaintenanceBlockingOverlay
-import com.google.firebase.Firebase
-import com.google.firebase.auth.auth
+import com.google.firebase.FirebaseApp
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -292,11 +293,15 @@ class MainActivity : ComponentActivity() {
             CompositionLocalProvider(LocalTurboTouchConfig provides touchConfig) {
                 TurboGameXTheme(wallpaperTheme = settings.wallpaperTheme) {
                     val scope = rememberCoroutineScope()
+                    val firebaseReady = remember { ensureFirebaseInitialized(this@MainActivity) }
                     val credentialManager = remember { CredentialManager.create(this@MainActivity) }
-                    val authFlow = remember { Firebase.auth.authStateFlow() }
-                    val currentUser by authFlow.collectAsStateWithLifecycle(initialValue = Firebase.auth.currentUser)
+                    val authFlow = remember(firebaseReady) { safeAuthStateFlow(this@MainActivity) }
+                    val currentUser by authFlow.collectAsStateWithLifecycle(
+                        initialValue = safeCurrentFirebaseUser(this@MainActivity)
+                    )
 
-                    LaunchedEffect(Unit) {
+                    LaunchedEffect(firebaseReady) {
+                        if (!firebaseReady) return@LaunchedEffect
                         attemptAutoSignIn(
                             context = this@MainActivity,
                             credentialManager = credentialManager,
@@ -309,15 +314,20 @@ class MainActivity : ComponentActivity() {
                     val adminGiftNotice by viewModel.adminGiftNotice.collectAsStateWithLifecycle()
                     val turboDeviceId = remember { DeviceIdentityHelper.resolveDeviceId(this@MainActivity) }
                     val remoteConfigViewModel: RemoteConfigViewModel = viewModel(
-                        key = turboDeviceId,
+                        key = "${turboDeviceId}_$firebaseReady",
                         factory = viewModelFactory {
                             initializer {
                                 val app = checkNotNull(this[APPLICATION_KEY]) {
                                     "APPLICATION_KEY missing from CreationExtras"
                                 }
-                                val databaseId = app.getString(R.string.firestore_database_id)
-                                val db = FirebaseFirestore.getInstance(databaseId)
-                                RemoteConfigViewModel(RemoteAppControlRepository(db), turboDeviceId)
+                                val repo = if (ensureFirebaseInitialized(app)) {
+                                    val databaseId = app.getString(R.string.firestore_database_id)
+                                    val db = FirebaseFirestore.getInstance(FirebaseApp.getInstance(), databaseId)
+                                    RemoteAppControlRepository(db)
+                                } else {
+                                    null
+                                }
+                                RemoteConfigViewModel(repo, turboDeviceId)
                             }
                         }
                     )
@@ -375,7 +385,7 @@ class MainActivity : ComponentActivity() {
 
                     var remoteUserProfileState: UserCloudProfile? = null
                     var signedInAccountSection: (@Composable () -> Unit)? = null
-                    if (uid != null && signedInUser != null) {
+                    if (firebaseReady && uid != null && signedInUser != null) {
                         key(uid) {
                             val cloudViewModel: CloudSyncViewModel = viewModel(
                                 key = uid,
@@ -385,7 +395,7 @@ class MainActivity : ComponentActivity() {
                                             "APPLICATION_KEY missing from CreationExtras"
                                         }
                                         val databaseId = app.getString(R.string.firestore_database_id)
-                                        val db = FirebaseFirestore.getInstance(databaseId)
+                                        val db = FirebaseFirestore.getInstance(FirebaseApp.getInstance(), databaseId)
                                         CloudSyncViewModel(TurboCloudRepository(db), uid)
                                     }
                                 }

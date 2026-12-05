@@ -16,43 +16,53 @@ import kotlinx.coroutines.launch
 import java.util.Locale
 
 class RemoteConfigViewModel(
-    private val repository: RemoteAppControlRepository,
+    private val repository: RemoteAppControlRepository?,
     val deviceId: String
 ) : ViewModel() {
 
-    val appConfigState: StateFlow<UiState<AppConfig?>> = repository.observeAppConfig()
-        .map<AppConfig?, UiState<AppConfig?>> { UiState.Success(it) }
-        .catch { error ->
-            val firestoreError = generateSequence(error) { it.cause }
-                .filterIsInstance<FirebaseFirestoreException>()
-                .firstOrNull()
-            if (firestoreError == null && error is CancellationException) throw error
-            val rootError = firestoreError ?: error
-            Log.w(TAG, "Error observing app_config", rootError)
-            emit(UiState.Error(rootError.message ?: "Failed to load remote config"))
-        }
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
-            initialValue = UiState.Loading
-        )
+    val appConfigState: StateFlow<UiState<AppConfig?>> = if (repository == null) {
+        MutableStateFlow<UiState<AppConfig?>>(
+            UiState.Error("Firebase Cloud is not configured in this build.")
+        ).asStateFlow()
+    } else {
+        repository.observeAppConfig()
+            .map<AppConfig?, UiState<AppConfig?>> { UiState.Success(it) }
+            .catch { error ->
+                val firestoreError = generateSequence(error) { it.cause }
+                    .filterIsInstance<FirebaseFirestoreException>()
+                    .firstOrNull()
+                if (firestoreError == null && error is CancellationException) throw error
+                val rootError = firestoreError ?: error
+                Log.w(TAG, "Error observing app_config", rootError)
+                emit(UiState.Error(rootError.message ?: "Failed to load remote config"))
+            }
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+                initialValue = UiState.Loading
+            )
+    }
 
-    val deviceGiftState: StateFlow<UiState<DeviceGift?>> = repository.observeDeviceGift(deviceId)
-        .map<DeviceGift?, UiState<DeviceGift?>> { UiState.Success(it) }
-        .catch { error ->
-            val firestoreError = generateSequence(error) { it.cause }
-                .filterIsInstance<FirebaseFirestoreException>()
-                .firstOrNull()
-            if (firestoreError == null && error is CancellationException) throw error
-            val rootError = firestoreError ?: error
-            Log.w(TAG, "Error observing device_gifts", rootError)
-            emit(UiState.Error(rootError.message ?: "Failed to check device gifts"))
-        }
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
-            initialValue = UiState.Loading
-        )
+    val deviceGiftState: StateFlow<UiState<DeviceGift?>> = if (repository == null) {
+        MutableStateFlow<UiState<DeviceGift?>>(UiState.Success(null)).asStateFlow()
+    } else {
+        repository.observeDeviceGift(deviceId)
+            .map<DeviceGift?, UiState<DeviceGift?>> { UiState.Success(it) }
+            .catch { error ->
+                val firestoreError = generateSequence(error) { it.cause }
+                    .filterIsInstance<FirebaseFirestoreException>()
+                    .firstOrNull()
+                if (firestoreError == null && error is CancellationException) throw error
+                val rootError = firestoreError ?: error
+                Log.w(TAG, "Error observing device_gifts", rootError)
+                emit(UiState.Error(rootError.message ?: "Failed to check device gifts"))
+            }
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
+                initialValue = UiState.Loading
+            )
+    }
 
     private val _isRedeemingCode = MutableStateFlow(false)
     val isRedeemingCode: StateFlow<Boolean> = _isRedeemingCode.asStateFlow()
@@ -65,6 +75,10 @@ class RemoteConfigViewModel(
         claimedGiftIds: Set<String>,
         onGiftGranted: (giftId: String, bonusMinutes: Long, title: String, message: String) -> Unit
     ) {
+        if (repository == null) {
+            _giftCodeFeedback.value = "Firebase Cloud is not configured in this build."
+            return
+        }
         val normalized = rawCode.trim().uppercase(Locale.US)
         if (normalized.length !in 3..32) {
             _giftCodeFeedback.value = "Enter a valid gift code (3-32 chars)."

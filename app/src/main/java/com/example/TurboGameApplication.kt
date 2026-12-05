@@ -8,6 +8,7 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
 import com.example.ads.AdMobManager
 import com.example.ads.isRobolectricEnvironment
+import com.google.firebase.FirebaseApp
 
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -33,6 +34,7 @@ class TurboGameApplication :
         super<Application>.onCreate()
         adMobManager = AdMobManager(this)
         if (!isRobolectricEnvironment()) {
+            runCatching { FirebaseApp.initializeApp(this) }
             registerActivityLifecycleCallbacks(this)
             ProcessLifecycleOwner.get().lifecycle.addObserver(this)
             adMobManager.initialize()
