@@ -128,6 +128,17 @@ class GameTurboPreferencesRepository(private val context: Context) {
         val AUDIO_LIMITER_ENABLED = booleanPreferencesKey("pro_audio_limiter_enabled")
         val LAST_STORAGE_FREED_KB = longPreferencesKey("pro_last_storage_freed_kb")
         val LAST_STORAGE_CLEANED_AT_MS = longPreferencesKey("pro_last_storage_cleaned_at_ms")
+        val PER_GAME_PROFILES_JSON = stringPreferencesKey("u12_per_game_profiles_json")
+        val WIFI_LOW_LATENCY_LOCK = booleanPreferencesKey("u12_wifi_low_latency_lock")
+        val PREFERRED_DNS_SERVER = stringPreferencesKey("u12_preferred_dns_server")
+        val BANDWIDTH_GUARD_ENABLED = booleanPreferencesKey("u12_bandwidth_guard_enabled")
+        val CHARGE_HEAT_BALANCER = booleanPreferencesKey("u12_charge_heat_balancer")
+        val SELF_THROTTLE_IN_GAME = booleanPreferencesKey("u12_self_throttle_in_game")
+        val OLED_THERMAL_SAVER = booleanPreferencesKey("u12_oled_thermal_saver")
+        val OLED_DIM_STRENGTH = floatPreferencesKey("u12_oled_dim_strength")
+        val TOUCH_EDGE_DEADZONE_PX = intPreferencesKey("u12_touch_edge_deadzone_px")
+        val TOUCH_AIM_CURVE_GAIN = floatPreferencesKey("u12_touch_aim_curve_gain")
+        val AUTO_SHADER_WARMUP = booleanPreferencesKey("u12_auto_shader_warmup")
     }
 
     val settingsFlow: Flow<GameTurboSettings> = context.dataStore.data.map { prefs ->
@@ -264,6 +275,17 @@ class GameTurboPreferencesRepository(private val context: Context) {
             prefs[Keys.AUDIO_LIMITER_ENABLED] = updated.audioLimiterEnabled
             prefs[Keys.LAST_STORAGE_FREED_KB] = updated.lastStorageFreedKb.coerceAtLeast(0L)
             prefs[Keys.LAST_STORAGE_CLEANED_AT_MS] = updated.lastStorageCleanedAtMs.coerceAtLeast(0L)
+            prefs[Keys.PER_GAME_PROFILES_JSON] = updated.perGameProfilesJson
+            prefs[Keys.WIFI_LOW_LATENCY_LOCK] = updated.wifiLowLatencyLockEnabled
+            prefs[Keys.PREFERRED_DNS_SERVER] = updated.preferredDnsServer
+            prefs[Keys.BANDWIDTH_GUARD_ENABLED] = updated.bandwidthGuardEnabled
+            prefs[Keys.CHARGE_HEAT_BALANCER] = updated.chargeHeatBalancerEnabled
+            prefs[Keys.SELF_THROTTLE_IN_GAME] = updated.selfThrottleInGameEnabled
+            prefs[Keys.OLED_THERMAL_SAVER] = updated.oledThermalSaverEnabled
+            prefs[Keys.OLED_DIM_STRENGTH] = updated.oledDimStrength.coerceIn(0.05f, 0.35f)
+            prefs[Keys.TOUCH_EDGE_DEADZONE_PX] = updated.touchEdgeDeadzonePx.coerceIn(0, 40)
+            prefs[Keys.TOUCH_AIM_CURVE_GAIN] = updated.touchAimCurveGain.coerceIn(0.8f, 1.6f)
+            prefs[Keys.AUTO_SHADER_WARMUP] = updated.autoShaderWarmupOnLaunch
         }
     }
 
@@ -393,7 +415,18 @@ class GameTurboPreferencesRepository(private val context: Context) {
             footstepsBoostDb = (prefs[Keys.FOOTSTEPS_BOOST_DB] ?: 4.5f).coerceIn(0f, 8f),
             audioLimiterEnabled = prefs[Keys.AUDIO_LIMITER_ENABLED] ?: true,
             lastStorageFreedKb = prefs[Keys.LAST_STORAGE_FREED_KB] ?: 0L,
-            lastStorageCleanedAtMs = prefs[Keys.LAST_STORAGE_CLEANED_AT_MS] ?: 0L
+            lastStorageCleanedAtMs = prefs[Keys.LAST_STORAGE_CLEANED_AT_MS] ?: 0L,
+            perGameProfilesJson = prefs[Keys.PER_GAME_PROFILES_JSON] ?: "",
+            wifiLowLatencyLockEnabled = prefs[Keys.WIFI_LOW_LATENCY_LOCK] ?: false,
+            preferredDnsServer = prefs[Keys.PREFERRED_DNS_SERVER] ?: "1.1.1.1",
+            bandwidthGuardEnabled = prefs[Keys.BANDWIDTH_GUARD_ENABLED] ?: true,
+            chargeHeatBalancerEnabled = prefs[Keys.CHARGE_HEAT_BALANCER] ?: true,
+            selfThrottleInGameEnabled = prefs[Keys.SELF_THROTTLE_IN_GAME] ?: true,
+            oledThermalSaverEnabled = prefs[Keys.OLED_THERMAL_SAVER] ?: false,
+            oledDimStrength = (prefs[Keys.OLED_DIM_STRENGTH] ?: 0.14f).coerceIn(0.05f, 0.35f),
+            touchEdgeDeadzonePx = (prefs[Keys.TOUCH_EDGE_DEADZONE_PX] ?: 12).coerceIn(0, 40),
+            touchAimCurveGain = (prefs[Keys.TOUCH_AIM_CURVE_GAIN] ?: 1.15f).coerceIn(0.8f, 1.6f),
+            autoShaderWarmupOnLaunch = prefs[Keys.AUTO_SHADER_WARMUP] ?: true
         )
     }
 

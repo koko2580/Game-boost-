@@ -90,6 +90,7 @@ import com.example.ui.components.SuperHighPerformanceWarningDialog
 import com.example.ui.components.TurboTouchConfig
 import com.example.ui.components.cpuModeColor
 import com.example.ui.screens.AddAppsScreen
+import com.example.ui.screens.HyperPerformanceLabScreen
 import com.example.ui.screens.LauncherHomeScreen
 import com.example.ui.screens.PerformanceActions
 import com.example.ui.screens.PermissionsScreen
@@ -117,6 +118,7 @@ private const val ROUTE_PERMISSIONS = "permissions"
 private const val ROUTE_X_SPACE_INTRO = "x_space_intro"
 private const val ROUTE_X_GAME_SPACE = "x_game_space"
 private const val ROUTE_SUPER_PERF = PerformanceSessionService.ROUTE_SUPER_PERF
+private const val ROUTE_HYPER_PERF_LAB = "hyper_perf_lab"
 
 class MainActivity : ComponentActivity() {
 
@@ -177,6 +179,7 @@ class MainActivity : ComponentActivity() {
             val storageHealth by viewModel.storageRamHealth.collectAsStateWithLifecycle()
             val storageCleanState by viewModel.storageCleanState.collectAsStateWithLifecycle()
             val audioFxStatus by viewModel.audioFxStatus.collectAsStateWithLifecycle()
+            val hyperPerfState by viewModel.hyperPerfState.collectAsStateWithLifecycle()
             var activeProStudioTab by remember { mutableStateOf<ProToolkitStudioTab?>(null) }
 
             val lifecycleOwner = LocalLifecycleOwner.current
@@ -359,7 +362,11 @@ class MainActivity : ComponentActivity() {
                                 storageHealth = storageHealth,
                                 onOpenProStudio = { tab -> activeProStudioTab = tab },
                                 telemetryHistory = telemetryHistory,
-                                onHoldBoostAndLaunch = viewModel::boostAndLaunchSelectedGame
+                                onHoldBoostAndLaunch = viewModel::boostAndLaunchSelectedGame,
+                                hyperPerfState = hyperPerfState,
+                                onNavigateHyperLab = {
+                                    navController.navigate(ROUTE_HYPER_PERF_LAB) { launchSingleTop = true }
+                                }
                             )
                         }
 
@@ -537,7 +544,10 @@ class MainActivity : ComponentActivity() {
                                 onPlayAudioTestTone = viewModel::playAudioProTestTone,
                                 onRefreshStorageHealth = viewModel::refreshStorageHealth,
                                 onRunPreLaunchStorageClean = { viewModel.runPreLaunchStorageClean() },
-                                onLaunchAfkDimmer = { viewModel.setAfkDimmerActive(true) }
+                                onLaunchAfkDimmer = { viewModel.setAfkDimmerActive(true) },
+                                onOpenHyperLab = {
+                                    navController.navigate(ROUTE_HYPER_PERF_LAB) { launchSingleTop = true }
+                                }
                             )
                         }
 
@@ -577,9 +587,37 @@ class MainActivity : ComponentActivity() {
                                 onBack = { navController.popBackStack() }
                             )
                         }
+
+                        composable(ROUTE_HYPER_PERF_LAB) {
+                            HyperPerformanceLabScreen(
+                                settings = settings,
+                                telemetry = telemetry,
+                                hyperState = hyperPerfState,
+                                addedGames = addedGames,
+                                statusMessage = statusMessage,
+                                onSavePerGameProfile = viewModel::savePerGameProfile,
+                                onDeletePerGameProfile = viewModel::deletePerGameProfile,
+                                onToggleWifiLowLatency = viewModel::toggleWifiLowLatencyLock,
+                                onRunDnsBenchmark = viewModel::runDnsBenchmark,
+                                onSelectDns = viewModel::selectPreferredDns,
+                                onToggleBandwidthGuard = viewModel::toggleBandwidthGuard,
+                                onScanBandwidth = viewModel::scanBandwidthNow,
+                                onRefreshRamHogs = viewModel::refreshRamHogs,
+                                onForceStopApp = viewModel::openAppForceStopSettings,
+                                onToggleChargeHeat = viewModel::toggleChargeHeatBalancer,
+                                onApplyRecommendedFps = viewModel::applyChargeHeatRecommendedFps,
+                                onToggleSelfThrottle = viewModel::toggleSelfThrottleInGame,
+                                onToggleOledSaver = viewModel::toggleOledThermalSaver,
+                                onRecordTouchSamples = viewModel::recordTouchRateSamples,
+                                onUpdateTouchCalibration = viewModel::updateTouchCalibration,
+                                onRunShaderWarmup = viewModel::runShaderWarmupForSelectedGame,
+                                onToggleAutoShaderWarmup = viewModel::setAutoShaderWarmupOnLaunch,
+                                onBack = { navController.popBackStack() }
+                            )
+                        }
                     }
 
-                    // Screen Color subtle tint & Edge Mistouch Guard when enabled outside expanded overlay
+                    // Screen Color subtle tint, OLED Thermal Saver scrim & Edge Mistouch Guard
                     if (!isOverlayOpen) {
                         val tint = when (settings.screenColorMode) {
                             ScreenColorMode.DEFAULT -> Color.Transparent
@@ -589,6 +627,13 @@ class MainActivity : ComponentActivity() {
                         }
                         if (tint != Color.Transparent) {
                             Box(modifier = Modifier.fillMaxSize().background(tint))
+                        }
+                        if (settings.oledThermalSaverEnabled) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(Color.Black.copy(alpha = settings.oledDimStrength.coerceIn(0.05f, 0.35f)))
+                            )
                         }
                         EdgeMistouchGuardOverlay(
                             enabled = settings.edgeMistouchGuard,

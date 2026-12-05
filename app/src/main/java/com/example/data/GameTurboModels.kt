@@ -316,7 +316,19 @@ data class GameTurboSettings(
     val footstepsBoostDb: Float = 4.5f,
     val audioLimiterEnabled: Boolean = true,
     val lastStorageFreedKb: Long = 0L,
-    val lastStorageCleanedAtMs: Long = 0L
+    val lastStorageCleanedAtMs: Long = 0L,
+    // Update 1.2: 10 New Hyper-Performance Features
+    val perGameProfilesJson: String = "",
+    val wifiLowLatencyLockEnabled: Boolean = false,
+    val preferredDnsServer: String = "1.1.1.1",
+    val bandwidthGuardEnabled: Boolean = true,
+    val chargeHeatBalancerEnabled: Boolean = true,
+    val selfThrottleInGameEnabled: Boolean = true,
+    val oledThermalSaverEnabled: Boolean = false,
+    val oledDimStrength: Float = 0.14f,
+    val touchEdgeDeadzonePx: Int = 12,
+    val touchAimCurveGain: Float = 1.15f,
+    val autoShaderWarmupOnLaunch: Boolean = true
 )
 
 const val AD_REWARD_DURATION_MS: Long = 3_600_000L // 1 hour per ad

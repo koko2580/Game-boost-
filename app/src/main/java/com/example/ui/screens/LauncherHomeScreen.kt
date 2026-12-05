@@ -115,6 +115,7 @@ import com.example.data.CpuMode
 import com.example.data.GameSessionRecord
 import com.example.data.GameTurboSettings
 import com.example.data.HardwareTelemetry
+import com.example.data.HyperPerfUiState
 import com.example.data.InstalledAppInfo
 import com.example.data.PermissionStatus
 import com.example.data.StorageRamHealthSnapshot
@@ -190,7 +191,9 @@ fun LauncherHomeScreen(
     storageHealth: StorageRamHealthSnapshot = StorageRamHealthSnapshot(),
     onOpenProStudio: (ProToolkitStudioTab) -> Unit = {},
     telemetryHistory: List<TelemetryHistorySample> = emptyList(),
-    onHoldBoostAndLaunch: () -> Unit = onStartPlay
+    onHoldBoostAndLaunch: () -> Unit = onStartPlay,
+    hyperPerfState: HyperPerfUiState = HyperPerfUiState(),
+    onNavigateHyperLab: () -> Unit = {}
 ) {
     val palette = LocalTurboAccent.current
     var selectedBottomTab by remember { mutableIntStateOf(0) } // 0 = Cockpit, 1 = Telemetry
@@ -325,7 +328,7 @@ fun LauncherHomeScreen(
                         .fillMaxWidth()
                         .padding(
                             horizontal = if (isCompactHeight) 12.dp else 16.dp,
-                            vertical = if (isCompactHeight) 2.dp else 10.dp
+                            vertical = if (isCompactHeight) 2.dp else 7.dp
                         ),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
@@ -569,96 +572,74 @@ fun LauncherHomeScreen(
                                             accentDeep = palette.accentDeep,
                                             remainingTurboSeconds = remainingTurboSeconds,
                                             compact = isCompactHeight,
+                                            fullWidth = false,
                                             onStartPlay = onStartPlay,
                                             onHoldBoostAndLaunch = onHoldBoostAndLaunch,
-                                            onOpenSuperPerf = onNavigateSuperPerf
+                                            onOpenSuperPerf = onNavigateSuperPerf,
+                                            onOpenHyperLab = onNavigateHyperLab
                                         )
                                     }
                                 }
                             } else {
-                                // Portrait Adaptive Cockpit
+                                // Portrait Adaptive Cockpit (Unified Smooth Scroll — Zero Half-Cut Cards)
                                 Column(
                                     modifier = Modifier
                                         .fillMaxSize()
-                                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                                        .verticalScroll(rememberScrollState(), flingBehavior = rememberTurboFlingBehavior())
+                                        .padding(horizontal = 16.dp, vertical = 4.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.SpaceBetween
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    // Center Pro Telemetry Hero Card (fills middle weight cleanly without empty void)
-                                    Box(
+                                    CockpitHeroCard(
+                                        selectedGame = selectedGame,
+                                        selectedGameIcon = selectedGameIcon,
+                                        settings = settings,
+                                        telemetry = telemetry,
+                                        thermalAmbient = thermalAmbient,
+                                        glowColor = modeGlowColor,
+                                        secondaryColor = palette.secondaryGlow,
+                                        narrowPortrait = isNarrowPortrait,
+                                        onSelectCpuMode = onSelectCpuMode,
+                                        onBoostRam = onBoostRam,
+                                        onRunPingTest = onRunPingTest,
+                                        onAddGames = onNavigateAddApps,
                                         modifier = Modifier
-                                            .weight(1f)
+                                            .widthIn(max = 520.dp)
                                             .fillMaxWidth()
-                                            .verticalScroll(rememberScrollState()),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        CockpitHeroCard(
-                                            selectedGame = selectedGame,
-                                            selectedGameIcon = selectedGameIcon,
-                                            settings = settings,
-                                            telemetry = telemetry,
-                                            thermalAmbient = thermalAmbient,
-                                            glowColor = modeGlowColor,
-                                            secondaryColor = palette.secondaryGlow,
-                                            narrowPortrait = isNarrowPortrait,
-                                            onSelectCpuMode = onSelectCpuMode,
-                                            onBoostRam = onBoostRam,
-                                            onRunPingTest = onRunPingTest,
-                                            onAddGames = onNavigateAddApps,
-                                            modifier = Modifier
-                                                .widthIn(max = 520.dp)
-                                                .fillMaxWidth()
-                                        )
-                                    }
+                                    )
 
                                     StartPlayButtonCluster(
                                         accentColor = selectedGameAccent,
                                         accentDeep = palette.accentDeep,
                                         remainingTurboSeconds = remainingTurboSeconds,
+                                        fullWidth = true,
                                         onStartPlay = onStartPlay,
                                         onHoldBoostAndLaunch = onHoldBoostAndLaunch,
-                                        onOpenSuperPerf = onNavigateSuperPerf
-                                    )
-
-                                    Row(
+                                        onOpenSuperPerf = onNavigateSuperPerf,
+                                        onOpenHyperLab = onNavigateHyperLab,
                                         modifier = Modifier
                                             .widthIn(max = 520.dp)
                                             .fillMaxWidth()
-                                            .padding(vertical = 3.dp),
-                                        horizontalArrangement = Arrangement.Center
-                                    ) {
-                                        QuickDrawGesturePill(
-                                            accentColor = selectedGameAccent,
-                                            onOpenQuickDock = { showQuickDrawDock = true }
-                                        )
-                                    }
-
-                                    ProTacticalLaunchStrip(
-                                        settings = settings,
-                                        storageHealth = storageHealth,
-                                        accentColor = selectedGameAccent,
-                                        compact = true,
-                                        onOpenStudio = onOpenProStudio,
-                                        modifier = Modifier
-                                            .widthIn(max = 520.dp)
-                                            .padding(vertical = 3.dp)
                                     )
 
-                                    // #2 3D Perspective Game Deck + Add Games
+                                    // 3D Perspective Game Deck + Aligned Add Games Tile
                                     Row(
-                                        modifier = Modifier.fillMaxWidth(),
+                                        modifier = Modifier
+                                            .widthIn(max = 520.dp)
+                                            .fillMaxWidth(),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                                     ) {
                                         AddGameSquareButton(onClick = onNavigateAddApps)
                                         if (addedGames.isEmpty()) {
+                                            val emptyDeckShape = CutCornerShape(topStart = 12.dp, bottomEnd = 12.dp, topEnd = 4.dp, bottomStart = 4.dp)
                                             Box(
                                                 modifier = Modifier
                                                     .weight(1f)
-                                                    .height(48.dp)
-                                                    .clip(RoundedCornerShape(14.dp))
+                                                    .height(52.dp)
+                                                    .clip(emptyDeckShape)
                                                     .background(CyberSlate.copy(alpha = 0.65f))
-                                                    .border(1.dp, CyberBorder.copy(alpha = 0.6f), RoundedCornerShape(14.dp))
+                                                    .border(1.dp, CyberBorder.copy(alpha = 0.6f), emptyDeckShape)
                                                     .clickable { onNavigateAddApps() }
                                                     .padding(horizontal = 14.dp),
                                                 contentAlignment = Alignment.CenterStart
@@ -681,7 +662,28 @@ fun LauncherHomeScreen(
                                             )
                                         }
                                     }
-                                    Spacer(modifier = Modifier.height(4.dp))
+
+                                    ProTacticalLaunchStrip(
+                                        settings = settings,
+                                        storageHealth = storageHealth,
+                                        accentColor = selectedGameAccent,
+                                        compact = false,
+                                        onOpenStudio = onOpenProStudio,
+                                        modifier = Modifier
+                                            .widthIn(max = 520.dp)
+                                            .fillMaxWidth()
+                                    )
+
+                                    QuickDrawGesturePill(
+                                        accentColor = selectedGameAccent,
+                                        onOpenQuickDock = { showQuickDrawDock = true },
+                                        fullWidth = true,
+                                        modifier = Modifier
+                                            .widthIn(max = 520.dp)
+                                            .fillMaxWidth()
+                                    )
+
+                                    Spacer(modifier = Modifier.height(2.dp))
                                 }
                             }
                         } else {
@@ -696,11 +698,13 @@ fun LauncherHomeScreen(
                                 isWide = isWide,
                                 isCompactHeight = isCompactHeight,
                                 storageHealth = storageHealth,
+                                hyperPerfState = hyperPerfState,
                                 onAddTurboTime = onAddTurboTimeClick,
                                 onBoostRam = onBoostRam,
                                 onRunPingTest = onRunPingTest,
                                 onToggleOverlayService = onToggleOverlayService,
-                                onOpenProStudio = onOpenProStudio
+                                onOpenProStudio = onOpenProStudio,
+                                onNavigateHyperLab = onNavigateHyperLab
                             )
                         }
                     }
@@ -825,7 +829,8 @@ fun LauncherHomeScreen(
             onBoostRam = onBoostRam,
             onRunPingTest = onRunPingTest,
             onToggleOverlay = onToggleOverlayService,
-            onOpenProStudio = onOpenProStudio
+            onOpenProStudio = onOpenProStudio,
+            onOpenHyperLab = onNavigateHyperLab
         )
     }
 
@@ -893,10 +898,10 @@ private fun CockpitHeroCard(
             .testTag("cockpit_hero_card")
             .glassmorphicHoloCard(accentColor = animatedAccent, shape = heroShape)
             .padding(
-                horizontal = if (compact) 12.dp else 16.dp,
-                vertical = if (compact) 5.dp else 14.dp
+                horizontal = if (compact) 12.dp else 14.dp,
+                vertical = if (compact) 5.dp else 10.dp
             ),
-        verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 11.dp)
+        verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 6.dp)
     ) {
         // 1. Selected Game Profile Header + Quick Boost Chip
         Row(
@@ -1069,15 +1074,15 @@ private fun CockpitHeroCard(
                 modifier = Modifier.size(
                     when {
                         compact -> 70.dp
-                        narrowPortrait -> 124.dp
-                        else -> 144.dp
+                        narrowPortrait -> 102.dp
+                        else -> 114.dp
                     }
                 )
             )
 
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(if (compact) 3.dp else 11.dp)
+                verticalArrangement = Arrangement.spacedBy(if (compact) 3.dp else 6.dp)
             ) {
                 HeroTelemetryBarRow(
                     label = "CPU CLOCK",
@@ -1150,7 +1155,7 @@ private fun CockpitHeroCard(
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .height(if (compact) 28.dp else 40.dp)
+                        .height(if (compact) 28.dp else 36.dp)
                         .clip(RoundedCornerShape(if (compact) 8.dp else 10.dp))
                         .background(bg)
                         .border(1.dp, border, RoundedCornerShape(if (compact) 8.dp else 10.dp))
@@ -1644,14 +1649,19 @@ private fun AddGameSquareButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val shape = if (label == null && !compact) {
+        CutCornerShape(topStart = 12.dp, bottomEnd = 12.dp, topEnd = 4.dp, bottomStart = 4.dp)
+    } else {
+        RoundedCornerShape(if (compact) 11.dp else 14.dp)
+    }
     Row(
         modifier = modifier
             .testTag("add_games_button")
-            .height(if (compact) 38.dp else 48.dp)
-            .then(if (label == null) Modifier.width(48.dp) else Modifier)
-            .clip(RoundedCornerShape(if (compact) 11.dp else 14.dp))
+            .height(if (compact) 38.dp else 52.dp)
+            .then(if (label == null) Modifier.width(52.dp) else Modifier)
+            .clip(shape)
             .background(CyberElevated)
-            .border(1.dp, CyberBorder, RoundedCornerShape(if (compact) 11.dp else 14.dp))
+            .border(1.dp, CyberBorder, shape)
             .clickable { onClick() }
             .padding(horizontal = if (label == null) 0.dp else 14.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1676,12 +1686,15 @@ private fun StartPlayButtonCluster(
     accentDeep: Color,
     remainingTurboSeconds: Long,
     compact: Boolean = false,
+    fullWidth: Boolean = false,
     onStartPlay: () -> Unit,
     onHoldBoostAndLaunch: () -> Unit = onStartPlay,
     onOpenSuperPerf: () -> Unit = {},
+    onOpenHyperLab: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val hasTime = remainingTurboSeconds > 0L
+    val secondaryShape = CutCornerShape(topStart = 11.dp, bottomEnd = 11.dp, topEnd = 4.dp, bottomStart = 4.dp)
 
     Column(
         modifier = modifier,
@@ -1692,8 +1705,10 @@ private fun StartPlayButtonCluster(
             accentColor = accentColor,
             accentDeep = accentDeep,
             compact = compact,
+            fullWidth = fullWidth,
             onInstantLaunch = onStartPlay,
-            onHoldBoostAndLaunch = onHoldBoostAndLaunch
+            onHoldBoostAndLaunch = onHoldBoostAndLaunch,
+            modifier = if (fullWidth) Modifier.fillMaxWidth() else Modifier
         )
         Text(
             text = if (hasTime) {
@@ -1704,45 +1719,133 @@ private fun StartPlayButtonCluster(
             style = MaterialTheme.typography.labelSmall,
             color = if (hasTime) EmeraldBright else TextSecondary,
             textAlign = TextAlign.Center,
-            maxLines = 2,
-            modifier = Modifier.widthIn(max = if (compact) 220.dp else 280.dp)
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = if (fullWidth) Modifier.fillMaxWidth() else Modifier.widthIn(max = if (compact) 220.dp else 280.dp)
         )
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center,
-            modifier = Modifier
-                .testTag("open_super_perf_btn")
-                .minimumInteractiveComponentSize()
-                .widthIn(min = if (compact) 192.dp else 210.dp, max = if (compact) 224.dp else 264.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(
-                    Brush.horizontalGradient(
-                        listOf(CyberElevated.copy(alpha = 0.95f), ElectricCyan.copy(alpha = 0.14f))
+
+        if (fullWidth) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("open_super_perf_btn")
+                        .minimumInteractiveComponentSize()
+                        .height(48.dp)
+                        .clip(secondaryShape)
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(CyberElevated.copy(alpha = 0.95f), accentColor.copy(alpha = 0.16f))
+                            )
+                        )
+                        .border(1.dp, accentColor.copy(alpha = 0.70f), secondaryShape)
+                        .clickable { onOpenSuperPerf() }
+                        .padding(horizontal = 10.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.RocketLaunch,
+                        contentDescription = "Super High Performance Mode",
+                        tint = accentColor,
+                        modifier = Modifier.size(16.dp)
                     )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "SUPER PERF",
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontFamily = RajdhaniFontFamily,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.5.sp,
+                            letterSpacing = 0.6.sp
+                        ),
+                        color = TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("open_hyper_lab_btn")
+                        .minimumInteractiveComponentSize()
+                        .height(48.dp)
+                        .clip(secondaryShape)
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(CyberElevated.copy(alpha = 0.95f), ElectricCyan.copy(alpha = 0.18f))
+                            )
+                        )
+                        .border(1.dp, ElectricCyan.copy(alpha = 0.72f), secondaryShape)
+                        .clickable { onOpenHyperLab() }
+                        .padding(horizontal = 10.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Bolt,
+                        contentDescription = "Open Hyper Performance Lab",
+                        tint = ElectricCyan,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "HYPER LAB",
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontFamily = RajdhaniFontFamily,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.5.sp,
+                            letterSpacing = 0.6.sp
+                        ),
+                        color = TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        } else {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+                modifier = Modifier
+                    .testTag("open_super_perf_btn")
+                    .minimumInteractiveComponentSize()
+                    .widthIn(min = if (compact) 192.dp else 210.dp, max = if (compact) 224.dp else 264.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(CyberElevated.copy(alpha = 0.95f), ElectricCyan.copy(alpha = 0.14f))
+                        )
+                    )
+                    .border(1.dp, ElectricCyan.copy(alpha = 0.65f), RoundedCornerShape(12.dp))
+                    .clickable { onOpenSuperPerf() }
+                    .padding(horizontal = 12.dp, vertical = if (compact) 7.dp else 9.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.RocketLaunch,
+                    contentDescription = "Super High Performance Mode",
+                    tint = ElectricCyan,
+                    modifier = Modifier.size(14.dp)
                 )
-                .border(1.dp, ElectricCyan.copy(alpha = 0.65f), RoundedCornerShape(12.dp))
-                .clickable { onOpenSuperPerf() }
-                .padding(horizontal = 12.dp, vertical = if (compact) 7.dp else 9.dp)
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.RocketLaunch,
-                contentDescription = "Super High Performance Mode",
-                tint = ElectricCyan,
-                modifier = Modifier.size(14.dp)
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-            Text(
-                text = "SUPER HIGH PERFORMANCE",
-                style = MaterialTheme.typography.labelMedium.copy(
-                    fontFamily = RajdhaniFontFamily,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = if (compact) 11.sp else 12.sp,
-                    letterSpacing = 0.45.sp
-                ),
-                color = TextPrimary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "SUPER HIGH PERFORMANCE",
+                    style = MaterialTheme.typography.labelMedium.copy(
+                        fontFamily = RajdhaniFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = if (compact) 11.sp else 12.sp,
+                        letterSpacing = 0.45.sp
+                    ),
+                    color = TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
     }
 }
@@ -1817,11 +1920,13 @@ private fun TelemetryPageContent(
     isWide: Boolean = false,
     isCompactHeight: Boolean = false,
     storageHealth: StorageRamHealthSnapshot = StorageRamHealthSnapshot(),
+    hyperPerfState: HyperPerfUiState = HyperPerfUiState(),
     onAddTurboTime: () -> Unit,
     onBoostRam: () -> Unit,
     onRunPingTest: () -> Unit,
     onToggleOverlayService: () -> Unit,
-    onOpenProStudio: (ProToolkitStudioTab) -> Unit = {}
+    onOpenProStudio: (ProToolkitStudioTab) -> Unit = {},
+    onNavigateHyperLab: () -> Unit = {}
 ) {
     val palette = LocalTurboAccent.current
     Column(
@@ -1894,6 +1999,11 @@ private fun TelemetryPageContent(
                         animateVisuals = settings.homeAnimation && !settings.lowRamOverlayMode,
                         compact = isCompactHeight,
                         modifier = Modifier.fillMaxWidth()
+                    )
+                    HyperTelemetryBanner(
+                        hyperPerfState = hyperPerfState,
+                        accentColor = palette.accent,
+                        onOpenHyperLab = onNavigateHyperLab
                     )
                     TurboPlayTimeTelemetryCard(
                         settings = settings,
@@ -1972,6 +2082,11 @@ private fun TelemetryPageContent(
                 accentColor = palette.accent,
                 twoColumnGrid = false,
                 modifier = Modifier.fillMaxWidth()
+            )
+            HyperTelemetryBanner(
+                hyperPerfState = hyperPerfState,
+                accentColor = palette.accent,
+                onOpenHyperLab = onNavigateHyperLab
             )
             TurboPlayTimeTelemetryCard(
                 settings = settings,
@@ -2466,6 +2581,66 @@ private fun WallpaperThemeOptionRow(
         )
         if (theme == WallpaperTheme.CUSTOM) {
             Icon(Icons.Rounded.PhotoLibrary, contentDescription = "Pick photo", tint = TextSecondary)
+        }
+    }
+}
+
+@Composable
+private fun HyperTelemetryBanner(
+    hyperPerfState: HyperPerfUiState,
+    accentColor: Color,
+    onOpenHyperLab: () -> Unit
+) {
+    val stability = hyperPerfState.frameStability
+    val bw = hyperPerfState.bandwidthReport
+    val shape = CutCornerShape(topStart = 12.dp, bottomEnd = 12.dp, topEnd = 4.dp, bottomStart = 4.dp)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("telemetry_hyper_banner")
+            .minimumInteractiveComponentSize()
+            .clip(shape)
+            .background(MidnightSurface.copy(alpha = 0.90f))
+            .border(1.dp, accentColor.copy(alpha = 0.50f), shape)
+            .clickable { onOpenHyperLab() }
+            .padding(horizontal = 12.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+            Text(
+                text = "1% LOW: ${stability.onePercentLowFps} FPS • ${stability.bottleneckHint}",
+                style = MaterialTheme.typography.labelLarge.copy(
+                    fontFamily = RajdhaniFontFamily,
+                    fontWeight = FontWeight.Bold
+                ),
+                color = EmeraldBright,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = "${bw.statusLabel} • Wi-Fi Lock: ${if (hyperPerfState.wifiLockActive) "ON" else "Standby"}",
+                style = MaterialTheme.typography.labelSmall,
+                color = TextSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .background(ElectricCyan.copy(alpha = 0.16f))
+                .border(1.dp, ElectricCyan.copy(alpha = 0.7f), RoundedCornerShape(8.dp))
+                .padding(horizontal = 9.dp, vertical = 5.dp)
+        ) {
+            Icon(Icons.Rounded.Bolt, contentDescription = null, tint = ElectricCyan, modifier = Modifier.size(14.dp))
+            Text(
+                text = "LAB",
+                style = MaterialTheme.typography.labelSmall.copy(fontFamily = RajdhaniFontFamily, fontWeight = FontWeight.Bold),
+                color = TextPrimary
+            )
         }
     }
 }

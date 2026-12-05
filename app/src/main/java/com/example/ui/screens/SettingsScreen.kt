@@ -142,7 +142,8 @@ fun SettingsScreen(
     onPlayAudioTestTone: () -> Unit = {},
     onRefreshStorageHealth: () -> Unit = {},
     onRunPreLaunchStorageClean: () -> Unit = {},
-    onLaunchAfkDimmer: () -> Unit = {}
+    onLaunchAfkDimmer: () -> Unit = {},
+    onOpenHyperLab: () -> Unit = {}
 ) {
     val accent = LocalTurboAccent.current.accent
     val turboFling = rememberTurboFlingBehavior()
@@ -324,7 +325,8 @@ fun SettingsScreen(
                                     onPlayAudioTestTone = onPlayAudioTestTone,
                                     onRefreshStorageHealth = onRefreshStorageHealth,
                                     onRunPreLaunchStorageClean = onRunPreLaunchStorageClean,
-                                    onLaunchAfkDimmer = onLaunchAfkDimmer
+                                    onLaunchAfkDimmer = onLaunchAfkDimmer,
+                                    onOpenHyperLab = onOpenHyperLab
                                 )
                             }
                         }
@@ -410,7 +412,8 @@ fun SettingsScreen(
                                 onPlayAudioTestTone = onPlayAudioTestTone,
                                 onRefreshStorageHealth = onRefreshStorageHealth,
                                 onRunPreLaunchStorageClean = onRunPreLaunchStorageClean,
-                                onLaunchAfkDimmer = onLaunchAfkDimmer
+                                onLaunchAfkDimmer = onLaunchAfkDimmer,
+                                onOpenHyperLab = onOpenHyperLab
                             )
                         }
                     }
@@ -440,7 +443,8 @@ private fun SettingsCategoryDetail(
     onPlayAudioTestTone: () -> Unit,
     onRefreshStorageHealth: () -> Unit,
     onRunPreLaunchStorageClean: () -> Unit,
-    onLaunchAfkDimmer: () -> Unit
+    onLaunchAfkDimmer: () -> Unit,
+    onOpenHyperLab: () -> Unit
 ) {
     when (category) {
         SettingsCategory.DISTURBANCE -> {
@@ -542,13 +546,29 @@ private fun SettingsCategoryDetail(
         }
 
         SettingsCategory.PERFORMANCE -> {
-            PerformanceSettingsSection(
-                settings = settings,
-                telemetry = telemetry,
-                engineStatus = performanceStatus,
-                permissions = permissions,
-                actions = performanceActions
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Button(
+                    onClick = onOpenHyperLab,
+                    colors = ButtonDefaults.buttonColors(containerColor = ElectricCyan, contentColor = ObsidianVoid),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .minimumInteractiveComponentSize()
+                        .testTag("settings_open_hyper_lab_btn")
+                ) {
+                    Text(
+                        text = "OPEN HYPER-PERFORMANCE LAB (10 NEW TOOLS)",
+                        fontFamily = RajdhaniFontFamily,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                PerformanceSettingsSection(
+                    settings = settings,
+                    telemetry = telemetry,
+                    engineStatus = performanceStatus,
+                    permissions = permissions,
+                    actions = performanceActions
+                )
+            }
         }
 
         SettingsCategory.RAM -> {

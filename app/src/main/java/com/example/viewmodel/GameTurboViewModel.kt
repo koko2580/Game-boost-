@@ -28,9 +28,12 @@ import com.example.data.GameTurboSettings
 import com.example.data.GamingOverlayPerfController
 import com.example.data.GamingOverlayPerfUiState
 import com.example.data.HardwareTelemetry
+import com.example.data.HyperPerfUiState
+import com.example.data.HyperPerformanceEngine
 import com.example.data.InstalledAppInfo
 import com.example.data.OneTapBoosterState
 import com.example.data.OneTapStepResult
+import com.example.data.PerGameEngineProfile
 import com.example.data.PerformanceEngineStatus
 import com.example.data.PermissionStatus
 import com.example.data.ScreenColorMode
@@ -186,6 +189,10 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
     val overlayPerfController = GamingOverlayPerfController(hardware)
     val overlayPerfState: StateFlow<GamingOverlayPerfUiState> = overlayPerfController.uiState
 
+    val hyperPerfEngine = HyperPerformanceEngine(application)
+    private val _hyperPerfState = MutableStateFlow(HyperPerfUiState())
+    val hyperPerfState: StateFlow<HyperPerfUiState> = _hyperPerfState.asStateFlow()
+
     val storageCleaner = StoragePressureCleaner(application, hardware)
     private val _storageRamHealth = MutableStateFlow(StorageRamHealthSnapshot())
     val storageRamHealth: StateFlow<StorageRamHealthSnapshot> = _storageRamHealth.asStateFlow()
@@ -231,6 +238,17 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
                     limiterEnabled = loaded.audioLimiterEnabled
                 ),
                 hardwareApplied = false
+            )
+            val decodedProfiles = PerGameEngineProfile.decodeMap(loaded.perGameProfilesJson)
+            val (lockHeld, lockLabel) = if (loaded.wifiLowLatencyLockEnabled) {
+                hyperPerfEngine.setWifiLowLatencyLock(true)
+            } else {
+                false to "Released"
+            }
+            _hyperPerfState.value = _hyperPerfState.value.copy(
+                perGameProfiles = decodedProfiles,
+                wifiLockActive = lockHeld,
+                wifiLockModeLabel = lockLabel
             )
             refreshStorageHealth()
         }
@@ -306,6 +324,15 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
             val deltaNs = (frameTimeNanos - lastFrameNanos).coerceAtLeast(1_000_000L)
             measuredFrameMs = deltaNs / 1_000_000f
             hardware.performanceEngine.reportFrameDurationNanos(deltaNs, settings.value)
+            val stability = hyperPerfEngine.recordFrameDurationNs(
+                deltaNs = deltaNs,
+                targetFps = settings.value.frameRateTarget.coerceAtLeast(60),
+                tempCelsius = _telemetry.value.batteryTempCelsius,
+                ramUsedPercent = _telemetry.value.ramUsedPercent
+            )
+            if (frameCountWindow % 10 == 0) {
+                _hyperPerfState.value = _hyperPerfState.value.copy(frameStability = stability)
+            }
         }
         lastFrameNanos = frameTimeNanos
         if (windowStartNanos == 0L) windowStartNanos = frameTimeNanos
@@ -500,7 +527,25 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
                     telemetry = snapshot,
                     perfStatus = hardware.performanceEngine.status.value
                 )
-                val intervalMs = if (extremeManager.backgroundOptimizer.turboWorkloadsThrottled.value) 4000L else 1200L
+                val bwReport = hyperPerfEngine.sampleBandwidthGuard(
+                    enabled = currentSettings.bandwidthGuardEnabled,
+                    protectedPackages = currentSettings.addedGamePackages
+                )
+                val chAdvice = hyperPerfEngine.evaluateChargeHeatBalance(
+                    enabled = currentSettings.chargeHeatBalancerEnabled,
+                    telemetry = snapshot,
+                    headroomSeconds = hardware.performanceEngine.status.value.thermalHeadroomSeconds,
+                    requestedTargetFps = maxOf(currentSettings.frameRateTarget, currentSettings.fpsGameTarget)
+                )
+                _hyperPerfState.value = _hyperPerfState.value.copy(
+                    bandwidthReport = bwReport,
+                    chargeHeatAdvice = chAdvice
+                )
+                val intervalMs = when {
+                    _hyperPerfState.value.selfThrottleYieldActive && currentSettings.selfThrottleInGameEnabled -> 5500L
+                    extremeManager.backgroundOptimizer.turboWorkloadsThrottled.value -> 4000L
+                    else -> 1200L
+                }
                 delay(intervalMs)
             }
         }
@@ -1028,7 +1073,29 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
                     permissions = _permissions.value
                 )
             }
-            updateSettings { it.copy(selectedGamePackage = packageName) }
+            val profile = _hyperPerfState.value.perGameProfiles[packageName]
+            if (profile != null) {
+                val (held, lockLabel) = hyperPerfEngine.setWifiLowLatencyLock(profile.wifiLowLatencyLock)
+                _hyperPerfState.value = _hyperPerfState.value.copy(
+                    wifiLockActive = held,
+                    wifiLockModeLabel = lockLabel
+                )
+                updateSettings {
+                    it.copy(
+                        selectedGamePackage = packageName,
+                        cpuMode = profile.cpuMode,
+                        frameRateTarget = profile.targetFps,
+                        eqPreset = profile.eqPreset,
+                        reduceTouchLatency = profile.reduceTouchLatency,
+                        wifiLowLatencyLockEnabled = profile.wifiLowLatencyLock,
+                        oledThermalSaverEnabled = profile.oledThermalSaver
+                    )
+                }
+                val gameTitle = _installedApps.value.find { it.packageName == packageName }?.appName ?: packageName
+                showStatus("Loaded custom profile for $gameTitle (${profile.targetFps}Hz)")
+            } else {
+                updateSettings { it.copy(selectedGamePackage = packageName) }
+            }
         }
     }
 
@@ -2281,52 +2348,79 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     private suspend fun launchGamePackage(pkg: String, s: GameTurboSettings) {
+        val profile = _hyperPerfState.value.perGameProfiles[pkg]
+        val effectiveSettings = if (profile != null) {
+            s.copy(
+                cpuMode = profile.cpuMode,
+                frameRateTarget = profile.targetFps,
+                eqPreset = profile.eqPreset,
+                reduceTouchLatency = profile.reduceTouchLatency,
+                wifiLowLatencyLockEnabled = profile.wifiLowLatencyLock,
+                oledThermalSaverEnabled = profile.oledThermalSaver
+            )
+        } else s
         val gameName = addedGames.value.find { it.packageName == pkg }?.appName ?: pkg
         hardware.audioEnhancer.pulseHaptic(true)
-        if (s.openingAnimation) {
+        if (effectiveSettings.wifiLowLatencyLockEnabled) {
+            val (held, label) = hyperPerfEngine.setWifiLowLatencyLock(true)
+            _hyperPerfState.value = _hyperPerfState.value.copy(wifiLockActive = held, wifiLockModeLabel = label)
+        }
+        if (effectiveSettings.autoShaderWarmupOnLaunch) {
+            val report = withContext(Dispatchers.Default) {
+                hyperPerfEngine.runShaderPreWarmAndArtCheck(pkg)
+            }
+            _hyperPerfState.value = _hyperPerfState.value.copy(shaderReport = report)
+        }
+        if (effectiveSettings.selfThrottleInGameEnabled) {
+            withContext(Dispatchers.Default) {
+                hyperPerfEngine.applySelfThrottleYield(runGcCompaction = true)
+            }
+            _hyperPerfState.value = _hyperPerfState.value.copy(selfThrottleYieldActive = true)
+        }
+        if (effectiveSettings.openingAnimation) {
             _launchingGameName.value = gameName
             delay(600L)
             _launchingGameName.value = null
         }
-        if (s.autoDndOnEnter || s.dndMode) {
+        if (effectiveSettings.autoDndOnEnter || effectiveSettings.dndMode) {
             hardware.setDoNotDisturb(true)
         }
-        if (s.muteNotificationsInGame || s.notificationMuteMode) {
+        if (effectiveSettings.muteNotificationsInGame || effectiveSettings.notificationMuteMode) {
             hardware.audioEnhancer.setNotificationMuted(true)
         }
-        if (s.lockBrightness) {
+        if (effectiveSettings.lockBrightness) {
             hardware.setAutoBrightness(false)
             hardware.setBrightnessFraction(_brightnessFraction.value)
         }
-        if (s.rotationLock) {
+        if (effectiveSettings.rotationLock) {
             hardware.setAutoRotate(false)
         }
-        if (s.effectSoundEnabled && s.eqPreset != EqPreset.OFF) {
+        if (effectiveSettings.effectSoundEnabled && effectiveSettings.eqPreset != EqPreset.OFF) {
             _audioFxStatus.value = hardware.audioEnhancer.applyMultiBandProfile(
                 enabled = true,
-                preset = s.eqPreset,
-                footstepsBoostDb = s.footstepsBoostDb,
-                limiterEnabled = s.audioLimiterEnabled
+                preset = effectiveSettings.eqPreset,
+                footstepsBoostDb = effectiveSettings.footstepsBoostDb,
+                limiterEnabled = effectiveSettings.audioLimiterEnabled
             )
         }
         val t = _telemetry.value
         hardware.performanceEngine.applyProfile(
-            settings = s,
+            settings = effectiveSettings,
             supportedRates = t.supportedRefreshRates,
             isInGameLaunch = true,
             batteryPercent = t.batteryPercent,
             isCharging = t.isCharging
         )
-        if (s.disablePowerSavingInGame && hardware.performanceEngine.isBatterySaverActive()) {
+        if (effectiveSettings.disablePowerSavingInGame && hardware.performanceEngine.isBatterySaverActive()) {
             showStatus("Battery Saver detected — disable Power Saving for max FPS")
         }
-        if (s.preventMemoryLeaks || s.smartBackgroundControl || s.increaseCpuPerformance || s.increaseGpuPerformance || s.highPerfFpsControl) {
+        if (effectiveSettings.preventMemoryLeaks || effectiveSettings.smartBackgroundControl || effectiveSettings.increaseCpuPerformance || effectiveSettings.increaseGpuPerformance || effectiveSettings.highPerfFpsControl) {
             val allPkgs = _installedApps.value.map { it.packageName }
             hardware.performRealMemoryBoost(
-                protectedPackages = s.addedGamePackages + pkg,
+                protectedPackages = effectiveSettings.addedGamePackages + pkg,
                 allKnownPackages = allPkgs,
-                backgroundLimitIndex = s.backgroundLimitIndex,
-                cacheLimitIndex = s.cacheLimitIndex
+                backgroundLimitIndex = effectiveSettings.backgroundLimitIndex,
+                cacheLimitIndex = effectiveSettings.cacheLimitIndex
             )
         }
         if (hardware.checkPermissions().overlayGranted) {
@@ -2337,7 +2431,7 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
                 packageName = pkg,
                 appName = gameName,
                 timestampMillis = System.currentTimeMillis(),
-                cpuMode = s.cpuMode
+                cpuMode = effectiveSettings.cpuMode
             )
         ) + _sessionHistory.value.take(19)
         updateSettings { it.copy(totalUsageMinutes = it.totalUsageMinutes + 1) }
@@ -2379,9 +2473,172 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
         _statusMessage.value = null
     }
 
+    // =========================================================================
+    // UPDATE 1.2: 10 HYPER-PERFORMANCE ACTIONS
+    // =========================================================================
+
+    fun savePerGameProfile(profile: PerGameEngineProfile) {
+        val nextMap = _hyperPerfState.value.perGameProfiles.toMutableMap().apply {
+            put(profile.packageName, profile)
+        }
+        _hyperPerfState.value = _hyperPerfState.value.copy(perGameProfiles = nextMap)
+        val encoded = PerGameEngineProfile.encodeMap(nextMap)
+        updateSettings { cur ->
+            if (cur.selectedGamePackage == profile.packageName) {
+                cur.copy(
+                    perGameProfilesJson = encoded,
+                    cpuMode = profile.cpuMode,
+                    frameRateTarget = profile.targetFps,
+                    eqPreset = profile.eqPreset,
+                    reduceTouchLatency = profile.reduceTouchLatency,
+                    wifiLowLatencyLockEnabled = profile.wifiLowLatencyLock,
+                    oledThermalSaverEnabled = profile.oledThermalSaver
+                )
+            } else {
+                cur.copy(perGameProfilesJson = encoded)
+            }
+        }
+        val appName = _installedApps.value.find { it.packageName == profile.packageName }?.appName ?: profile.packageName
+        showStatus("Saved custom profile for $appName")
+    }
+
+    fun deletePerGameProfile(packageName: String) {
+        val nextMap = _hyperPerfState.value.perGameProfiles.toMutableMap().apply { remove(packageName) }
+        _hyperPerfState.value = _hyperPerfState.value.copy(perGameProfiles = nextMap)
+        updateSettings { it.copy(perGameProfilesJson = PerGameEngineProfile.encodeMap(nextMap)) }
+        showStatus("Cleared custom profile")
+    }
+
+    fun toggleWifiLowLatencyLock(enable: Boolean) {
+        val (held, label) = hyperPerfEngine.setWifiLowLatencyLock(enable)
+        _hyperPerfState.value = _hyperPerfState.value.copy(wifiLockActive = held, wifiLockModeLabel = label)
+        updateSettings { it.copy(wifiLowLatencyLockEnabled = enable) }
+        showStatus(if (enable) "Wi-Fi Low-Latency Lock: $label" else "Wi-Fi Low-Latency Lock released")
+    }
+
+    fun runDnsBenchmark() {
+        viewModelScope.launch {
+            _hyperPerfState.value = _hyperPerfState.value.copy(dnsBenchmarkRunning = true)
+            val results = hyperPerfEngine.benchmarkGamingDns()
+            val fastest = results.firstOrNull { it.reachable }
+            _hyperPerfState.value = _hyperPerfState.value.copy(
+                dnsBenchmarks = results,
+                dnsBenchmarkRunning = false
+            )
+            showStatus(
+                fastest?.let { "Fastest DNS: ${it.label} (${it.latencyMs}ms)" }
+                    ?: "DNS probe finished — check Wi-Fi/Cellular"
+            )
+        }
+    }
+
+    fun selectPreferredDns(ip: String) {
+        updateSettings { it.copy(preferredDnsServer = ip) }
+        showStatus("Preferred Gaming DNS set to $ip")
+    }
+
+    fun toggleBandwidthGuard(enable: Boolean) {
+        updateSettings { it.copy(bandwidthGuardEnabled = enable) }
+        val report = hyperPerfEngine.sampleBandwidthGuard(enable, settings.value.addedGamePackages)
+        _hyperPerfState.value = _hyperPerfState.value.copy(bandwidthReport = report)
+    }
+
+    fun scanBandwidthNow() {
+        val report = hyperPerfEngine.sampleBandwidthGuard(true, settings.value.addedGamePackages)
+        _hyperPerfState.value = _hyperPerfState.value.copy(bandwidthReport = report)
+        showStatus("Bandwidth: ${report.statusLabel}")
+    }
+
+    fun refreshRamHogs() {
+        viewModelScope.launch {
+            _hyperPerfState.value = _hyperPerfState.value.copy(ramHogsScanning = true)
+            val hogs = withContext(Dispatchers.Default) {
+                hyperPerfEngine.inspectRamHogs(settings.value.addedGamePackages)
+            }
+            _hyperPerfState.value = _hyperPerfState.value.copy(ramHogs = hogs, ramHogsScanning = false)
+        }
+    }
+
+    fun openAppForceStopSettings(packageName: String) {
+        adMobManager?.suppressAppOpenTemporarily()
+        val opened = hyperPerfEngine.openAppDetailsForForceStop(packageName)
+        if (!opened) {
+            showStatus("Unable to open App Settings for $packageName")
+        }
+    }
+
+    fun toggleChargeHeatBalancer(enable: Boolean) {
+        updateSettings { it.copy(chargeHeatBalancerEnabled = enable) }
+        val advice = hyperPerfEngine.evaluateChargeHeatBalance(
+            enabled = enable,
+            telemetry = _telemetry.value,
+            headroomSeconds = hardware.performanceEngine.status.value.thermalHeadroomSeconds,
+            requestedTargetFps = maxOf(settings.value.frameRateTarget, settings.value.fpsGameTarget)
+        )
+        _hyperPerfState.value = _hyperPerfState.value.copy(chargeHeatAdvice = advice)
+    }
+
+    fun applyChargeHeatRecommendedFps() {
+        val rec = _hyperPerfState.value.chargeHeatAdvice.recommendedTargetFps
+        updateSettings { it.copy(frameRateTarget = rec, fpsGameTarget = 0) }
+        showStatus("Thermal Balancer applied ${rec}Hz target")
+    }
+
+    fun toggleSelfThrottleInGame(enable: Boolean) {
+        if (enable) {
+            hyperPerfEngine.applySelfThrottleYield(runGcCompaction = true)
+        }
+        _hyperPerfState.value = _hyperPerfState.value.copy(selfThrottleYieldActive = enable)
+        updateSettings { it.copy(selfThrottleInGameEnabled = enable) }
+        showStatus(if (enable) "Turbo X CPU Yield & Self-Throttle Armed" else "Self-Throttle Disabled")
+    }
+
+    fun toggleOledThermalSaver(enable: Boolean, strength: Float = settings.value.oledDimStrength) {
+        val clamped = strength.coerceIn(0.05f, 0.35f)
+        if (enable) {
+            hardware.setAutoBrightness(false)
+        }
+        updateSettings { it.copy(oledThermalSaverEnabled = enable, oledDimStrength = clamped) }
+        showStatus(if (enable) "OLED Thermal Power Saver ON (${(clamped * 100).toInt()}%)" else "OLED Thermal Power Saver OFF")
+    }
+
+    fun updateTouchCalibration(deadzonePx: Int, aimGain: Float) {
+        updateSettings {
+            it.copy(
+                touchEdgeDeadzonePx = deadzonePx.coerceIn(0, 40),
+                touchAimCurveGain = aimGain.coerceIn(0.8f, 1.6f)
+            )
+        }
+    }
+
+    fun recordTouchRateSamples(deltasMs: List<Float>) {
+        val measured = hyperPerfEngine.analyzeTouchDeltasMs(deltasMs, _hyperPerfState.value.touchMeasurement.peakHz)
+        _hyperPerfState.value = _hyperPerfState.value.copy(touchMeasurement = measured)
+    }
+
+    fun runShaderWarmupForSelectedGame() {
+        viewModelScope.launch {
+            _hyperPerfState.value = _hyperPerfState.value.copy(shaderWarming = true)
+            val pkg = settings.value.selectedGamePackage ?: addedGames.value.firstOrNull()?.packageName
+            val report = withContext(Dispatchers.Default) {
+                hyperPerfEngine.runShaderPreWarmAndArtCheck(pkg)
+            }
+            _hyperPerfState.value = _hyperPerfState.value.copy(
+                shaderReport = report,
+                shaderWarming = false
+            )
+            showStatus("Shader Warmup: ${report.compiledPrograms} pipelines in ${report.durationMs}ms")
+        }
+    }
+
+    fun setAutoShaderWarmupOnLaunch(enable: Boolean) {
+        updateSettings { it.copy(autoShaderWarmupOnLaunch = enable) }
+    }
+
     override fun onCleared() {
         super.onCleared()
         PerformanceSessionService.onExternalStopRequested = null
+        hyperPerfEngine.setWifiLowLatencyLock(false)
         extremeManager.resetSessionWithoutPersistedChanges()
         networkMonitor.unregister()
         hardware.performanceEngine.closeSession()

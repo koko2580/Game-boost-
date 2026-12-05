@@ -312,7 +312,7 @@ fun PerspectiveGameDeck(
             .testTag("perspective_game_deck")
             .fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
-        contentPadding = PaddingValues(horizontal = 4.dp),
+        contentPadding = PaddingValues(horizontal = 2.dp, vertical = 2.dp),
         flingBehavior = rememberTurboFlingBehavior()
     ) {
         itemsIndexed(games, key = { _, item -> item.packageName }) { idx, game ->
@@ -331,15 +331,15 @@ fun PerspectiveGameDeck(
             val dist = (idx - selectedIdx).coerceIn(-2, 2)
             val rotY by animateFloatAsState(
                 targetValue = when {
-                    selected -> 0f
-                    dist < 0 -> 14f
-                    else -> -14f
+                    games.size <= 1 || selected -> 0f
+                    dist < 0 -> 10f
+                    else -> -10f
                 },
                 animationSpec = spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessMediumLow),
                 label = "deck_rot_${game.packageName}"
             )
             val cardScale by animateFloatAsState(
-                targetValue = if (selected) 1.04f else 0.94f,
+                targetValue = if (selected || games.size <= 1) 1.0f else 0.94f,
                 animationSpec = spring(dampingRatio = 0.72f),
                 label = "deck_scale_${game.packageName}"
             )
@@ -363,16 +363,16 @@ fun PerspectiveGameDeck(
                     .clip(shape)
                     .background(
                         if (selected) Brush.horizontalGradient(
-                            listOf(cardAccent.copy(alpha = 0.28f), MidnightSurface.copy(alpha = 0.94f))
+                            listOf(cardAccent.copy(alpha = 0.26f), MidnightSurface.copy(alpha = 0.94f))
                         ) else Brush.horizontalGradient(
                             listOf(CyberSlate.copy(alpha = 0.88f), MidnightSurface.copy(alpha = 0.88f))
                         )
                     )
                     .border(if (selected) 1.5.dp else 1.dp, borderCol, shape)
                     .clickable { onSelectGame(game.packageName) }
-                    .padding(horizontal = 11.dp),
+                    .padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(9.dp)
             ) {
                 if (icon != null) {
                     Image(
@@ -398,7 +398,7 @@ fun PerspectiveGameDeck(
                         text = game.appName,
                         style = MaterialTheme.typography.bodyMedium.copy(
                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                            fontSize = 13.sp
+                            fontSize = 13.5.sp
                         ),
                         color = TextPrimary,
                         maxLines = 1,
@@ -430,6 +430,7 @@ fun HoldToBoostLaunchButton(
     accentColor: Color,
     accentDeep: Color,
     compact: Boolean = false,
+    fullWidth: Boolean = false,
     onInstantLaunch: () -> Unit,
     onHoldBoostAndLaunch: () -> Unit,
     modifier: Modifier = Modifier
@@ -440,10 +441,19 @@ fun HoldToBoostLaunchButton(
     var holdProgress by remember { mutableFloatStateOf(0f) }
 
     val buttonScale by animateFloatAsState(
-        targetValue = if (isHolding) 0.96f else 1f,
+        targetValue = if (isHolding) 0.97f else 1f,
         animationSpec = spring(dampingRatio = 0.6f, stiffness = Spring.StiffnessMedium),
         label = "hold_launch_scale"
     )
+    // Ensure white label text always has strong contrast even when a game icon has bright yellow/cyan accent
+    val luma = 0.2126f * accentColor.red + 0.7152f * accentColor.green + 0.0722f * accentColor.blue
+    val gradStart = if (luma > 0.42f) {
+        androidx.compose.ui.graphics.lerp(accentColor, accentDeep, 0.52f)
+    } else {
+        accentColor
+    }
+    val gradEnd = androidx.compose.ui.graphics.lerp(accentDeep, ObsidianVoid, 0.28f)
+    val btnShape = CutCornerShape(topStart = 14.dp, bottomEnd = 14.dp, topEnd = 6.dp, bottomStart = 6.dp)
 
     Column(
         modifier = modifier,
@@ -453,18 +463,21 @@ fun HoldToBoostLaunchButton(
             modifier = Modifier
                 .scale(buttonScale)
                 .testTag("start_play_button")
-                .height(if (compact) 48.dp else 54.dp)
-                .widthIn(min = if (compact) 192.dp else 226.dp, max = if (compact) 228.dp else 272.dp)
-                .clip(RoundedCornerShape(16.dp))
+                .height(if (compact) 48.dp else 52.dp)
+                .then(
+                    if (fullWidth) Modifier.fillMaxWidth()
+                    else Modifier.widthIn(min = if (compact) 192.dp else 226.dp, max = if (compact) 228.dp else 272.dp)
+                )
+                .clip(btnShape)
                 .background(
                     Brush.horizontalGradient(
-                        colors = listOf(accentColor, accentDeep)
+                        colors = listOf(gradStart, accentDeep, gradEnd)
                     )
                 )
                 .border(
-                    1.3.dp,
-                    if (isHolding) Color.White else accentColor.copy(alpha = 0.9f),
-                    RoundedCornerShape(16.dp)
+                    1.4.dp,
+                    if (isHolding) Color.White else accentColor.copy(alpha = 0.92f),
+                    btnShape
                 )
                 .pointerInput(onInstantLaunch, onHoldBoostAndLaunch) {
                     detectTapGestures(
@@ -517,7 +530,7 @@ fun HoldToBoostLaunchButton(
                             fontFamily = RajdhaniFontFamily,
                             fontWeight = FontWeight.Bold,
                             fontSize = if (compact) 15.sp else 17.sp,
-                            letterSpacing = 0.9.sp
+                            letterSpacing = 1.0.sp
                         ),
                         color = Color.White,
                         maxLines = 1
@@ -544,15 +557,18 @@ fun HoldToBoostLaunchButton(
 fun QuickDrawGesturePill(
     accentColor: Color,
     onOpenQuickDock: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    fullWidth: Boolean = false
 ) {
+    val pillShape = CutCornerShape(topStart = 10.dp, bottomEnd = 10.dp, topEnd = 4.dp, bottomStart = 4.dp)
     Row(
         modifier = modifier
+            .then(if (fullWidth) Modifier.fillMaxWidth() else Modifier)
             .testTag("quick_draw_dock_trigger")
             .minimumInteractiveComponentSize()
-            .clip(RoundedCornerShape(14.dp))
-            .background(MidnightSurface.copy(alpha = 0.85f))
-            .border(1.dp, accentColor.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
+            .clip(pillShape)
+            .background(MidnightSurface.copy(alpha = 0.88f))
+            .border(1.dp, accentColor.copy(alpha = 0.55f), pillShape)
             .pointerInput(Unit) {
                 var dragY = 0f
                 detectVerticalDragGestures(
@@ -568,9 +584,9 @@ fun QuickDrawGesturePill(
                 }
             }
             .clickable { onOpenQuickDock() }
-            .padding(horizontal = 12.dp, vertical = 5.dp),
+            .padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp)
+        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)
     ) {
         Icon(
             imageVector = Icons.Rounded.KeyboardArrowUp,
@@ -579,13 +595,15 @@ fun QuickDrawGesturePill(
             modifier = Modifier.size(16.dp)
         )
         Text(
-            text = "SWIPE UP • QUICK TOOLS",
+            text = "SWIPE UP • QUICK-DRAW TACTICAL DOCK",
             style = MaterialTheme.typography.labelSmall.copy(
                 fontFamily = RajdhaniFontFamily,
                 fontWeight = FontWeight.Bold,
                 letterSpacing = 0.8.sp
             ),
-            color = TextPrimary
+            color = TextPrimary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }
@@ -600,7 +618,8 @@ fun QuickDrawToolDockSheet(
     onBoostRam: () -> Unit,
     onRunPingTest: () -> Unit,
     onToggleOverlay: () -> Unit,
-    onOpenProStudio: (ProToolkitStudioTab) -> Unit
+    onOpenProStudio: (ProToolkitStudioTab) -> Unit,
+    onOpenHyperLab: () -> Unit = {}
 ) {
     AnimatedVisibility(
         visible = visible,
@@ -712,6 +731,15 @@ fun QuickDrawToolDockSheet(
                         modifier = Modifier.weight(1f)
                     )
                 }
+
+                QuickDockActionTile(
+                    title = "Hyper-Performance Lab (10 Pro Modules)",
+                    subtitle = "Per-Game Profiles • Wi-Fi Lock & DNS • 1% Low FPS • Shader Warmup",
+                    icon = Icons.Rounded.Bolt,
+                    color = ElectricCyan,
+                    onClick = { onDismiss(); onOpenHyperLab() },
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         }
     }
