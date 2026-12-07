@@ -1,0 +1,106 @@
+package com.example
+
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.view.WindowManager
+import android.widget.FrameLayout
+import androidx.compose.ui.platform.ComposeView
+import androidx.lifecycle.findViewTreeLifecycleOwner
+import androidx.lifecycle.findViewTreeViewModelStoreOwner
+import androidx.savedstate.findViewTreeSavedStateRegistryOwner
+import androidx.test.core.app.ApplicationProvider
+import com.example.data.GameTurboPreferencesRepository
+import com.example.data.SystemHardwareController
+import com.example.service.GameOverlayService
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowNetworkCapabilities
+import org.robolectric.shadows.ShadowSettings
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
+class GameOverlayServiceLifecycleTest {
+
+    @Test
+    fun `attachOverlayWindows attaches FrameLayout hudContainer and ComposeView with ViewTree owners`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        ShadowSettings.setCanDrawOverlays(true)
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val activeNet = cm.activeNetwork
+        if (activeNet != null) {
+            val caps = ShadowNetworkCapabilities.newInstance()
+            Shadows.shadowOf(caps).addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            Shadows.shadowOf(caps).addCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+            Shadows.shadowOf(cm).setNetworkCapabilities(activeNet, caps)
+        }
+
+        val controller = Robolectric.buildService(GameOverlayService::class.java)
+        val service = controller.get()
+
+        // Initialize minimal fields required by attachOverlayWindows without launching infinite loops
+        GameOverlayService::class.java.getDeclaredField("windowManager").apply {
+            isAccessible = true
+            set(service, service.getSystemService(Context.WINDOW_SERVICE) as WindowManager)
+        }
+        GameOverlayService::class.java.getDeclaredField("repo").apply {
+            isAccessible = true
+            set(service, GameTurboPreferencesRepository(context.applicationContext))
+        }
+        val hw = SystemHardwareController(context.applicationContext)
+        GameOverlayService::class.java.getDeclaredField("hardware").apply {
+            isAccessible = true
+            set(service, hw)
+        }
+        GameOverlayService::class.java.getDeclaredField("overlayPerfController").apply {
+            isAccessible = true
+            set(service, com.example.data.GamingOverlayPerfController(hw))
+        }
+        GameOverlayService::class.java.getDeclaredField("storageCleaner").apply {
+            isAccessible = true
+            set(service, com.example.data.StoragePressureCleaner(context.applicationContext, hw))
+        }
+
+        val attachMethod = GameOverlayService::class.java.getDeclaredMethod("attachOverlayWindows").apply {
+            isAccessible = true
+        }
+        val attached = attachMethod.invoke(service) as Boolean
+        assertTrue(attached)
+
+        try {
+            val hudContainer = GameOverlayService::class.java.getDeclaredField("hudPassThroughView").run {
+                isAccessible = true
+                get(service) as? FrameLayout
+            }
+            val ctrlView = GameOverlayService::class.java.getDeclaredField("controlView").run {
+                isAccessible = true
+                get(service) as? ComposeView
+            }
+
+            assertNotNull(hudContainer)
+            assertNotNull(ctrlView)
+            assertEquals(2, hudContainer!!.childCount)
+
+            val childCompose = hudContainer.getChildAt(1) as ComposeView
+            // Verify root FrameLayout (checked by WindowRecomposer onAttachedToWindow) and child ComposeView both have ViewTree owners
+            assertNotNull(hudContainer.findViewTreeLifecycleOwner())
+            assertNotNull(hudContainer.findViewTreeViewModelStoreOwner())
+            assertNotNull(hudContainer.findViewTreeSavedStateRegistryOwner())
+            assertNotNull(childCompose.findViewTreeLifecycleOwner())
+            assertNotNull(ctrlView!!.findViewTreeLifecycleOwner())
+            assertNotNull(ctrlView.findViewTreeViewModelStoreOwner())
+            assertNotNull(ctrlView.findViewTreeSavedStateRegistryOwner())
+        } finally {
+            controller.destroy()
+            assertFalse(GameOverlayService.isRunning)
+        }
+    }
+}

@@ -449,7 +449,11 @@ class GameOverlayService : Service() {
         lifecycleOwner = owner
 
         // 1. Non-touchable persistent HUD window (Crosshair, ScreenColor tint, Active Info, Stopwatch)
-        val hudContainer = FrameLayout(this)
+        val hudContainer = FrameLayout(this).apply {
+            setViewTreeLifecycleOwner(owner)
+            setViewTreeViewModelStoreOwner(owner)
+            setViewTreeSavedStateRegistryOwner(owner)
+        }
         val anchorSurface = SurfaceView(this).apply {
             setZOrderOnTop(false)
             holder.setFormat(PixelFormat.TRANSLUCENT)
@@ -662,6 +666,9 @@ class GameOverlayService : Service() {
         val ctrlAdded = runCatching { windowManager.addView(ctrlView, params) }.isSuccess
         if (!ctrlAdded) {
             controlView = null
+            runCatching { windowManager.removeView(hudContainer) }
+            surfaceAnchorView = null
+            hudPassThroughView = null
             return false
         }
         return true
