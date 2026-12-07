@@ -36,6 +36,7 @@ import com.example.data.OneTapStepResult
 import com.example.data.PerGameEngineProfile
 import com.example.data.PerformanceEngineStatus
 import com.example.data.PermissionStatus
+import com.example.data.RefreshRateGuardEngine
 import com.example.data.ScreenColorMode
 import com.example.data.StorageCleanPhase
 import com.example.data.StorageCleanUiState
@@ -248,7 +249,11 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
             _hyperPerfState.value = _hyperPerfState.value.copy(
                 perGameProfiles = decodedProfiles,
                 wifiLockActive = lockHeld,
-                wifiLockModeLabel = lockLabel
+                wifiLockModeLabel = lockLabel,
+                refreshLockState = hardware.refreshRateGuard.inspectSystemRefreshState(
+                    lockEnabled = loaded.systemRefreshLockEnabled,
+                    targetHz = loaded.systemRefreshTargetHz
+                )
             )
             refreshStorageHealth()
         }
@@ -371,6 +376,13 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
         _autoBrightness.value = hardware.isAutoBrightnessEnabled()
         _autoRotate.value = hardware.isAutoRotateEnabled()
         _isOverlayServiceRunning.value = GameOverlayService.isRunning
+        val cur = settings.value
+        _hyperPerfState.value = _hyperPerfState.value.copy(
+            refreshLockState = hardware.refreshRateGuard.inspectSystemRefreshState(
+                lockEnabled = cur.systemRefreshLockEnabled,
+                targetHz = cur.systemRefreshTargetHz
+            )
+        )
     }
 
     fun checkForegroundGameAutoLaunch() {
@@ -539,7 +551,11 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
                 )
                 _hyperPerfState.value = _hyperPerfState.value.copy(
                     bandwidthReport = bwReport,
-                    chargeHeatAdvice = chAdvice
+                    chargeHeatAdvice = chAdvice,
+                    refreshLockState = hardware.refreshRateGuard.inspectSystemRefreshState(
+                        lockEnabled = currentSettings.systemRefreshLockEnabled,
+                        targetHz = currentSettings.systemRefreshTargetHz
+                    )
                 )
                 val intervalMs = when {
                     _hyperPerfState.value.selfThrottleYieldActive && currentSettings.selfThrottleInGameEnabled -> 5500L
@@ -2404,6 +2420,21 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
             )
         }
         val t = _telemetry.value
+        if ((effectiveSettings.systemRefreshLockEnabled || effectiveSettings.systemRefreshLockAutoOnGame) &&
+            (hardware.refreshRateGuard.hasWriteSecureSettings() ||
+                android.provider.Settings.System.canWrite(getApplication()))
+        ) {
+            val (snap, lockState) = hardware.refreshRateGuard.applySystemRefreshLock(
+                requestedHz = effectiveSettings.systemRefreshTargetHz,
+                supportedRates = t.supportedRefreshRates,
+                existingSnapshotJson = effectiveSettings.systemRefreshRestoreSnapshot
+            )
+            _hyperPerfState.value = _hyperPerfState.value.copy(refreshLockState = lockState)
+            if (lockState.isLocked && snap != effectiveSettings.systemRefreshRestoreSnapshot) {
+                repo.updateSettings { it.copy(systemRefreshRestoreSnapshot = snap) }
+            }
+        }
+        hardware.performanceEngine.setClockGuardWakeLock(effectiveSettings.adpfContinuousGuardEnabled)
         hardware.performanceEngine.applyProfile(
             settings = effectiveSettings,
             supportedRates = t.supportedRefreshRates,
@@ -2633,6 +2664,163 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun setAutoShaderWarmupOnLaunch(enable: Boolean) {
         updateSettings { it.copy(autoShaderWarmupOnLaunch = enable) }
+    }
+
+    // =========================================================================
+    // 120HZ ANTI-DROP SUITE (Features 1, 3, 6, 7)
+    // =========================================================================
+
+    fun toggleSystemRefreshLock(enable: Boolean) {
+        hardware.audioEnhancer.pulseHaptic(enable)
+        val cur = settings.value
+        if (enable) {
+            val (snap, lockState) = hardware.refreshRateGuard.applySystemRefreshLock(
+                requestedHz = cur.systemRefreshTargetHz,
+                supportedRates = _telemetry.value.supportedRefreshRates,
+                existingSnapshotJson = cur.systemRefreshRestoreSnapshot
+            )
+            _hyperPerfState.value = _hyperPerfState.value.copy(refreshLockState = lockState)
+            updateSettings {
+                it.copy(
+                    systemRefreshLockEnabled = lockState.isLocked,
+                    systemRefreshRestoreSnapshot = snap
+                )
+            }
+            showStatus(
+                when {
+                    lockState.hasWriteSecureSettings && lockState.isLocked ->
+                        "System ${lockState.targetHz}Hz Force Lock ACTIVE"
+                    lockState.isLocked ->
+                        "System Write ${lockState.targetHz}Hz applied (Grant ADB for PowerKeeper)"
+                    else ->
+                        "Copy ADB command below to grant WRITE_SECURE_SETTINGS"
+                }
+            )
+        } else {
+            val restored = hardware.refreshRateGuard.restoreSystemRefreshLock(cur.systemRefreshRestoreSnapshot)
+            _hyperPerfState.value = _hyperPerfState.value.copy(refreshLockState = restored)
+            updateSettings {
+                it.copy(
+                    systemRefreshLockEnabled = false,
+                    systemRefreshRestoreSnapshot = ""
+                )
+            }
+            showStatus("System default refresh rate restored")
+        }
+    }
+
+    fun selectSystemRefreshTargetHz(hz: Int) {
+        hardware.audioEnhancer.pulseHaptic(false)
+        val resolved = RefreshRateGuardEngine.resolveSupportedRefreshTarget(
+            requestedHz = hz,
+            supportedRates = _telemetry.value.supportedRefreshRates
+        )
+        val cur = settings.value
+        if (cur.systemRefreshLockEnabled) {
+            val (snap, lockState) = hardware.refreshRateGuard.applySystemRefreshLock(
+                requestedHz = resolved,
+                supportedRates = _telemetry.value.supportedRefreshRates,
+                existingSnapshotJson = cur.systemRefreshRestoreSnapshot
+            )
+            _hyperPerfState.value = _hyperPerfState.value.copy(refreshLockState = lockState)
+            updateSettings {
+                it.copy(
+                    systemRefreshTargetHz = resolved,
+                    frameRateTarget = resolved,
+                    systemRefreshRestoreSnapshot = snap
+                )
+            }
+        } else {
+            updateSettings { it.copy(systemRefreshTargetHz = resolved, frameRateTarget = resolved) }
+            _hyperPerfState.value = _hyperPerfState.value.copy(
+                refreshLockState = hardware.refreshRateGuard.inspectSystemRefreshState(false, resolved)
+            )
+        }
+        showStatus("System lock target set to ${resolved}Hz")
+    }
+
+    fun toggleAutoRefreshLockOnGame(enable: Boolean) {
+        hardware.audioEnhancer.pulseHaptic(false)
+        updateSettings { it.copy(systemRefreshLockAutoOnGame = enable) }
+        showStatus(
+            if (enable) "Auto 120Hz Lock armed for game launches"
+            else "Auto 120Hz Lock on launch disabled"
+        )
+    }
+
+    fun copyAdbRefreshCommand() {
+        val copied = hardware.refreshRateGuard.copyAdbCommandToClipboard()
+        showStatus(
+            if (copied) "ADB command copied! Run via PC ADB or Shizuku"
+            else hardware.refreshRateGuard.buildAdbGrantCommand()
+        )
+    }
+
+    fun verifySecureRefreshPermission() {
+        refreshPermissionsAndHardware()
+        val state = _hyperPerfState.value.refreshLockState
+        showStatus(
+            if (state.hasWriteSecureSettings) "WRITE_SECURE_SETTINGS verified! You can lock 120Hz now"
+            else "Permission not granted yet — run ADB or Shizuku command first"
+        )
+    }
+
+    fun openShizukuApp() {
+        adMobManager?.suppressAppOpenTemporarily()
+        if (!hardware.refreshRateGuard.openShizukuApp()) {
+            showStatus("Shizuku app not found on this device")
+        }
+    }
+
+    fun openXiaomiRefreshSettings() {
+        adMobManager?.suppressAppOpenTemporarily()
+        if (!hardware.refreshRateGuard.openXiaomiHighRefreshOrDisplaySettings()) {
+            showStatus("Open Settings -> Display -> Refresh Rate")
+        }
+    }
+
+    fun openGameBatterySettings(packageName: String?) {
+        adMobManager?.suppressAppOpenTemporarily()
+        if (!hardware.refreshRateGuard.openAppBatteryUnrestrictedSettings(packageName)) {
+            showStatus("Open App Info -> Battery -> No restrictions")
+        }
+    }
+
+    fun toggleOverlaySurfaceVote(enable: Boolean) {
+        hardware.audioEnhancer.pulseHaptic(enable)
+        updateSettings { it.copy(overlaySurfaceVoteEnabled = enable) }
+        showStatus(
+            if (enable) "Overlay 120Hz Surface Vote ON (CHANGE_FRAME_RATE_ALWAYS)"
+            else "Overlay Surface Vote OFF"
+        )
+    }
+
+    fun toggleAdpfContinuousGuard(enable: Boolean) {
+        hardware.audioEnhancer.pulseHaptic(enable)
+        updateSettings {
+            it.copy(
+                adpfContinuousGuardEnabled = enable,
+                enableAdpfHints = enable || it.enableAdpfHints
+            )
+        }
+        hardware.performanceEngine.setClockGuardWakeLock(enable)
+        showStatus(
+            if (enable) "ADPF 85ms Continuous Clock Guard ON"
+            else "ADPF Clock Guard back to standard cadence"
+        )
+    }
+
+    fun toggleGame120HzChecklistStep(packageName: String, stepId: String) {
+        hardware.audioEnhancer.pulseHaptic(false)
+        updateSettings {
+            it.copy(
+                game120HzChecklistJson = RefreshRateGuardEngine.toggleChecklistStep(
+                    jsonRaw = it.game120HzChecklistJson,
+                    packageName = packageName,
+                    stepId = stepId
+                )
+            )
+        }
     }
 
     override fun onCleared() {

@@ -180,7 +180,8 @@ data class PermissionStatus(
     val overlayGranted: Boolean = false,
     val writeSettingsGranted: Boolean = false,
     val usageStatsGranted: Boolean = false,
-    val notificationsGranted: Boolean = true
+    val notificationsGranted: Boolean = true,
+    val secureSettingsGranted: Boolean = false
 ) {
     val grantedCount: Int
         get() = listOf(
@@ -328,7 +329,15 @@ data class GameTurboSettings(
     val oledDimStrength: Float = 0.14f,
     val touchEdgeDeadzonePx: Int = 12,
     val touchAimCurveGain: Float = 1.15f,
-    val autoShaderWarmupOnLaunch: Boolean = true
+    val autoShaderWarmupOnLaunch: Boolean = true,
+    // 120Hz Anti-Drop Suite (Features 1, 3, 6, 7)
+    val systemRefreshLockEnabled: Boolean = false,
+    val systemRefreshLockAutoOnGame: Boolean = true,
+    val systemRefreshTargetHz: Int = 120,
+    val systemRefreshRestoreSnapshot: String = "",
+    val overlaySurfaceVoteEnabled: Boolean = true,
+    val adpfContinuousGuardEnabled: Boolean = true,
+    val game120HzChecklistJson: String = ""
 )
 
 const val AD_REWARD_DURATION_MS: Long = 3_600_000L // 1 hour per ad

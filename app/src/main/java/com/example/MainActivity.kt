@@ -249,9 +249,18 @@ class MainActivity : ComponentActivity() {
                 settings.preferredDisplayModeId,
                 settings.sustainedPerformanceMode,
                 settings.autoPerformanceOptimization,
+                settings.overlaySurfaceVoteEnabled,
+                settings.adpfContinuousGuardEnabled,
+                settings.systemRefreshTargetHz,
                 telemetry.supportedRefreshRates
             ) {
                 viewModel.syncWindowPerformance(this@MainActivity)
+                val voteTarget = maxOf(settings.frameRateTarget, settings.systemRefreshTargetHz)
+                viewModel.hardware.performanceEngine.applyViewFrameRateVote(
+                    view = window.decorView,
+                    targetHz = voteTarget,
+                    enabled = settings.overlaySurfaceVoteEnabled
+                )
             }
             LaunchedEffect(settings.lockBrightness, brightness) {
                 val targetBrightness = if (settings.lockBrightness) brightness else WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
@@ -612,7 +621,19 @@ class MainActivity : ComponentActivity() {
                                 onUpdateTouchCalibration = viewModel::updateTouchCalibration,
                                 onRunShaderWarmup = viewModel::runShaderWarmupForSelectedGame,
                                 onToggleAutoShaderWarmup = viewModel::setAutoShaderWarmupOnLaunch,
-                                onBack = { navController.popBackStack() }
+                                onBack = { navController.popBackStack() },
+                                performanceStatus = performanceStatus,
+                                onToggleSystemRefreshLock = viewModel::toggleSystemRefreshLock,
+                                onSelectSystemRefreshTargetHz = viewModel::selectSystemRefreshTargetHz,
+                                onToggleAutoRefreshLockOnGame = viewModel::toggleAutoRefreshLockOnGame,
+                                onCopyAdbRefreshCommand = viewModel::copyAdbRefreshCommand,
+                                onVerifySecureRefreshPermission = viewModel::verifySecureRefreshPermission,
+                                onOpenShizukuApp = viewModel::openShizukuApp,
+                                onOpenXiaomiRefreshSettings = viewModel::openXiaomiRefreshSettings,
+                                onToggleOverlaySurfaceVote = viewModel::toggleOverlaySurfaceVote,
+                                onToggleAdpfContinuousGuard = viewModel::toggleAdpfContinuousGuard,
+                                onToggleGameChecklistStep = viewModel::toggleGame120HzChecklistStep,
+                                onOpenGameBatterySettings = viewModel::openGameBatterySettings
                             )
                         }
                     }
@@ -758,12 +779,21 @@ class MainActivity : ComponentActivity() {
                                 onRunPreLaunchStorageClean = { viewModel.oneTapOverlayStorageClean() },
                                 onOneTapCooling = viewModel::oneTapCooling,
                                 onOneTapDropGuard = viewModel::oneTapDropGuard,
-                                onOneTapStorageClean = viewModel::oneTapOverlayStorageClean
+                                onOneTapStorageClean = viewModel::oneTapOverlayStorageClean,
+                                onToggleSystemRefreshLock = viewModel::toggleSystemRefreshLock,
+                                onToggleOverlaySurfaceVote = viewModel::toggleOverlaySurfaceVote,
+                                onToggleAdpfContinuousGuard = viewModel::toggleAdpfContinuousGuard,
+                                onToggleGameChecklistStep = viewModel::toggleGame120HzChecklistStep,
+                                onOpenXiaomiRefreshSettings = viewModel::openXiaomiRefreshSettings,
+                                onOpenGameBatterySettings = viewModel::openGameBatterySettings
                             ),
                             performanceStatus = performanceStatus,
                             overlayPerfState = overlayPerfState,
                             audioFxStatus = audioFxStatus,
-                            storageHealth = storageHealth
+                            storageHealth = storageHealth,
+                            refreshLockState = hyperPerfState.refreshLockState,
+                            activeGamePackage = settings.selectedGamePackage,
+                            activeGameLabel = addedGames.find { it.packageName == settings.selectedGamePackage }?.appName
                         )
                     }
 

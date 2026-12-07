@@ -19,6 +19,7 @@ import android.provider.Settings
 import android.view.Display
 import android.view.InputDevice
 import android.view.MotionEvent
+import android.view.Surface
 import android.view.View
 import android.view.Window
 import android.view.WindowManager
@@ -70,7 +71,23 @@ data class PerformanceEngineStatus(
     val thermalStatusCode: Int = 0,
     val thermalHeadroomSeconds: Float? = null,
     val threadPriorityBoosted: Boolean = false,
-    val gpuInfo: GpuPipelineInfo = GpuPipelineInfo()
+    val gpuInfo: GpuPipelineInfo = GpuPipelineInfo(),
+    // Feature 3: Overlay Surface 120Hz Vote
+    val surfaceVoteActive: Boolean = false,
+    val surfaceVoteHz: Int = 60,
+    val surfaceVoteMethod: String = "Standby",
+    // Feature 7: Continuous ADPF Frame-Pacing & Clock Guard
+    val adpfContinuousGuardActive: Boolean = false,
+    val adpfReportCadenceMs: Long = 350L,
+    val adpfReportsPerSec: Int = 0,
+    val adpfThermalAdaptiveBudget: Boolean = false,
+    val clockGuardWakeLockHeld: Boolean = false
+)
+
+data class SurfaceVoteResult(
+    val active: Boolean,
+    val hz: Int,
+    val methodLabel: String
 )
 
 class PerformanceTuningEngine(private val context: Context) {
@@ -86,6 +103,13 @@ class PerformanceTuningEngine(private val context: Context) {
     private var adpfSession: Any? = null // PerformanceHintManager.Session (API 31+)
     private var lastAdpfTargetNs: Long = 0L
     private var lastAdpfReportMs: Long = 0L
+    private var adpfWindowStartMs: Long = 0L
+    private var adpfWindowCount: Int = 0
+    @Volatile
+    private var adpfReportsPerSecMeasured: Int = 0
+    @Volatile
+    private var adpfThermalAdapted: Boolean = false
+    private var clockGuardWakeLock: PowerManager.WakeLock? = null
     private var previousDeltaNs: Long = 0L
     @Volatile
     private var smoothedJitterMs: Float = 0.0f
@@ -382,7 +406,15 @@ class PerformanceTuningEngine(private val context: Context) {
             thermalStatusCode = readThermalStatusCode(),
             thermalHeadroomSeconds = readThermalHeadroomSeconds(),
             threadPriorityBoosted = priorityBoosted,
-            gpuInfo = gpuInfo
+            gpuInfo = gpuInfo,
+            surfaceVoteActive = _status.value.surfaceVoteActive,
+            surfaceVoteHz = _status.value.surfaceVoteHz,
+            surfaceVoteMethod = _status.value.surfaceVoteMethod,
+            adpfContinuousGuardActive = adpfActive && settings.adpfContinuousGuardEnabled,
+            adpfReportCadenceMs = if (settings.adpfContinuousGuardEnabled) 85L else 350L,
+            adpfReportsPerSec = adpfReportsPerSecMeasured,
+            adpfThermalAdaptiveBudget = adpfThermalAdapted,
+            clockGuardWakeLockHeld = isClockGuardWakeLockHeld()
         )
         _status.value = nextStatus
         return nextStatus
@@ -451,16 +483,24 @@ class PerformanceTuningEngine(private val context: Context) {
         val perfBoosted = settings.increaseCpuPerformance ||
             settings.increaseGpuPerformance ||
             settings.highPerfFpsControl ||
+            settings.adpfContinuousGuardEnabled ||
             settings.cpuMode == CpuMode.ACCELERATION
 
+        val thermalCode = readThermalStatusCode()
+        val thermalSevere = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+            thermalCode >= PowerManager.THERMAL_STATUS_SEVERE
+        adpfThermalAdapted = settings.adpfContinuousGuardEnabled && thermalSevere
+
         val targetNs = when {
+            adpfThermalAdapted -> (baseBudgetNs * 0.96f).toLong().coerceAtLeast(4_000_000L)
+            settings.adpfContinuousGuardEnabled && perfBoosted -> (baseBudgetNs * 0.78f).toLong().coerceAtLeast(3_000_000L)
             perfBoosted -> (baseBudgetNs * 0.80f).toLong().coerceAtLeast(3_000_000L)
             settings.cpuMode == CpuMode.ENERGY_SAVING -> (baseBudgetNs * 1.15f).toLong()
             else -> baseBudgetNs
         }
         val targetMs = targetNs / 1_000_000f
 
-        if (!settings.enableAdpfHints) {
+        if (!settings.enableAdpfHints && !settings.adpfContinuousGuardEnabled) {
             closeSession()
             return false to targetMs
         }
@@ -490,6 +530,36 @@ class PerformanceTuningEngine(private val context: Context) {
         return active to targetMs
     }
 
+    fun setClockGuardWakeLock(acquire: Boolean): Boolean {
+        if (isRobolectric()) {
+            return acquire
+        }
+        return runCatching {
+            if (acquire) {
+                val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return false
+                val wl = clockGuardWakeLock ?: pm.newWakeLock(
+                    PowerManager.PARTIAL_WAKE_LOCK,
+                    "TurboX:AdpfClockGuard"
+                ).also {
+                    it.setReferenceCounted(false)
+                    clockGuardWakeLock = it
+                }
+                if (!wl.isHeld) {
+                    wl.acquire(30 * 60 * 1000L) // 30-min bounded safety timeout
+                }
+                wl.isHeld
+            } else {
+                clockGuardWakeLock?.let { if (it.isHeld) it.release() }
+                false
+            }
+        }.getOrDefault(false).also { held ->
+            _status.value = _status.value.copy(clockGuardWakeLockHeld = held)
+        }
+    }
+
+    fun isClockGuardWakeLockHeld(): Boolean =
+        runCatching { clockGuardWakeLock?.isHeld == true }.getOrDefault(false)
+
     fun reportFrameDurationNanos(workDurationNanos: Long, settings: GameTurboSettings) {
         if (previousDeltaNs > 0L) {
             val jitterMs = abs(workDurationNanos - previousDeltaNs) / 1_000_000f
@@ -497,19 +567,34 @@ class PerformanceTuningEngine(private val context: Context) {
         }
         previousDeltaNs = workDurationNanos
 
-        if (!settings.enableAdpfHints || Build.VERSION.SDK_INT < Build.VERSION_CODES.S || isRobolectric()) return
+        if ((!settings.enableAdpfHints && !settings.adpfContinuousGuardEnabled) ||
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+            isRobolectric()
+        ) return
+
         val session = adpfSession as? PerformanceHintManager.Session ?: return
         val nowMs = android.os.SystemClock.elapsedRealtime()
-        if (nowMs - lastAdpfReportMs < 350L) return
+        val cadenceMs = if (settings.adpfContinuousGuardEnabled) 85L else 350L
+        if (nowMs - lastAdpfReportMs < cadenceMs) return
         lastAdpfReportMs = nowMs
 
-        val boostActive = settings.increaseCpuPerformance ||
+        if (adpfWindowStartMs == 0L) adpfWindowStartMs = nowMs
+        adpfWindowCount++
+        if (nowMs - adpfWindowStartMs >= 1000L) {
+            adpfReportsPerSecMeasured = adpfWindowCount
+            adpfWindowCount = 0
+            adpfWindowStartMs = nowMs
+        }
+
+        val boostActive = settings.adpfContinuousGuardEnabled ||
+            settings.increaseCpuPerformance ||
             settings.increaseGpuPerformance ||
             settings.highPerfFpsControl ||
             settings.optimizeFramePacing
         val reportedNs = if (boostActive) {
-            // Report slight headroom demand when performance boost is engaged
-            maxOf(workDurationNanos, (lastAdpfTargetNs * 1.05f).toLong()).coerceIn(1_000_000L, 50_000_000L)
+            // Keep PowerHAL CPU floor engaged by reporting work near/slightly above budget
+            val demandMult = if (adpfThermalAdapted) 1.01f else 1.08f
+            maxOf(workDurationNanos, (lastAdpfTargetNs * demandMult).toLong()).coerceIn(1_000_000L, 50_000_000L)
         } else {
             workDurationNanos.coerceIn(1_000_000L, 50_000_000L)
         }
@@ -714,6 +799,90 @@ class PerformanceTuningEngine(private val context: Context) {
                 targetView.requestUnbufferedDispatch(InputDevice.SOURCE_ANY)
             }
         }
+        if (targetView != null && settings.overlaySurfaceVoteEnabled && targetHz > 60) {
+            applyViewFrameRateVote(targetView, targetHz, enabled = true)
+        }
+    }
+
+    /**
+     * Feature 3: Requests 90/120/144Hz composite priority directly on an Android Surface
+     * using Surface.setFrameRate(..., CHANGE_FRAME_RATE_ALWAYS) on API 31+ (or API 30 fallback).
+     */
+    fun applySurfaceFrameRateVote(
+        surface: Surface?,
+        targetHz: Int,
+        enabled: Boolean
+    ): SurfaceVoteResult {
+        val resolvedHz = if (enabled) targetHz.coerceIn(60, 144) else 0
+        if (!enabled || resolvedHz <= 60) {
+            if (surface != null && surface.isValid && !isRobolectric()) {
+                runCatching {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        surface.setFrameRate(0f, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT, Surface.CHANGE_FRAME_RATE_ONLY_IF_SEAMLESS)
+                    } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        surface.setFrameRate(0f, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT)
+                    }
+                }
+            }
+            val offResult = SurfaceVoteResult(active = false, hz = 60, methodLabel = if (enabled) "Standard 60Hz" else "Vote Disabled")
+            _status.value = _status.value.copy(
+                surfaceVoteActive = offResult.active,
+                surfaceVoteHz = offResult.hz,
+                surfaceVoteMethod = offResult.methodLabel
+            )
+            return offResult
+        }
+
+        val method = if (surface != null && surface.isValid && !isRobolectric()) {
+            runCatching {
+                when {
+                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
+                        surface.setFrameRate(
+                            resolvedHz.toFloat(),
+                            Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE,
+                            Surface.CHANGE_FRAME_RATE_ALWAYS
+                        )
+                        "Surface.setFrameRate ALWAYS (${resolvedHz}Hz)"
+                    }
+                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.R -> {
+                        surface.setFrameRate(
+                            resolvedHz.toFloat(),
+                            Surface.FRAME_RATE_COMPATIBILITY_FIXED_SOURCE
+                        )
+                        "Surface.setFrameRate (${resolvedHz}Hz)"
+                    }
+                    else -> "WindowMode (${resolvedHz}Hz)"
+                }
+            }.getOrDefault("WindowMode (${resolvedHz}Hz)")
+        } else {
+            when {
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> "Surface.setFrameRate ALWAYS (${resolvedHz}Hz)"
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.R -> "Surface.setFrameRate (${resolvedHz}Hz)"
+                else -> "WindowMode (${resolvedHz}Hz)"
+            }
+        }
+
+        val result = SurfaceVoteResult(active = true, hz = resolvedHz, methodLabel = method)
+        _status.value = _status.value.copy(
+            surfaceVoteActive = result.active,
+            surfaceVoteHz = result.hz,
+            surfaceVoteMethod = result.methodLabel
+        )
+        return result
+    }
+
+    fun applyViewFrameRateVote(
+        view: View?,
+        targetHz: Int,
+        enabled: Boolean
+    ) {
+        if (view == null || isRobolectric()) return
+        if (Build.VERSION.SDK_INT >= 35) {
+            runCatching {
+                val req = if (enabled && targetHz > 60) targetHz.toFloat() else View.REQUESTED_FRAME_RATE_CATEGORY_DEFAULT
+                view.setRequestedFrameRate(req)
+            }
+        }
     }
 
     fun openDeveloperRenderingOptions(): Boolean {
@@ -735,11 +904,13 @@ class PerformanceTuningEngine(private val context: Context) {
     }
 
     fun closeSession() {
+        setClockGuardWakeLock(false)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             runCatching { (adpfSession as? PerformanceHintManager.Session)?.close() }
         }
         adpfSession = null
         lastAdpfTargetNs = 0L
+        adpfReportsPerSecMeasured = 0
     }
 
     fun restoreAfterExtremeSession(activity: Activity? = null) {

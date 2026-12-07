@@ -196,6 +196,11 @@ internal fun RogArmouryOverlayContent(
             toolById["screen_scale"]?.toUnifiedTool()
         )
     }
+    val leftPage4 = remember(toolById) {
+        listOfNotNull(
+            toolById["fix_120hz"]?.toUnifiedTool()
+        )
+    }
 
     // Right Wing Pages 1..2 (display Hz, storage & RAM clean, AFK OLED dimmer, system controls & quick apps)
     val rightPage1 = remember(tileById) {
@@ -250,6 +255,7 @@ internal fun RogArmouryOverlayContent(
                 pulseAlpha = pulseAlpha,
                 onPingClick = callbacks.onPingTest,
                 onCycleRefreshClick = callbacks.onCycleFrameRate,
+                onOpen120HzFixClick = toolById["fix_120hz"]?.onClick,
                 onCollapseClick = callbacks.onMinimizeClick
             )
 
@@ -380,21 +386,23 @@ internal fun RogArmouryOverlayContent(
                                         val leftTitle = when (leftWingPage) {
                                             0 -> "TURBO MODES"
                                             1 -> "TACTICAL"
-                                            else -> "SYSTEM"
+                                            2 -> "SYSTEM"
+                                            else -> "120HZ SUITE"
                                         }
                                         val leftItems = when (leftWingPage) {
                                             0 -> leftPage1
                                             1 -> leftPage2
-                                            else -> leftPage3
+                                            2 -> leftPage3
+                                            else -> leftPage4
                                         }
                                         RogWingToolsBlock(
                                             title = leftTitle,
-                                            pageLabel = "${leftWingPage + 1}/3",
+                                            pageLabel = "${leftWingPage + 1}/4",
                                             items = leftItems,
                                             accent = primaryAccent,
                                             inactiveSurface = tileSurface,
                                             pageButtonTag = "rog_left_wing_next",
-                                            onTogglePage = { leftWingPage = (leftWingPage + 1) % 3 }
+                                            onTogglePage = { leftWingPage = (leftWingPage + 1) % 4 }
                                         )
                                     }
                                 }
@@ -639,6 +647,7 @@ private fun RogTopPerformanceHudBar(
     pulseAlpha: Float,
     onPingClick: () -> Unit,
     onCycleRefreshClick: () -> Unit,
+    onOpen120HzFixClick: (() -> Unit)? = null,
     onCollapseClick: () -> Unit
 ) {
     val crownShape = CutCornerShape(topStart = 10.dp, topEnd = 10.dp, bottomStart = 4.dp, bottomEnd = 4.dp)
@@ -725,6 +734,16 @@ private fun RogTopPerformanceHudBar(
                     icon = null,
                     onClick = onCycleRefreshClick
                 )
+                if (onOpen120HzFixClick != null) {
+                    RogHudDivider()
+                    RogHudStatChip(
+                        value = "120Hz",
+                        unit = "FIX",
+                        valueColor = ElectricCyan,
+                        icon = Icons.Rounded.Tune,
+                        onClick = onOpen120HzFixClick
+                    )
+                }
             }
             Spacer(modifier = Modifier.width(2.dp))
             // Collapse/Hide Handle matching ASUS Game Genie pull-down chevron tab

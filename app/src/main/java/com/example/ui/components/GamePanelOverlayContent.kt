@@ -58,6 +58,7 @@ import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.TouchApp
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material.icons.rounded.ZoomIn
@@ -107,6 +108,7 @@ import com.example.data.PerformanceEngineStatus
 import com.example.data.ScreenColorMode
 import com.example.data.StoragePressureLevel
 import com.example.data.StorageRamHealthSnapshot
+import com.example.data.SystemRefreshLockState
 import com.example.ui.theme.CyberAmber
 import com.example.ui.theme.CyberBorder
 import com.example.ui.theme.ElectricCyan
@@ -180,7 +182,14 @@ data class OverlayCallbacks(
     // Unified 1-Tap Overlay Execution Hooks (no nested dialogs)
     val onOneTapCooling: (() -> Unit)? = null,
     val onOneTapDropGuard: (() -> Unit)? = null,
-    val onOneTapStorageClean: (() -> Unit)? = null
+    val onOneTapStorageClean: (() -> Unit)? = null,
+    // 120Hz Anti-Drop Suite (Features 1, 3, 6, 7)
+    val onToggleSystemRefreshLock: (Boolean) -> Unit = {},
+    val onToggleOverlaySurfaceVote: (Boolean) -> Unit = {},
+    val onToggleAdpfContinuousGuard: (Boolean) -> Unit = {},
+    val onToggleGameChecklistStep: (String, String) -> Unit = { _, _ -> },
+    val onOpenXiaomiRefreshSettings: () -> Unit = {},
+    val onOpenGameBatterySettings: (String?) -> Unit = {}
 )
 
 @Composable
@@ -199,7 +208,10 @@ fun GamePanelOverlayContent(
     performanceStatus: PerformanceEngineStatus = PerformanceEngineStatus(),
     overlayPerfState: GamingOverlayPerfUiState = GamingOverlayPerfUiState(),
     audioFxStatus: AudioFxEngineStatus = AudioFxEngineStatus(),
-    storageHealth: StorageRamHealthSnapshot = StorageRamHealthSnapshot()
+    storageHealth: StorageRamHealthSnapshot = StorageRamHealthSnapshot(),
+    refreshLockState: SystemRefreshLockState = SystemRefreshLockState(),
+    activeGamePackage: String? = null,
+    activeGameLabel: String? = null
 ) {
     val palette = LocalTurboAccent.current
     val haptics = LocalHapticFeedback.current
@@ -207,6 +219,7 @@ fun GamePanelOverlayContent(
     val panelAccent = if (isClassic) CyberAmber else palette.accent
     val cpuRingColor = cpuModeColor(settings.cpuMode, panelAccent)
 
+    var show120HzAssistant by remember { mutableStateOf(false) }
     var keyL1X by remember { mutableFloatStateOf(-70f) }
     var keyL1Y by remember { mutableFloatStateOf(0f) }
     var keyR1X by remember { mutableFloatStateOf(70f) }
@@ -251,6 +264,9 @@ fun GamePanelOverlayContent(
         settings.screenColorMode,
         settings.screenZoomEnabled,
         settings.zoomScale,
+        settings.systemRefreshLockEnabled,
+        settings.overlaySurfaceVoteEnabled,
+        settings.adpfContinuousGuardEnabled,
         callbacks
     ) {
         listOf(
@@ -289,6 +305,16 @@ fun GamePanelOverlayContent(
                 isActive = settings.performanceBoostActive,
                 testTag = "overlay_tool_perf_boost",
                 onClick = { callbacks.onTogglePerformanceBoost(!settings.performanceBoostActive) }
+            ),
+            WingToolItem(
+                id = "fix_120hz",
+                label = "120Hz Fix",
+                icon = Icons.Rounded.Tune,
+                isActive = settings.systemRefreshLockEnabled ||
+                    settings.overlaySurfaceVoteEnabled ||
+                    settings.adpfContinuousGuardEnabled,
+                testTag = "overlay_tool_120hz_fix",
+                onClick = { show120HzAssistant = true }
             ),
             WingToolItem(
                 id = "drop_guard",
@@ -736,6 +762,24 @@ fun GamePanelOverlayContent(
                     .padding(top = 6.dp)
             )
         }
+
+        Overlay120HzAssistantSheet(
+            visible = show120HzAssistant,
+            settings = settings,
+            telemetry = telemetry,
+            performanceStatus = performanceStatus,
+            refreshLockState = refreshLockState,
+            activeGamePackage = activeGamePackage,
+            activeGameLabel = activeGameLabel,
+            accentColor = panelAccent,
+            onToggleSystemRefreshLock = callbacks.onToggleSystemRefreshLock,
+            onToggleOverlaySurfaceVote = callbacks.onToggleOverlaySurfaceVote,
+            onToggleAdpfContinuousGuard = callbacks.onToggleAdpfContinuousGuard,
+            onToggleChecklistStep = callbacks.onToggleGameChecklistStep,
+            onOpenXiaomiRefreshSettings = callbacks.onOpenXiaomiRefreshSettings,
+            onOpenGameBatterySettings = callbacks.onOpenGameBatterySettings,
+            onDismiss = { show120HzAssistant = false }
+        )
     }
 }
 

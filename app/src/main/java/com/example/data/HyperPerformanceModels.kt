@@ -160,5 +160,6 @@ data class HyperPerfUiState(
     val selfThrottleYieldActive: Boolean = false,
     val touchMeasurement: TouchRateMeasurement = TouchRateMeasurement(),
     val shaderReport: ShaderWarmupReport = ShaderWarmupReport(),
-    val shaderWarming: Boolean = false
+    val shaderWarming: Boolean = false,
+    val refreshLockState: SystemRefreshLockState = SystemRefreshLockState()
 )

@@ -104,6 +104,7 @@ class SystemHardwareController(private val context: Context) {
 
     val audioEnhancer = GameAudioEnhancer(context)
     val performanceEngine = PerformanceTuningEngine(context)
+    val refreshRateGuard = RefreshRateGuardEngine(context)
 
     fun checkPermissions(): PermissionStatus {
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
@@ -119,12 +120,14 @@ class SystemHardwareController(private val context: Context) {
         } else {
             true
         }
+        val secureSettingsGranted = refreshRateGuard.hasWriteSecureSettings()
         return PermissionStatus(
             dndGranted = dndGranted,
             overlayGranted = overlayGranted,
             writeSettingsGranted = writeSettingsGranted,
             usageStatsGranted = usageStatsGranted,
-            notificationsGranted = notificationsGranted
+            notificationsGranted = notificationsGranted,
+            secureSettingsGranted = secureSettingsGranted
         )
     }
 

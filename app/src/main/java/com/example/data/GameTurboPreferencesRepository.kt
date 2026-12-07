@@ -139,6 +139,13 @@ class GameTurboPreferencesRepository(private val context: Context) {
         val TOUCH_EDGE_DEADZONE_PX = intPreferencesKey("u12_touch_edge_deadzone_px")
         val TOUCH_AIM_CURVE_GAIN = floatPreferencesKey("u12_touch_aim_curve_gain")
         val AUTO_SHADER_WARMUP = booleanPreferencesKey("u12_auto_shader_warmup")
+        val SYS_REFRESH_LOCK_ENABLED = booleanPreferencesKey("r120_sys_refresh_lock_enabled")
+        val SYS_REFRESH_LOCK_AUTO_GAME = booleanPreferencesKey("r120_sys_refresh_lock_auto_game")
+        val SYS_REFRESH_TARGET_HZ = intPreferencesKey("r120_sys_refresh_target_hz")
+        val SYS_REFRESH_RESTORE_SNAPSHOT = stringPreferencesKey("r120_sys_refresh_restore_snapshot")
+        val OVERLAY_SURFACE_VOTE_ENABLED = booleanPreferencesKey("r120_overlay_surface_vote_enabled")
+        val ADPF_CONTINUOUS_GUARD_ENABLED = booleanPreferencesKey("r120_adpf_continuous_guard_enabled")
+        val GAME_120HZ_CHECKLIST_JSON = stringPreferencesKey("r120_game_checklist_json")
     }
 
     val settingsFlow: Flow<GameTurboSettings> = context.dataStore.data.map { prefs ->
@@ -286,6 +293,13 @@ class GameTurboPreferencesRepository(private val context: Context) {
             prefs[Keys.TOUCH_EDGE_DEADZONE_PX] = updated.touchEdgeDeadzonePx.coerceIn(0, 40)
             prefs[Keys.TOUCH_AIM_CURVE_GAIN] = updated.touchAimCurveGain.coerceIn(0.8f, 1.6f)
             prefs[Keys.AUTO_SHADER_WARMUP] = updated.autoShaderWarmupOnLaunch
+            prefs[Keys.SYS_REFRESH_LOCK_ENABLED] = updated.systemRefreshLockEnabled
+            prefs[Keys.SYS_REFRESH_LOCK_AUTO_GAME] = updated.systemRefreshLockAutoOnGame
+            prefs[Keys.SYS_REFRESH_TARGET_HZ] = updated.systemRefreshTargetHz.coerceIn(60, 144)
+            prefs[Keys.SYS_REFRESH_RESTORE_SNAPSHOT] = updated.systemRefreshRestoreSnapshot
+            prefs[Keys.OVERLAY_SURFACE_VOTE_ENABLED] = updated.overlaySurfaceVoteEnabled
+            prefs[Keys.ADPF_CONTINUOUS_GUARD_ENABLED] = updated.adpfContinuousGuardEnabled
+            prefs[Keys.GAME_120HZ_CHECKLIST_JSON] = updated.game120HzChecklistJson
         }
     }
 
@@ -426,7 +440,14 @@ class GameTurboPreferencesRepository(private val context: Context) {
             oledDimStrength = (prefs[Keys.OLED_DIM_STRENGTH] ?: 0.14f).coerceIn(0.05f, 0.35f),
             touchEdgeDeadzonePx = (prefs[Keys.TOUCH_EDGE_DEADZONE_PX] ?: 12).coerceIn(0, 40),
             touchAimCurveGain = (prefs[Keys.TOUCH_AIM_CURVE_GAIN] ?: 1.15f).coerceIn(0.8f, 1.6f),
-            autoShaderWarmupOnLaunch = prefs[Keys.AUTO_SHADER_WARMUP] ?: true
+            autoShaderWarmupOnLaunch = prefs[Keys.AUTO_SHADER_WARMUP] ?: true,
+            systemRefreshLockEnabled = prefs[Keys.SYS_REFRESH_LOCK_ENABLED] ?: false,
+            systemRefreshLockAutoOnGame = prefs[Keys.SYS_REFRESH_LOCK_AUTO_GAME] ?: true,
+            systemRefreshTargetHz = (prefs[Keys.SYS_REFRESH_TARGET_HZ] ?: 120).coerceIn(60, 144),
+            systemRefreshRestoreSnapshot = prefs[Keys.SYS_REFRESH_RESTORE_SNAPSHOT] ?: "",
+            overlaySurfaceVoteEnabled = prefs[Keys.OVERLAY_SURFACE_VOTE_ENABLED] ?: true,
+            adpfContinuousGuardEnabled = prefs[Keys.ADPF_CONTINUOUS_GUARD_ENABLED] ?: true,
+            game120HzChecklistJson = prefs[Keys.GAME_120HZ_CHECKLIST_JSON] ?: ""
         )
     }
 

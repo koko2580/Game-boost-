@@ -39,11 +39,15 @@ import com.example.data.HardwareTelemetry
 import com.example.data.HyperPerfUiState
 import com.example.data.InstalledAppInfo
 import com.example.data.PerGameEngineProfile
+import com.example.data.PerformanceEngineStatus
 import com.example.ui.components.BandwidthGuardCard
 import com.example.ui.components.FrameStabilityAndThermalCards
+import com.example.ui.components.InGame120HzAssistantCard
+import com.example.ui.components.OverlaySurfaceAndAdpfCard
 import com.example.ui.components.PerGameProfileCard
 import com.example.ui.components.RamHogInspectorCard
 import com.example.ui.components.ShaderWarmupCard
+import com.example.ui.components.SystemRefreshLockCard
 import com.example.ui.components.TouchPollingLabCard
 import com.example.ui.components.TurboXTopBar
 import com.example.ui.components.WifiLockAndDnsCard
@@ -57,6 +61,7 @@ import com.example.ui.theme.TextSecondary
 
 enum class HyperLabTab(val title: String) {
     PROFILES_SHADER("Profiles & Shader"),
+    REFRESH_120HZ("120Hz Lock"),
     NETWORK_DNS("Wi-Fi & DNS"),
     THERMAL_FPS("1% Low & Thermal"),
     RAM_HOGS("RAM Inspector"),
@@ -87,7 +92,19 @@ fun HyperPerformanceLabScreen(
     onUpdateTouchCalibration: (Int, Float) -> Unit,
     onRunShaderWarmup: () -> Unit,
     onToggleAutoShaderWarmup: (Boolean) -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    performanceStatus: PerformanceEngineStatus = PerformanceEngineStatus(),
+    onToggleSystemRefreshLock: (Boolean) -> Unit = {},
+    onSelectSystemRefreshTargetHz: (Int) -> Unit = {},
+    onToggleAutoRefreshLockOnGame: (Boolean) -> Unit = {},
+    onCopyAdbRefreshCommand: () -> Unit = {},
+    onVerifySecureRefreshPermission: () -> Unit = {},
+    onOpenShizukuApp: () -> Unit = {},
+    onOpenXiaomiRefreshSettings: () -> Unit = {},
+    onToggleOverlaySurfaceVote: (Boolean) -> Unit = {},
+    onToggleAdpfContinuousGuard: (Boolean) -> Unit = {},
+    onToggleGameChecklistStep: (String, String) -> Unit = { _, _ -> },
+    onOpenGameBatterySettings: (String?) -> Unit = {}
 ) {
     val accent = LocalTurboAccent.current.accent
     var selectedTab by remember { mutableStateOf(HyperLabTab.PROFILES_SHADER) }
@@ -191,6 +208,35 @@ fun HyperPerformanceLabScreen(
                                 autoWarmOnLaunch = settings.autoShaderWarmupOnLaunch,
                                 onToggleAutoWarm = onToggleAutoShaderWarmup,
                                 onRunWarmup = onRunShaderWarmup
+                            )
+                        }
+
+                        HyperLabTab.REFRESH_120HZ -> {
+                            SystemRefreshLockCard(
+                                settings = settings,
+                                telemetry = telemetry,
+                                lockState = hyperState.refreshLockState,
+                                accentColor = accent,
+                                onToggleSystemLock = onToggleSystemRefreshLock,
+                                onSelectTargetHz = onSelectSystemRefreshTargetHz,
+                                onToggleAutoOnGame = onToggleAutoRefreshLockOnGame,
+                                onCopyAdbCommand = onCopyAdbRefreshCommand,
+                                onVerifySecurePermission = onVerifySecureRefreshPermission,
+                                onOpenShizuku = onOpenShizukuApp,
+                                onOpenXiaomiRefreshSettings = onOpenXiaomiRefreshSettings
+                            )
+                            OverlaySurfaceAndAdpfCard(
+                                settings = settings,
+                                perfStatus = performanceStatus,
+                                onToggleOverlaySurfaceVote = onToggleOverlaySurfaceVote,
+                                onToggleAdpfContinuousGuard = onToggleAdpfContinuousGuard
+                            )
+                            InGame120HzAssistantCard(
+                                settings = settings,
+                                addedGames = addedGames,
+                                onToggleChecklistStep = onToggleGameChecklistStep,
+                                onOpenXiaomiRefreshSettings = onOpenXiaomiRefreshSettings,
+                                onOpenGameBatterySettings = onOpenGameBatterySettings
                             )
                         }
 

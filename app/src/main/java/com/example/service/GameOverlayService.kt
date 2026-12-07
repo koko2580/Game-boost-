@@ -16,7 +16,11 @@ import android.provider.Settings
 import android.view.Choreographer
 import android.view.Gravity
 import android.view.KeyEvent
+import android.view.SurfaceHolder
+import android.view.SurfaceView
+import android.view.View
 import android.view.WindowManager
+import android.widget.FrameLayout
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -85,10 +89,12 @@ import com.example.data.GameTurboPreferencesRepository
 import com.example.data.GameTurboSettings
 import com.example.data.GamingOverlayPerfController
 import com.example.data.HardwareTelemetry
+import com.example.data.RefreshRateGuardEngine
 import com.example.data.ScreenColorMode
 import com.example.data.StoragePressureCleaner
 import com.example.data.StorageRamHealthSnapshot
 import com.example.data.SystemHardwareController
+import com.example.data.SystemRefreshLockState
 import com.example.network.NetworkGateMonitor
 import com.example.ui.components.AfkDimmerOverlay
 import com.example.ui.components.CrosshairOverlay
@@ -141,7 +147,8 @@ class GameOverlayService : Service() {
     private lateinit var storageCleaner: StoragePressureCleaner
     private var networkMonitor: NetworkGateMonitor? = null
     private var controlView: ComposeView? = null
-    private var hudPassThroughView: ComposeView? = null
+    private var hudPassThroughView: View? = null
+    private var surfaceAnchorView: SurfaceView? = null
     private var lifecycleOwner: ServiceLifecycleOwner? = null
     private var controlLayoutParams: WindowManager.LayoutParams? = null
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -157,6 +164,7 @@ class GameOverlayService : Service() {
     private val stopwatchRunningFlow = MutableStateFlow(false)
     private val storageHealthFlow = MutableStateFlow(StorageRamHealthSnapshot())
     private val audioFxStatusFlow = MutableStateFlow(AudioFxEngineStatus())
+    private val refreshLockStateFlow = MutableStateFlow(SystemRefreshLockState())
 
     private var lastFrameNs = 0L
     private var windowStartNs = 0L
@@ -180,6 +188,10 @@ class GameOverlayService : Service() {
     private var turboAppliedDnd = false
     @Volatile
     private var turboMutedNotifications = false
+    @Volatile
+    private var systemRefreshLockedByService = false
+    @Volatile
+    private var activeGamePkgForAssistant: String? = null
 
     private val frameCallback = object : Choreographer.FrameCallback {
         override fun doFrame(frameTimeNanos: Long) {
@@ -279,6 +291,20 @@ class GameOverlayService : Service() {
                         batteryPercent = currentTelemetry.batteryPercent,
                         isCharging = currentTelemetry.isCharging
                     )
+                    hardware.performanceEngine.setClockGuardWakeLock(s.adpfContinuousGuardEnabled)
+                    val targetVoteHz = maxOf(
+                        hardware.performanceEngine.computeEffectiveTargetFps(s, supportedRates),
+                        s.systemRefreshTargetHz
+                    )
+                    hardware.performanceEngine.applySurfaceFrameRateVote(
+                        surface = surfaceAnchorView?.holder?.surface,
+                        targetHz = targetVoteHz,
+                        enabled = s.overlaySurfaceVoteEnabled
+                    )
+                    refreshLockStateFlow.value = hardware.refreshRateGuard.inspectSystemRefreshState(
+                        lockEnabled = s.systemRefreshLockEnabled || systemRefreshLockedByService,
+                        targetHz = s.systemRefreshTargetHz
+                    )
                     hudPassThroughParams?.let { hp ->
                         hardware.performanceEngine.applyToOverlayWindowParams(hp, s, supportedRates, hudPassThroughView)
                         hudPassThroughView?.let { hv -> runCatching { windowManager.updateViewLayout(hv, hp) } }
@@ -345,6 +371,15 @@ class GameOverlayService : Service() {
                 val fgPkg = hardware.getForegroundPackageName()
                 if (fgPkg != null && fgPkg !in settings.addedGamePackages && fgPkg != packageName) {
                     lastAutoDetectedGamePkg = null
+                    if (systemRefreshLockedByService && !settings.systemRefreshLockEnabled) {
+                        val restored = hardware.refreshRateGuard.restoreSystemRefreshLock(settings.systemRefreshRestoreSnapshot)
+                        refreshLockStateFlow.value = restored
+                        systemRefreshLockedByService = false
+                        repo.updateSettings { it.copy(systemRefreshRestoreSnapshot = "") }
+                        showTransientStatus("Exited game • Default refresh restored")
+                    }
+                } else if (fgPkg != null && fgPkg in settings.addedGamePackages) {
+                    activeGamePkgForAssistant = fgPkg
                 }
                 val triggeredGame = SystemHardwareController.evaluateForegroundGameTrigger(
                     foregroundPkg = fgPkg,
@@ -354,6 +389,7 @@ class GameOverlayService : Service() {
                 )
                 if (triggeredGame != null) {
                     lastAutoDetectedGamePkg = triggeredGame
+                    activeGamePkgForAssistant = triggeredGame
                     if (settings.autoDndOnEnter || settings.dndMode) {
                         if (hardware.setDoNotDisturb(true)) {
                             turboAppliedDnd = true
@@ -362,6 +398,22 @@ class GameOverlayService : Service() {
                     if (settings.muteNotificationsInGame || settings.notificationMuteMode) {
                         hardware.audioEnhancer.setNotificationMuted(true)
                         turboMutedNotifications = true
+                    }
+                    if ((settings.systemRefreshLockEnabled || settings.systemRefreshLockAutoOnGame) &&
+                        (hardware.refreshRateGuard.hasWriteSecureSettings() || Settings.System.canWrite(this@GameOverlayService))
+                    ) {
+                        val (snap, lockState) = hardware.refreshRateGuard.applySystemRefreshLock(
+                            requestedHz = settings.systemRefreshTargetHz,
+                            supportedRates = supportedRates,
+                            existingSnapshotJson = settings.systemRefreshRestoreSnapshot
+                        )
+                        refreshLockStateFlow.value = lockState
+                        if (lockState.isLocked) {
+                            systemRefreshLockedByService = true
+                            if (snap != settings.systemRefreshRestoreSnapshot) {
+                                repo.updateSettings { it.copy(systemRefreshRestoreSnapshot = snap) }
+                            }
+                        }
                     }
                     hardware.performanceEngine.applyProfile(
                         settings = settings,
@@ -397,6 +449,43 @@ class GameOverlayService : Service() {
         lifecycleOwner = owner
 
         // 1. Non-touchable persistent HUD window (Crosshair, ScreenColor tint, Active Info, Stopwatch)
+        val hudContainer = FrameLayout(this)
+        val anchorSurface = SurfaceView(this).apply {
+            setZOrderOnTop(false)
+            holder.setFormat(PixelFormat.TRANSLUCENT)
+            holder.addCallback(object : SurfaceHolder.Callback {
+                override fun surfaceCreated(holder: SurfaceHolder) {
+                    val (_, supportedRates) = hardware.readDisplayRefreshInfo()
+                    val targetVoteHz = maxOf(
+                        hardware.performanceEngine.computeEffectiveTargetFps(latestSettings, supportedRates),
+                        latestSettings.systemRefreshTargetHz
+                    )
+                    hardware.performanceEngine.applySurfaceFrameRateVote(
+                        surface = holder.surface,
+                        targetHz = targetVoteHz,
+                        enabled = latestSettings.overlaySurfaceVoteEnabled
+                    )
+                }
+
+                override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
+                    val (_, supportedRates) = hardware.readDisplayRefreshInfo()
+                    val targetVoteHz = maxOf(
+                        hardware.performanceEngine.computeEffectiveTargetFps(latestSettings, supportedRates),
+                        latestSettings.systemRefreshTargetHz
+                    )
+                    hardware.performanceEngine.applySurfaceFrameRateVote(
+                        surface = holder.surface,
+                        targetHz = targetVoteHz,
+                        enabled = latestSettings.overlaySurfaceVoteEnabled
+                    )
+                }
+
+                override fun surfaceDestroyed(holder: SurfaceHolder) = Unit
+            })
+        }
+        surfaceAnchorView = anchorSurface
+        hudContainer.addView(anchorSurface, FrameLayout.LayoutParams(1, 1))
+
         val hudView = ComposeView(this).apply {
             setViewTreeLifecycleOwner(owner)
             setViewTreeViewModelStoreOwner(owner)
@@ -418,11 +507,21 @@ class GameOverlayService : Service() {
                 }
             }
         }
-        hudPassThroughView = hudView
+        hudContainer.addView(
+            hudView,
+            FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        )
+        hudPassThroughView = hudContainer
         val hudParams = createHudPassThroughParams()
+        val (_, initialRates) = hardware.readDisplayRefreshInfo()
+        hardware.performanceEngine.applyToOverlayWindowParams(hudParams, latestSettings, initialRates, hudContainer)
         hudPassThroughParams = hudParams
-        val hudAdded = runCatching { windowManager.addView(hudView, hudParams) }.isSuccess
+        val hudAdded = runCatching { windowManager.addView(hudContainer, hudParams) }.isSuccess
         if (!hudAdded) {
+            surfaceAnchorView = null
             hudPassThroughView = null
             return false
         }
@@ -462,6 +561,7 @@ class GameOverlayService : Service() {
                 val overlayPerfState by overlayPerfController.uiState.collectAsState()
                 val audioFxStatus by audioFxStatusFlow.collectAsState()
                 val storageHealth by storageHealthFlow.collectAsState()
+                val refreshLockState by refreshLockStateFlow.collectAsState()
                 val ownAppInForeground by TurboGameApplication.isForegroundAppFlow.collectAsState()
                 val showServiceDimmer = settings.afkDimmerActive && !ownAppInForeground
 
@@ -487,6 +587,8 @@ class GameOverlayService : Service() {
                             }
                         )
                     } else if (isExpanded) {
+                        val activePkg = activeGamePkgForAssistant ?: settings.selectedGamePackage
+                        val activeLabel = activePkg?.let { appLabelsByPackage[it] }
                         GamePanelOverlayContent(
                             settings = settings,
                             telemetry = telemetry,
@@ -501,7 +603,10 @@ class GameOverlayService : Service() {
                             performanceStatus = perfStatus,
                             overlayPerfState = overlayPerfState,
                             audioFxStatus = audioFxStatus,
-                            storageHealth = storageHealth
+                            storageHealth = storageHealth,
+                            refreshLockState = refreshLockState,
+                            activeGamePackage = activePkg,
+                            activeGameLabel = activeLabel
                         )
                     } else if (isRadialWheelOpen) {
                         RadialWeaponWheelOverlay(
@@ -611,7 +716,8 @@ class GameOverlayService : Service() {
         overlayWindowType(),
         WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
             WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
-            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+            WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON,
         PixelFormat.TRANSLUCENT
     ).apply {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
@@ -1208,6 +1314,90 @@ class GameOverlayService : Service() {
                 hardware.audioEnhancer.playTacticalTone()
                 showTransientStatus("Cleaned ${res.freedStorageKb} KB • +${res.freedRamMb} MB RAM")
             }
+        },
+        onToggleSystemRefreshLock = { enable ->
+            hardware.audioEnhancer.pulseHaptic(enable)
+            serviceScope.launch {
+                val (_, supportedRates) = hardware.readDisplayRefreshInfo()
+                if (enable) {
+                    val (snap, lockState) = hardware.refreshRateGuard.applySystemRefreshLock(
+                        requestedHz = settings.systemRefreshTargetHz,
+                        supportedRates = supportedRates,
+                        existingSnapshotJson = settings.systemRefreshRestoreSnapshot
+                    )
+                    refreshLockStateFlow.value = lockState
+                    systemRefreshLockedByService = lockState.isLocked
+                    repo.updateSettings {
+                        it.copy(
+                            systemRefreshLockEnabled = lockState.isLocked,
+                            systemRefreshRestoreSnapshot = snap
+                        )
+                    }
+                    showTransientStatus(
+                        if (lockState.isLocked) "System ${lockState.targetHz}Hz Lock ON"
+                        else "Grant ADB WRITE_SECURE_SETTINGS in 120Hz Lab"
+                    )
+                } else {
+                    val restored = hardware.refreshRateGuard.restoreSystemRefreshLock(settings.systemRefreshRestoreSnapshot)
+                    refreshLockStateFlow.value = restored
+                    systemRefreshLockedByService = false
+                    repo.updateSettings {
+                        it.copy(
+                            systemRefreshLockEnabled = false,
+                            systemRefreshRestoreSnapshot = ""
+                        )
+                    }
+                    showTransientStatus("System Refresh Rate Restored")
+                }
+            }
+        },
+        onToggleOverlaySurfaceVote = { enable ->
+            hardware.audioEnhancer.pulseHaptic(enable)
+            serviceScope.launch {
+                val (_, supportedRates) = hardware.readDisplayRefreshInfo()
+                repo.updateSettings { it.copy(overlaySurfaceVoteEnabled = enable) }
+                val res = hardware.performanceEngine.applySurfaceFrameRateVote(
+                    surface = surfaceAnchorView?.holder?.surface,
+                    targetHz = maxOf(settings.frameRateTarget, settings.systemRefreshTargetHz),
+                    enabled = enable
+                )
+                showTransientStatus(if (enable) res.methodLabel else "Overlay Surface Vote OFF")
+            }
+        },
+        onToggleAdpfContinuousGuard = { enable ->
+            hardware.audioEnhancer.pulseHaptic(enable)
+            serviceScope.launch {
+                repo.updateSettings {
+                    it.copy(
+                        adpfContinuousGuardEnabled = enable,
+                        enableAdpfHints = enable || it.enableAdpfHints
+                    )
+                }
+                hardware.performanceEngine.setClockGuardWakeLock(enable)
+                showTransientStatus(if (enable) "ADPF 85ms Clock Guard ON" else "ADPF Clock Guard Standard")
+            }
+        },
+        onToggleGameChecklistStep = { pkg, stepId ->
+            hardware.audioEnhancer.pulseHaptic(false)
+            serviceScope.launch {
+                repo.updateSettings {
+                    it.copy(
+                        game120HzChecklistJson = RefreshRateGuardEngine.toggleChecklistStep(
+                            it.game120HzChecklistJson,
+                            pkg,
+                            stepId
+                        )
+                    )
+                }
+            }
+        },
+        onOpenXiaomiRefreshSettings = {
+            toggleExpanded(false, settings.controlPanelLayout)
+            hardware.refreshRateGuard.openXiaomiHighRefreshOrDisplaySettings()
+        },
+        onOpenGameBatterySettings = { pkg ->
+            toggleExpanded(false, settings.controlPanelLayout)
+            hardware.refreshRateGuard.openAppBatteryUnrestrictedSettings(pkg)
         }
     )
 
@@ -1264,6 +1454,10 @@ class GameOverlayService : Service() {
         telemetryJob?.cancel()
         serviceScope.cancel()
         // Restore only system states changed by this overlay session
+        if (systemRefreshLockedByService) {
+            hardware.refreshRateGuard.restoreSystemRefreshLock(latestSettings.systemRefreshRestoreSnapshot)
+            systemRefreshLockedByService = false
+        }
         hardware.performanceEngine.closeSession()
         if (turboMutedNotifications) {
             hardware.audioEnhancer.setNotificationMuted(false)
@@ -1278,6 +1472,7 @@ class GameOverlayService : Service() {
         controlView = null
         hudPassThroughView?.let { runCatching { windowManager.removeView(it) } }
         hudPassThroughView = null
+        surfaceAnchorView = null
         lifecycleOwner?.let {
             it.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
             it.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
