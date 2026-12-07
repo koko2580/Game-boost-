@@ -492,7 +492,17 @@ class MainActivity : ComponentActivity() {
                                 onNavigatePermissions = { navController.navigate(ROUTE_PERMISSIONS) },
                                 onNavigateSettings = { navController.navigate(ROUTE_SETTINGS) },
                                 onDismissStatus = viewModel::clearStatus,
-                                onOpenProStudio = { tab -> activeProStudioTab = tab }
+                                onOpenProStudio = { tab -> activeProStudioTab = tab },
+                                telemetryHistory = telemetryHistory,
+                                hyperPerfState = hyperPerfState,
+                                onBoostAndLaunch = viewModel::boostAndLaunchSelectedGame,
+                                onApplyXSpacePreset = viewModel::applyXSpacePreset,
+                                onToggleSystemRefreshLock = viewModel::toggleSystemRefreshLock,
+                                onToggleXSpaceUiSound = viewModel::toggleXSpaceUiSound,
+                                onNavigateHyperLab = {
+                                    navController.navigate(ROUTE_HYPER_PERF_LAB) { launchSingleTop = true }
+                                },
+                                onPlayUiSfx = viewModel::playXSpaceUiFeedback
                             )
                         }
 

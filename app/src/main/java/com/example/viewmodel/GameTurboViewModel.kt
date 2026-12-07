@@ -45,6 +45,7 @@ import com.example.data.StorageRamHealthSnapshot
 import com.example.data.SystemHardwareController
 import com.example.data.TelemetryHistorySample
 import com.example.data.WallpaperTheme
+import com.example.data.XSpacePreset
 import com.example.data.ScreenshotHelper
 import com.example.network.NetworkGateMonitor
 import com.example.security.SecurityAuditReport
@@ -2820,6 +2821,116 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
                     stepId = stepId
                 )
             )
+        }
+    }
+
+    // =========================================================================
+    // X-GAME SPACE UI/UX ENHANCEMENTS (Haptic/SFX & Tactical Loadout Presets)
+    // =========================================================================
+
+    fun playXSpaceUiFeedback(strong: Boolean = false) {
+        hardware.audioEnhancer.playCyberUiClick(
+            soundEnabled = settings.value.xSpaceUiSoundEnabled,
+            strong = strong
+        )
+    }
+
+    fun toggleXSpaceUiSound() {
+        val next = !settings.value.xSpaceUiSoundEnabled
+        updateSettings { it.copy(xSpaceUiSoundEnabled = next) }
+        hardware.audioEnhancer.playCyberUiClick(soundEnabled = next, strong = false)
+        showStatus(if (next) "Cyber UI Sound ON" else "Cyber UI Sound Muted")
+    }
+
+    fun applyXSpacePreset(preset: XSpacePreset) {
+        val resolvedMax = RefreshRateGuardEngine.resolveSupportedRefreshTarget(
+            requestedHz = 120,
+            supportedRates = _telemetry.value.supportedRefreshRates
+        )
+        when (preset) {
+            XSpacePreset.ESPORTS -> {
+                val dndGranted = hardware.setDoNotDisturb(true)
+                hardware.audioEnhancer.setNotificationMuted(true)
+                hardware.performanceEngine.setClockGuardWakeLock(true)
+                updateSettings { s ->
+                    s.copy(
+                        cpuMode = CpuMode.ACCELERATION,
+                        frameRateTarget = resolvedMax,
+                        increaseCpuPerformance = true,
+                        increaseGpuPerformance = true,
+                        optimizeFramePacing = true,
+                        reduceTouchLatency = true,
+                        highPerfFpsControl = true,
+                        dndMode = dndGranted || s.dndMode,
+                        notificationMuteMode = true,
+                        activeInfoHud = true,
+                        turboXMode = true
+                    )
+                }
+                playXSpaceUiFeedback(strong = true)
+                showStatus("E-Sports Pro Loadout Engaged (${resolvedMax}Hz)")
+            }
+
+            XSpacePreset.COOL -> {
+                if (settings.value.systemRefreshLockEnabled) {
+                    val restored = hardware.refreshRateGuard.restoreSystemRefreshLock(
+                        settings.value.systemRefreshRestoreSnapshot
+                    )
+                    _hyperPerfState.value = _hyperPerfState.value.copy(refreshLockState = restored)
+                }
+                hardware.performanceEngine.setClockGuardWakeLock(false)
+                updateSettings { s ->
+                    s.copy(
+                        cpuMode = CpuMode.ENERGY_SAVING,
+                        frameRateTarget = 60,
+                        fpsGameTarget = 0,
+                        increaseCpuPerformance = false,
+                        increaseGpuPerformance = false,
+                        turboXMode = false,
+                        systemRefreshLockEnabled = false,
+                        systemRefreshRestoreSnapshot = "",
+                        adpfContinuousGuardEnabled = false,
+                        oledThermalSaverEnabled = true
+                    )
+                }
+                playXSpaceUiFeedback(strong = false)
+                showStatus("Cool Balance Loadout Active (60Hz Eco)")
+            }
+
+            XSpacePreset.MAX_120 -> {
+                val cur = settings.value
+                val (snap, lockState) = hardware.refreshRateGuard.applySystemRefreshLock(
+                    requestedHz = resolvedMax,
+                    supportedRates = _telemetry.value.supportedRefreshRates,
+                    existingSnapshotJson = cur.systemRefreshRestoreSnapshot
+                )
+                _hyperPerfState.value = _hyperPerfState.value.copy(refreshLockState = lockState)
+                hardware.performanceEngine.setClockGuardWakeLock(true)
+                updateSettings { s ->
+                    s.copy(
+                        cpuMode = CpuMode.ACCELERATION,
+                        frameRateTarget = resolvedMax,
+                        systemRefreshTargetHz = resolvedMax,
+                        systemRefreshLockEnabled = lockState.isLocked,
+                        systemRefreshRestoreSnapshot = snap,
+                        adpfContinuousGuardEnabled = true,
+                        enableAdpfHints = true,
+                        overlaySurfaceVoteEnabled = true,
+                        increaseGpuPerformance = true,
+                        optimizeFramePacing = true,
+                        highPerfFpsControl = true,
+                        turboXMode = true
+                    )
+                }
+                playXSpaceUiFeedback(strong = true)
+                showStatus(
+                    if (lockState.isLocked) {
+                        "Max ${resolvedMax}Hz Anti-Drop Suite ACTIVE"
+                    } else {
+                        "Max ${resolvedMax}Hz Profile Ready — Grant ADB/Shizuku for System Lock"
+                    }
+                )
+            }
         }
     }
 

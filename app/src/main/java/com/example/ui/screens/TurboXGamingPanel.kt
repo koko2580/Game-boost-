@@ -50,19 +50,22 @@ import androidx.compose.ui.unit.dp
 import com.example.data.CpuMode
 import com.example.data.GameTurboSettings
 import com.example.data.HardwareTelemetry
+import com.example.data.HyperPerfUiState
 import com.example.data.InstalledAppInfo
 import com.example.data.PerformanceEngineStatus
 import com.example.data.PermissionStatus
+import com.example.data.TelemetryHistorySample
+import com.example.data.XSpacePreset
 import com.example.ui.components.ProToolkitStudioTab
 import com.example.ui.components.XGameBottomCommandBar
 import com.example.ui.components.XGameCenterGameplayFrame
 import com.example.ui.components.XGameControlsRightPanel
+import com.example.ui.components.XGameCyberBackdropEnhanced
 import com.example.ui.components.XGameDeepBlack
 import com.example.ui.components.XGameGraphiteElevated
-import com.example.ui.components.XGameNeonRed
 import com.example.ui.components.XGamePerformanceLeftPanel
-import com.example.ui.components.XGameSpaceBackdropCanvas
 import com.example.ui.components.XGameTopStatusBar
+import com.example.ui.components.rememberXGameAdaptiveAura
 import com.example.ui.theme.RajdhaniFontFamily
 import com.example.ui.theme.TextPrimary
 import kotlinx.coroutines.delay
@@ -118,7 +121,15 @@ fun TurboXGamingPanel(
     onNavigatePermissions: () -> Unit,
     onNavigateSettings: () -> Unit,
     onDismissStatus: () -> Unit,
-    onOpenProStudio: (ProToolkitStudioTab) -> Unit = {}
+    onOpenProStudio: (ProToolkitStudioTab) -> Unit = {},
+    telemetryHistory: List<TelemetryHistorySample> = emptyList(),
+    hyperPerfState: HyperPerfUiState = HyperPerfUiState(),
+    onBoostAndLaunch: () -> Unit = onStartPlay,
+    onApplyXSpacePreset: (XSpacePreset) -> Unit = {},
+    onToggleSystemRefreshLock: (Boolean) -> Unit = {},
+    onToggleXSpaceUiSound: () -> Unit = {},
+    onNavigateHyperLab: () -> Unit = {},
+    onPlayUiSfx: (Boolean) -> Unit = {}
 ) {
     var clockText by remember {
         mutableStateOf(SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date()))
@@ -147,7 +158,13 @@ fun TurboXGamingPanel(
         value = if (pkg != null) peekAppIcon(pkg) ?: loadAppIconAsync(pkg) else null
     }
 
-    val pulseAlpha = if (settings.homeAnimation && !settings.lowRamOverlayMode) {
+    val animateVisuals = settings.homeAnimation && !settings.lowRamOverlayMode
+    val auraAccent = rememberXGameAdaptiveAura(
+        selectedGameIcon = selectedGameIcon,
+        cpuMode = settings.cpuMode
+    )
+
+    val pulseAlpha = if (animateVisuals) {
         val infinite = rememberInfiniteTransition(label = "xgame_space_pulse")
         val p by infinite.animateFloat(
             initialValue = 0.60f,
@@ -169,7 +186,11 @@ fun TurboXGamingPanel(
             .fillMaxSize()
             .background(XGameDeepBlack)
     ) {
-        XGameSpaceBackdropCanvas(pulseAlpha = pulseAlpha)
+        XGameCyberBackdropEnhanced(
+            auraAccent = auraAccent,
+            pulseAlpha = pulseAlpha,
+            enableScanlines = animateVisuals
+        )
 
         BoxWithConstraints(
             modifier = Modifier
@@ -191,11 +212,32 @@ fun TurboXGamingPanel(
                     permissions = permissions,
                     compact = !isLandscape,
                     compactHeight = compactHeight,
-                    onBack = onBack,
-                    onAddTurboTime = onAddTurboTime,
-                    onNavigateAddApps = onNavigateAddApps,
-                    onNavigatePermissions = onNavigatePermissions,
-                    onNavigateSettings = onNavigateSettings
+                    auraAccent = auraAccent,
+                    uiSoundEnabled = settings.xSpaceUiSoundEnabled,
+                    onToggleUiSound = {
+                        onPlayUiSfx(false)
+                        onToggleXSpaceUiSound()
+                    },
+                    onBack = {
+                        onPlayUiSfx(false)
+                        onBack()
+                    },
+                    onAddTurboTime = {
+                        onPlayUiSfx(false)
+                        onAddTurboTime()
+                    },
+                    onNavigateAddApps = {
+                        onPlayUiSfx(false)
+                        onNavigateAddApps()
+                    },
+                    onNavigatePermissions = {
+                        onPlayUiSfx(false)
+                        onNavigatePermissions()
+                    },
+                    onNavigateSettings = {
+                        onPlayUiSfx(false)
+                        onNavigateSettings()
+                    }
                 )
 
                 if (isLandscape) {
@@ -210,6 +252,10 @@ fun TurboXGamingPanel(
                             performanceStatus = performanceStatus,
                             pulseAlpha = pulseAlpha,
                             compactHeight = compactHeight,
+                            auraAccent = auraAccent,
+                            telemetryHistory = telemetryHistory,
+                            animateVisuals = animateVisuals,
+                            onUiSfx = onPlayUiSfx,
                             onSelectCpuMode = onSelectCpuMode,
                             onRunPingTest = onRunPingTest,
                             modifier = Modifier.weight(0.28f).fillMaxHeight()
@@ -228,6 +274,13 @@ fun TurboXGamingPanel(
                             onSelectGame = onSelectGame,
                             onStartPlay = onStartPlay,
                             onNavigateAddApps = onNavigateAddApps,
+                            auraAccent = auraAccent,
+                            hyperPerfState = hyperPerfState,
+                            animateVisuals = animateVisuals,
+                            onBoostAndLaunch = onBoostAndLaunch,
+                            onToggleSystemRefreshLock = onToggleSystemRefreshLock,
+                            onNavigateHyperLab = onNavigateHyperLab,
+                            onUiSfx = onPlayUiSfx,
                             modifier = Modifier.weight(0.44f).fillMaxHeight()
                         )
 
@@ -249,6 +302,9 @@ fun TurboXGamingPanel(
                             onToggleActiveInfo = onToggleActiveInfo,
                             onClearCache = onClearCache,
                             scrollableGrid = true,
+                            auraAccent = auraAccent,
+                            onApplyPreset = onApplyXSpacePreset,
+                            onUiSfx = onPlayUiSfx,
                             modifier = Modifier.weight(0.28f).fillMaxHeight()
                         )
                     }
@@ -273,7 +329,14 @@ fun TurboXGamingPanel(
                             onSelectGame = onSelectGame,
                             onStartPlay = onStartPlay,
                             onNavigateAddApps = onNavigateAddApps,
-                            modifier = Modifier.fillMaxWidth().height(290.dp)
+                            auraAccent = auraAccent,
+                            hyperPerfState = hyperPerfState,
+                            animateVisuals = animateVisuals,
+                            onBoostAndLaunch = onBoostAndLaunch,
+                            onToggleSystemRefreshLock = onToggleSystemRefreshLock,
+                            onNavigateHyperLab = onNavigateHyperLab,
+                            onUiSfx = onPlayUiSfx,
+                            modifier = Modifier.fillMaxWidth().height(320.dp)
                         )
                         XGamePerformanceLeftPanel(
                             settings = settings,
@@ -281,6 +344,10 @@ fun TurboXGamingPanel(
                             performanceStatus = performanceStatus,
                             pulseAlpha = pulseAlpha,
                             compactHeight = false,
+                            auraAccent = auraAccent,
+                            telemetryHistory = telemetryHistory,
+                            animateVisuals = animateVisuals,
+                            onUiSfx = onPlayUiSfx,
                             onSelectCpuMode = onSelectCpuMode,
                             onRunPingTest = onRunPingTest,
                             modifier = Modifier.fillMaxWidth()
@@ -303,6 +370,9 @@ fun TurboXGamingPanel(
                             onToggleActiveInfo = onToggleActiveInfo,
                             onClearCache = onClearCache,
                             scrollableGrid = false,
+                            auraAccent = auraAccent,
+                            onApplyPreset = onApplyXSpacePreset,
+                            onUiSfx = onPlayUiSfx,
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
@@ -320,7 +390,13 @@ fun TurboXGamingPanel(
                     onBoostRam = onBoostRam,
                     onToggleOverlayService = onToggleOverlayService,
                     onOpenInAppOverlay = onOpenInAppOverlay,
-                    onOpenProStudio = onOpenProStudio
+                    onOpenProStudio = onOpenProStudio,
+                    auraAccent = auraAccent,
+                    pingMs = telemetry.pingMs,
+                    networkType = telemetry.networkType,
+                    onRunPingTest = onRunPingTest,
+                    onNavigateHyperLab = onNavigateHyperLab,
+                    onUiSfx = onPlayUiSfx
                 )
             }
 
@@ -339,7 +415,7 @@ fun TurboXGamingPanel(
                         color = XGameGraphiteElevated.copy(alpha = 0.96f),
                         shape = toastShape,
                         shadowElevation = 8.dp,
-                        modifier = Modifier.border(1.dp, XGameNeonRed, toastShape)
+                        modifier = Modifier.border(1.dp, auraAccent, toastShape)
                     ) {
                         Text(
                             text = statusMessage,

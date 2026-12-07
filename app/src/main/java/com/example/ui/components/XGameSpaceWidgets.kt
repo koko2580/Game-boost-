@@ -30,16 +30,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.BatteryStd
 import androidx.compose.material.icons.rounded.Bolt
@@ -65,8 +65,6 @@ import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.Thermostat
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.WbSunny
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -75,13 +73,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -113,10 +110,13 @@ import com.example.data.CrosshairStyle
 import com.example.data.EqPreset
 import com.example.data.GameTurboSettings
 import com.example.data.HardwareTelemetry
+import com.example.data.HyperPerfUiState
 import com.example.data.InstalledAppInfo
 import com.example.data.PerformanceEngineStatus
 import com.example.data.PermissionStatus
 import com.example.data.ScreenColorMode
+import com.example.data.TelemetryHistorySample
+import com.example.data.XSpacePreset
 import com.example.ui.theme.CyberAmber
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.EmeraldBright
@@ -185,6 +185,9 @@ internal fun XGameTopStatusBar(
     permissions: PermissionStatus,
     compact: Boolean,
     compactHeight: Boolean = compact,
+    auraAccent: Color = XGameNeonRed,
+    uiSoundEnabled: Boolean = true,
+    onToggleUiSound: () -> Unit = {},
     onBack: () -> Unit,
     onAddTurboTime: () -> Unit,
     onNavigateAddApps: () -> Unit,
@@ -200,8 +203,9 @@ internal fun XGameTopStatusBar(
         modifier = Modifier
             .fillMaxWidth()
             .clip(badgeShape)
-            .background(XGameGraphite.copy(alpha = 0.94f))
-            .border(1.dp, XGameNeonRed.copy(alpha = 0.55f), badgeShape)
+            .background(Brush.horizontalGradient(listOf(Color(0xEB0E111B), Color(0xEC090B12), Color(0xEB0E111B))))
+            .border(1.dp, auraAccent.copy(alpha = 0.58f), badgeShape)
+            .mechaCornerBrackets(auraAccent, strokeWidth = 1.4.dp, bracketLength = 8.dp)
             .padding(horizontal = if (compact) 8.dp else 12.dp, vertical = if (tightVertical) 4.dp else 6.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
@@ -213,11 +217,11 @@ internal fun XGameTopStatusBar(
             Box(
                 modifier = Modifier
                     .testTag("xgame_back_btn")
-                    .minimumInteractiveComponentSize()
-                    .size(if (tightVertical) 32.dp else 36.dp)
+                    .then(if (tightVertical) Modifier else Modifier.minimumInteractiveComponentSize())
+                    .size(if (tightVertical) 30.dp else 36.dp)
                     .clip(badgeShape)
                     .background(XGameGraphiteElevated)
-                    .border(1.dp, XGameNeonRed.copy(alpha = 0.65f), badgeShape)
+                    .border(1.dp, auraAccent.copy(alpha = 0.7f), badgeShape)
                     .clickable { onBack() },
                 contentAlignment = Alignment.Center
             ) {
@@ -231,7 +235,7 @@ internal fun XGameTopStatusBar(
             Column {
                 Text(
                     text = buildAnnotatedString {
-                        withStyle(SpanStyle(color = XGameNeonRed, fontWeight = FontWeight.Bold)) { append("X-GAME ") }
+                        withStyle(SpanStyle(color = auraAccent, fontWeight = FontWeight.Bold)) { append("X-GAME ") }
                         withStyle(SpanStyle(color = Color.White, fontWeight = FontWeight.Bold)) { append("SPACE") }
                     },
                     style = MaterialTheme.typography.titleMedium.copy(
@@ -318,24 +322,40 @@ internal fun XGameTopStatusBar(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
-            XGameHeaderIconBtn(Icons.Rounded.Add, "Add Games", TextPrimary, onNavigateAddApps)
+            XGameHeaderIconBtn(
+                icon = if (uiSoundEnabled) Icons.AutoMirrored.Rounded.VolumeUp else Icons.AutoMirrored.Rounded.VolumeOff,
+                description = if (uiSoundEnabled) "Mute Cyber UI Sound" else "Enable Cyber UI Sound",
+                tint = if (uiSoundEnabled) auraAccent else TextMuted,
+                compact = tightVertical,
+                onClick = onToggleUiSound,
+                modifier = Modifier.testTag("xgame_sfx_toggle_btn")
+            )
+            XGameHeaderIconBtn(Icons.Rounded.Add, "Add Games", TextPrimary, tightVertical, onNavigateAddApps)
             XGameHeaderIconBtn(
                 Icons.Rounded.Security,
                 "Permissions",
                 if (permissions.allGranted) EmeraldBright else CyberAmber,
+                tightVertical,
                 onNavigatePermissions
             )
-            XGameHeaderIconBtn(Icons.Rounded.Settings, "Settings", TextPrimary, onNavigateSettings)
+            XGameHeaderIconBtn(Icons.Rounded.Settings, "Settings", TextPrimary, tightVertical, onNavigateSettings)
         }
     }
 }
 
 @Composable
-private fun XGameHeaderIconBtn(icon: ImageVector, description: String, tint: Color, onClick: () -> Unit) {
+private fun XGameHeaderIconBtn(
+    icon: ImageVector,
+    description: String,
+    tint: Color,
+    compact: Boolean = false,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
     val shape = CutCornerShape(6.dp)
     Box(
-        modifier = Modifier
-            .minimumInteractiveComponentSize()
+        modifier = modifier
+            .then(if (compact) Modifier else Modifier.minimumInteractiveComponentSize())
             .size(30.dp)
             .clip(shape)
             .background(XGameGraphiteElevated)
@@ -378,6 +398,10 @@ internal fun XGamePerformanceLeftPanel(
     performanceStatus: PerformanceEngineStatus,
     pulseAlpha: Float,
     compactHeight: Boolean,
+    auraAccent: Color = XGameNeonRed,
+    telemetryHistory: List<TelemetryHistorySample> = emptyList(),
+    animateVisuals: Boolean = true,
+    onUiSfx: (Boolean) -> Unit = {},
     onSelectCpuMode: (CpuMode) -> Unit,
     onRunPingTest: () -> Unit,
     modifier: Modifier = Modifier
@@ -394,15 +418,16 @@ internal fun XGamePerformanceLeftPanel(
     Column(
         modifier = modifier
             .clip(panelShape)
-            .background(Brush.verticalGradient(listOf(XGameGraphite.copy(alpha = 0.95f), Color(0xEB08090F))))
+            .background(Brush.verticalGradient(listOf(Color(0xED101420), Color(0xEB070910))))
             .border(
                 width = 1.3.dp,
                 brush = Brush.verticalGradient(
-                    listOf(XGameNeonRed.copy(alpha = 0.85f * pulseAlpha), XGameCrimsonDeep, XGameSteelBorder)
+                    listOf(auraAccent.copy(alpha = 0.88f * pulseAlpha), auraAccent.copy(alpha = 0.25f), XGameSteelBorder)
                 ),
                 shape = panelShape
             )
-            .padding(horizontal = 9.dp, vertical = if (compactHeight) 5.dp else 8.dp),
+            .mechaCornerBrackets(auraAccent, strokeWidth = 1.4.dp, bracketLength = 10.dp)
+            .padding(horizontal = 9.dp, vertical = if (compactHeight) 3.dp else 8.dp),
         verticalArrangement = Arrangement.SpaceBetween
     ) {
         Row(
@@ -419,7 +444,7 @@ internal fun XGamePerformanceLeftPanel(
                     fontSize = 10.sp,
                     lineHeight = 13.sp
                 ),
-                color = XGameNeonRed
+                color = auraAccent
             )
             Text(
                 text = "${telemetry.cpuCoreCount} CORES",
@@ -436,7 +461,7 @@ internal fun XGamePerformanceLeftPanel(
         val fpsCap = maxOf(settings.frameRateTarget, 60).toFloat()
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             XGameArcDialGauge(
@@ -444,10 +469,18 @@ internal fun XGamePerformanceLeftPanel(
                 unitText = cpuUnit,
                 titleText = "CPU CLOCK",
                 progress = (telemetry.cpuFreqMHz / 3200f).coerceIn(0.18f, 1f),
-                arcColor = XGameNeonRed,
+                arcColor = auraAccent,
                 pulseAlpha = pulseAlpha,
                 compact = compactHeight,
                 modifier = Modifier.weight(1f)
+            )
+            XGameCyberCoolingFanDial(
+                cpuMode = settings.cpuMode,
+                tempCelsius = telemetry.batteryTempCelsius,
+                accent = auraAccent,
+                animate = animateVisuals,
+                compact = compactHeight,
+                modifier = Modifier.padding(horizontal = 1.dp)
             )
             XGameArcDialGauge(
                 valueText = "${telemetry.actualFps}",
@@ -460,6 +493,15 @@ internal fun XGamePerformanceLeftPanel(
                 modifier = Modifier.weight(1f)
             )
         }
+
+        XGameFpsSparklineChart(
+            history = telemetryHistory,
+            currentFps = telemetry.actualFps,
+            targetFps = maxOf(settings.frameRateTarget, settings.fpsGameTarget),
+            accent = auraAccent,
+            compact = compactHeight,
+            modifier = Modifier.fillMaxWidth()
+        )
 
         Column(verticalArrangement = Arrangement.spacedBy(if (compactHeight) 3.dp else 4.dp)) {
             Row(
@@ -485,7 +527,10 @@ internal fun XGamePerformanceLeftPanel(
                     value = telemetry.pingMs?.let { "${it}ms" } ?: "TAP",
                     valueColor = ElectricCyan,
                     shape = chipShape,
-                    onClick = onRunPingTest,
+                    onClick = {
+                        onUiSfx(false)
+                        onRunPingTest()
+                    },
                     modifier = Modifier
                         .weight(0.9f)
                         .testTag("xgame_ping_tile")
@@ -517,7 +562,7 @@ internal fun XGamePerformanceLeftPanel(
                 CpuMode.ACCELERATION to "TURBO"
             ).forEach { (mode, label) ->
                 val selected = settings.cpuMode == mode
-                val mColor = cpuModeColor(mode, XGameNeonRed)
+                val mColor = cpuModeColor(mode, auraAccent)
                 val bg by animateColorAsState(
                     targetValue = if (selected) mColor.copy(alpha = 0.28f) else Color.Transparent,
                     animationSpec = tween(200),
@@ -526,11 +571,14 @@ internal fun XGamePerformanceLeftPanel(
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .height(26.dp)
+                        .height(if (compactHeight) 22.dp else 26.dp)
                         .clip(chipShape)
                         .background(bg)
                         .border(1.dp, if (selected) mColor else Color.Transparent, chipShape)
-                        .clickable { onSelectCpuMode(mode) },
+                        .clickable {
+                            onUiSfx(false)
+                            onSelectCpuMode(mode)
+                        },
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
@@ -561,7 +609,7 @@ private fun XGameArcDialGauge(
     compact: Boolean,
     modifier: Modifier = Modifier
 ) {
-    val dialSize = if (compact) 50.dp else 86.dp
+    val dialSize = if (compact) 38.dp else 82.dp
     Column(
         modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -656,7 +704,7 @@ private fun XGameMonitorMetricTile(
             .background(XGameGraphiteElevated.copy(alpha = 0.88f))
             .border(1.dp, XGameSteelBorder, shape)
             .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier)
-            .padding(horizontal = 6.dp, vertical = 2.dp)
+            .padding(horizontal = 5.dp, vertical = 1.dp)
     ) {
         Text(text = label, style = MaterialTheme.typography.labelSmall.copy(fontSize = 7.5.sp, lineHeight = 10.sp, letterSpacing = 0.7.sp), color = TextMuted, maxLines = 1)
         Text(
@@ -688,16 +736,34 @@ internal fun XGameCenterGameplayFrame(
     onSelectGame: (String) -> Unit,
     onStartPlay: () -> Unit,
     onNavigateAddApps: () -> Unit,
+    auraAccent: Color = XGameNeonRed,
+    hyperPerfState: HyperPerfUiState = HyperPerfUiState(),
+    animateVisuals: Boolean = true,
+    onBoostAndLaunch: () -> Unit = onStartPlay,
+    onToggleSystemRefreshLock: (Boolean) -> Unit = {},
+    onNavigateHyperLab: () -> Unit = {},
+    onUiSfx: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val frameShape = CutCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = 12.dp, bottomEnd = 12.dp)
-    val btnShape = CutCornerShape(topStart = 10.dp, bottomEnd = 10.dp, topEnd = 3.dp, bottomStart = 3.dp)
+    val badgeShape = CutCornerShape(5.dp)
     val targetHz = maxOf(settings.frameRateTarget, settings.fpsGameTarget)
+    val hasPerGameProfile = selectedGame?.packageName?.let { hyperPerfState.perGameProfiles.containsKey(it) } == true
+    val refreshLocked = settings.systemRefreshLockEnabled && hyperPerfState.refreshLockState.isLocked
 
     Box(
         modifier = modifier
             .clip(frameShape)
-            .background(Brush.radialGradient(listOf(Color(0xFF1A0912), Color(0xFF0A0C14), XGameDeepBlack)))
+            .background(
+                Brush.radialGradient(
+                    listOf(
+                        auraAccent.copy(alpha = 0.14f),
+                        Color(0xFF0A0D16),
+                        XGameDeepBlack
+                    )
+                )
+            )
+            .mechaCornerBrackets(auraAccent, strokeWidth = 1.6.dp, bracketLength = 12.dp)
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             val w = size.width
@@ -708,19 +774,19 @@ internal fun XGameCenterGameplayFrame(
                 lineTo(w, h - cut * 0.7f); lineTo(w - cut * 0.7f, h)
                 lineTo(cut * 0.7f, h); lineTo(0f, h - cut * 0.7f); lineTo(0f, cut); close()
             }
-            drawPath(outerPath, XGameNeonRed.copy(alpha = 0.25f * pulseAlpha), style = Stroke(width = 5.dp.toPx()))
+            drawPath(outerPath, auraAccent.copy(alpha = 0.28f * pulseAlpha), style = Stroke(width = 5.dp.toPx()))
             drawPath(
                 path = outerPath,
-                brush = Brush.horizontalGradient(listOf(XGameNeonRed, Color(0xFFFF6E7F), XGameNeonRed)),
+                brush = Brush.horizontalGradient(listOf(auraAccent, ElectricCyan.copy(alpha = 0.85f), auraAccent)),
                 style = Stroke(width = 1.6.dp.toPx())
             )
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(XGameNeonRed.copy(alpha = 0.20f * pulseAlpha), Color.Transparent),
+                    colors = listOf(auraAccent.copy(alpha = 0.22f * pulseAlpha), Color.Transparent),
                     center = Offset(w * 0.5f, h * 0.44f),
-                    radius = minOf(w, h) * 0.46f
+                    radius = minOf(w, h) * 0.48f
                 ),
-                radius = minOf(w, h) * 0.46f,
+                radius = minOf(w, h) * 0.48f,
                 center = Offset(w * 0.5f, h * 0.44f)
             )
         }
@@ -728,96 +794,174 @@ internal fun XGameCenterGameplayFrame(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 12.dp, vertical = if (compactHeight) 5.dp else 11.dp),
+                .padding(horizontal = 12.dp, vertical = if (compactHeight) 5.dp else 9.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(Color(0xB8090B12))
-                    .border(1.dp, XGameNeonRed.copy(alpha = 0.38f), RoundedCornerShape(8.dp))
-                    .padding(horizontal = 10.dp, vertical = if (compactHeight) 2.dp else 4.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(if (compactHeight) 3.dp else 5.dp)
             ) {
-                Text(
-                    text = "${telemetry.actualFps} FPS LIVE",
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontFamily = RajdhaniFontFamily,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 10.sp,
-                        lineHeight = 13.sp,
-                        letterSpacing = 0.8.sp
-                    ),
-                    color = EmeraldBright
-                )
-                Text(
-                    text = settings.cpuMode.label.uppercase(),
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontFamily = RajdhaniFontFamily,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 10.sp,
-                        lineHeight = 13.sp,
-                        letterSpacing = 1.sp
-                    ),
-                    color = XGameNeonRed
-                )
-                Text(
-                    text = "${targetHz}Hz TARGET",
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontFamily = RajdhaniFontFamily,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 10.sp,
-                        lineHeight = 13.sp
-                    ),
-                    color = ElectricCyan
-                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(Color(0xC2090B12))
+                        .border(1.dp, auraAccent.copy(alpha = 0.42f), RoundedCornerShape(8.dp))
+                        .padding(horizontal = 10.dp, vertical = if (compactHeight) 2.dp else 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "${telemetry.actualFps} FPS LIVE",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontFamily = RajdhaniFontFamily,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 10.sp,
+                            lineHeight = 13.sp,
+                            letterSpacing = 0.8.sp
+                        ),
+                        color = EmeraldBright
+                    )
+                    Text(
+                        text = settings.cpuMode.label.uppercase(),
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontFamily = RajdhaniFontFamily,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 10.sp,
+                            lineHeight = 13.sp,
+                            letterSpacing = 1.sp
+                        ),
+                        color = auraAccent
+                    )
+                    Text(
+                        text = "${targetHz}Hz TARGET",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontFamily = RajdhaniFontFamily,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 10.sp,
+                            lineHeight = 13.sp
+                        ),
+                        color = ElectricCyan
+                    )
+                }
+
+                // #6 Quick 120Hz Lock & Per-Game Profile Badges inside X-Game Space
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .testTag("xgame_120hz_quick_pill")
+                            .clip(badgeShape)
+                            .background(
+                                if (refreshLocked) EmeraldBright.copy(alpha = 0.16f)
+                                else XGameGraphiteElevated.copy(alpha = 0.9f)
+                            )
+                            .border(
+                                1.dp,
+                                if (refreshLocked) EmeraldBright else auraAccent.copy(alpha = 0.45f),
+                                badgeShape
+                            )
+                            .clickable {
+                                onUiSfx(false)
+                                onToggleSystemRefreshLock(!settings.systemRefreshLockEnabled)
+                            }
+                            .padding(horizontal = 8.dp, vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Speed,
+                            contentDescription = "Toggle 120Hz System Lock",
+                            tint = if (refreshLocked) EmeraldBright else auraAccent,
+                            modifier = Modifier.size(11.dp)
+                        )
+                        Text(
+                            text = if (refreshLocked) "${settings.systemRefreshTargetHz}Hz LOCKED" else "120Hz LOCK",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontFamily = RajdhaniFontFamily,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 9.sp,
+                                lineHeight = 11.sp
+                            ),
+                            color = if (refreshLocked) EmeraldBright else TextPrimary,
+                            maxLines = 1
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .testTag("xgame_profile_quick_pill")
+                            .clip(badgeShape)
+                            .background(
+                                if (hasPerGameProfile) ElectricCyan.copy(alpha = 0.16f)
+                                else XGameGraphiteElevated.copy(alpha = 0.9f)
+                            )
+                            .border(
+                                1.dp,
+                                if (hasPerGameProfile) ElectricCyan else XGameSteelBorder,
+                                badgeShape
+                            )
+                            .clickable {
+                                onUiSfx(false)
+                                onNavigateHyperLab()
+                            }
+                            .padding(horizontal = 8.dp, vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.AutoAwesome,
+                            contentDescription = "Per-Game Profile",
+                            tint = if (hasPerGameProfile) ElectricCyan else TextSecondary,
+                            modifier = Modifier.size(11.dp)
+                        )
+                        Text(
+                            text = if (hasPerGameProfile) "CUSTOM PROFILE" else "AUTO PROFILE",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontFamily = RajdhaniFontFamily,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 9.sp,
+                                lineHeight = 11.sp
+                            ),
+                            color = if (hasPerGameProfile) ElectricCyan else TextSecondary,
+                            maxLines = 1
+                        )
+                    }
+                }
             }
 
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(if (compactHeight) 2.dp else 7.dp),
+                verticalArrangement = Arrangement.spacedBy(if (compactHeight) 2.dp else 4.dp, Alignment.CenterVertically),
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .padding(vertical = if (compactHeight) 2.dp else 4.dp)
+                    .padding(vertical = if (compactHeight) 1.dp else 2.dp)
             ) {
-                Spacer(modifier = Modifier.weight(0.45f))
-                Box(
-                    modifier = Modifier
-                        .size(if (compactHeight) 42.dp else 76.dp)
-                        .clip(CutCornerShape(if (compactHeight) 10.dp else 14.dp))
-                        .background(XGameGraphiteElevated)
-                        .border(2.dp, XGameNeonRed.copy(alpha = 0.9f), CutCornerShape(if (compactHeight) 10.dp else 14.dp))
-                        .clickable { if (selectedGame == null) onNavigateAddApps() else onStartPlay() },
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (selectedGameIcon != null) {
-                        Image(
-                            bitmap = selectedGameIcon,
-                            contentDescription = selectedGame?.appName ?: "Selected Game",
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    } else {
-                        Icon(
-                            imageVector = Icons.Rounded.SportsEsports,
-                            contentDescription = "Add Game",
-                            tint = XGameNeonRed,
-                            modifier = Modifier.size(if (compactHeight) 22.dp else 36.dp)
-                        )
+                XGameReactorRingIcon(
+                    icon = selectedGameIcon,
+                    gameTitle = selectedGame?.appName,
+                    auraAccent = auraAccent,
+                    animate = animateVisuals,
+                    holdBoosting = false,
+                    compactHeight = compactHeight,
+                    onClick = {
+                        onUiSfx(true)
+                        if (selectedGame == null) onNavigateAddApps() else onStartPlay()
                     }
-                }
+                )
 
                 Text(
                     text = selectedGame?.appName ?: "NO GAME ARMED",
                     style = MaterialTheme.typography.titleLarge.copy(
                         fontFamily = RajdhaniFontFamily,
                         fontWeight = FontWeight.Bold,
-                        fontSize = if (compactHeight) 16.sp else 20.sp,
-                        lineHeight = if (compactHeight) 19.sp else 24.sp,
+                        fontSize = if (compactHeight) 14.sp else 18.sp,
+                        lineHeight = if (compactHeight) 17.sp else 22.sp,
                         letterSpacing = 1.sp
                     ),
                     color = Color.White,
@@ -833,88 +977,45 @@ internal fun XGameCenterGameplayFrame(
                         "Tap + to arm games inside X-Game Space"
                     },
                     style = MaterialTheme.typography.labelSmall.copy(
-                        fontSize = if (compactHeight) 9.5.sp else 10.sp,
-                        lineHeight = 12.sp
+                        fontSize = if (compactHeight) 8.5.sp else 10.sp,
+                        lineHeight = 11.sp
                     ),
                     color = TextSecondary,
                     maxLines = 1
                 )
 
-                Button(
-                    onClick = { if (selectedGame == null) onNavigateAddApps() else onStartPlay() },
-                    colors = ButtonDefaults.buttonColors(containerColor = XGameNeonRed, contentColor = Color.White),
-                    shape = btnShape,
-                    contentPadding = PaddingValues(
-                        horizontal = if (compactHeight) 18.dp else 20.dp,
-                        vertical = if (compactHeight) 4.dp else 6.dp
-                    ),
-                    modifier = Modifier
-                        .testTag("xgame_launch_btn")
-                        .height(if (compactHeight) 34.dp else 42.dp)
-                ) {
-                    Icon(
-                        imageVector = if (selectedGame == null) Icons.Rounded.Add else Icons.Rounded.PlayArrow,
-                        contentDescription = null,
-                        modifier = Modifier.size(if (compactHeight) 16.dp else 18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(
-                        text = if (selectedGame == null) "ADD GAME" else "ENTER GAME",
-                        style = MaterialTheme.typography.labelLarge.copy(
-                            fontFamily = RajdhaniFontFamily,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.2.sp
-                        )
-                    )
-                }
-                Spacer(modifier = Modifier.weight(0.45f))
+                XGameReactorLaunchButton(
+                    hasGame = selectedGame != null,
+                    auraAccent = auraAccent,
+                    compactHeight = compactHeight,
+                    onTapLaunch = {
+                        onUiSfx(true)
+                        if (selectedGame == null) onNavigateAddApps() else onStartPlay()
+                    },
+                    onHoldBoostAndLaunch = {
+                        onUiSfx(true)
+                        onBoostAndLaunch()
+                    }
+                )
             }
 
             if (addedGames.isNotEmpty()) {
-                LazyRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-                    contentPadding = PaddingValues(horizontal = 4.dp)
-                ) {
-                    items(addedGames, key = { it.packageName }) { game ->
-                        val active = game.packageName == selectedGame?.packageName
-                        val iconBmp by produceState<ImageBitmap?>(
-                            initialValue = peekAppIcon(game.packageName),
-                            key1 = game.packageName
-                        ) {
-                            if (value == null) value = loadAppIconAsync(game.packageName)
-                        }
-                        Box(
-                            modifier = Modifier
-                                .size(if (compactHeight) 26.dp else 34.dp)
-                                .clip(CutCornerShape(7.dp))
-                                .background(if (active) XGameNeonRed.copy(alpha = 0.25f) else XGameGraphiteElevated)
-                                .border(
-                                    width = if (active) 1.6.dp else 1.dp,
-                                    color = if (active) XGameNeonRed else XGameSteelBorder,
-                                    shape = CutCornerShape(7.dp)
-                                )
-                                .clickable { onSelectGame(game.packageName) },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            if (iconBmp != null) {
-                                Image(
-                                    bitmap = iconBmp!!,
-                                    contentDescription = game.appName,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize().alpha(if (active) 1f else 0.72f)
-                                )
-                            } else {
-                                Icon(
-                                    imageVector = Icons.Rounded.SportsEsports,
-                                    contentDescription = game.appName,
-                                    tint = if (active) XGameNeonRed else TextSecondary,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-                        }
+                XGameHangar3DCarousel(
+                    games = addedGames,
+                    selectedPackage = selectedGame?.packageName,
+                    auraAccent = auraAccent,
+                    compactHeight = compactHeight,
+                    peekAppIcon = peekAppIcon,
+                    loadAppIconAsync = loadAppIconAsync,
+                    onSelectGame = { pkg ->
+                        onUiSfx(false)
+                        onSelectGame(pkg)
+                    },
+                    onLaunchSelected = {
+                        onUiSfx(true)
+                        onStartPlay()
                     }
-                }
+                )
             }
         }
     }
@@ -939,6 +1040,9 @@ internal fun XGameControlsRightPanel(
     onToggleActiveInfo: () -> Unit,
     onClearCache: () -> Unit,
     scrollableGrid: Boolean = true,
+    auraAccent: Color = XGameNeonRed,
+    onApplyPreset: (XSpacePreset) -> Unit = {},
+    onUiSfx: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val panelShape = CutCornerShape(topEnd = 14.dp, bottomStart = 14.dp, topStart = 4.dp, bottomEnd = 4.dp)
@@ -956,45 +1060,56 @@ internal fun XGameControlsRightPanel(
         settings.activeInfoHud
     ) {
         listOf(
-            XGameControlSpec("hz", "${settings.frameRateTarget}Hz", Icons.Rounded.Speed, settings.frameRateTarget > 60, onCycleFrameRate),
-            XGameControlSpec("turbox", "Turbo X", Icons.Rounded.RocketLaunch, settings.turboXMode, onToggleTurboX),
-            XGameControlSpec("gpu", "GPU Boost", Icons.Rounded.Memory, settings.increaseGpuPerformance, onToggleGpuBoost),
-            XGameControlSpec("aim", if (settings.crosshairStyle == CrosshairStyle.NONE) "Crosshair" else settings.crosshairStyle.label, Icons.Rounded.MyLocation, settings.crosshairStyle != CrosshairStyle.NONE, onCycleCrosshair),
-            XGameControlSpec("dnd", "DND", Icons.Rounded.DarkMode, settings.dndMode, onToggleDnd),
-            XGameControlSpec("mute", "Mute Notif", Icons.Rounded.NotificationsOff, settings.notificationMuteMode, onToggleNoNotif),
-            XGameControlSpec("eq", if (settings.eqPreset == EqPreset.OFF) "Audio EQ" else settings.eqPreset.label, Icons.Rounded.GraphicEq, settings.eqPreset != EqPreset.OFF, onCycleEqPreset),
-            XGameControlSpec("color", settings.screenColorMode.label, Icons.Rounded.ColorLens, settings.screenColorMode != ScreenColorMode.DEFAULT, onCycleScreenColor),
-            XGameControlSpec("rot", "Rotate", Icons.Rounded.ScreenRotation, autoRotate, onToggleAutoRotate),
-            XGameControlSpec("lit", "AutoLit", Icons.Rounded.BrightnessAuto, autoBrightness, onToggleAutoBrightness),
-            XGameControlSpec("hud", "Active HUD", Icons.Rounded.MonitorHeart, settings.activeInfoHud, onToggleActiveInfo),
-            XGameControlSpec("cache", "Clear", Icons.Rounded.CleaningServices, false, onClearCache)
+            XGameControlSpec("hz", "${settings.frameRateTarget}Hz", Icons.Rounded.Speed, settings.frameRateTarget > 60) { onUiSfx(false); onCycleFrameRate() },
+            XGameControlSpec("turbox", "Turbo X", Icons.Rounded.RocketLaunch, settings.turboXMode) { onUiSfx(false); onToggleTurboX() },
+            XGameControlSpec("gpu", "GPU Boost", Icons.Rounded.Memory, settings.increaseGpuPerformance) { onUiSfx(false); onToggleGpuBoost() },
+            XGameControlSpec("aim", if (settings.crosshairStyle == CrosshairStyle.NONE) "Crosshair" else settings.crosshairStyle.label, Icons.Rounded.MyLocation, settings.crosshairStyle != CrosshairStyle.NONE) { onUiSfx(false); onCycleCrosshair() },
+            XGameControlSpec("dnd", "DND", Icons.Rounded.DarkMode, settings.dndMode) { onUiSfx(false); onToggleDnd() },
+            XGameControlSpec("mute", "Mute Notif", Icons.Rounded.NotificationsOff, settings.notificationMuteMode) { onUiSfx(false); onToggleNoNotif() },
+            XGameControlSpec("eq", if (settings.eqPreset == EqPreset.OFF) "Audio EQ" else settings.eqPreset.label, Icons.Rounded.GraphicEq, settings.eqPreset != EqPreset.OFF) { onUiSfx(false); onCycleEqPreset() },
+            XGameControlSpec("color", settings.screenColorMode.label, Icons.Rounded.ColorLens, settings.screenColorMode != ScreenColorMode.DEFAULT) { onUiSfx(false); onCycleScreenColor() },
+            XGameControlSpec("rot", "Rotate", Icons.Rounded.ScreenRotation, autoRotate) { onUiSfx(false); onToggleAutoRotate() },
+            XGameControlSpec("lit", "AutoLit", Icons.Rounded.BrightnessAuto, autoBrightness) { onUiSfx(false); onToggleAutoBrightness() },
+            XGameControlSpec("hud", "Active HUD", Icons.Rounded.MonitorHeart, settings.activeInfoHud) { onUiSfx(false); onToggleActiveInfo() },
+            XGameControlSpec("cache", "Clear", Icons.Rounded.CleaningServices, false) { onUiSfx(false); onClearCache() }
         )
     }
 
     var currentPage by remember { mutableIntStateOf(0) }
     val pagePillShape = CutCornerShape(5.dp)
+    val activePreset = remember(
+        settings.cpuMode,
+        settings.frameRateTarget,
+        settings.increaseGpuPerformance,
+        settings.dndMode,
+        settings.systemRefreshLockEnabled,
+        settings.adpfContinuousGuardEnabled
+    ) {
+        detectActiveXSpacePreset(settings)
+    }
 
     BoxWithConstraints(
         modifier = modifier
             .clip(panelShape)
-            .background(Brush.verticalGradient(listOf(XGameGraphite.copy(alpha = 0.95f), Color(0xEB08090F))))
+            .background(Brush.verticalGradient(listOf(Color(0xED101420), Color(0xEB070910))))
             .border(
                 width = 1.3.dp,
                 brush = Brush.verticalGradient(
-                    listOf(XGameNeonRed.copy(alpha = 0.85f * pulseAlpha), XGameCrimsonDeep, XGameSteelBorder)
+                    listOf(auraAccent.copy(alpha = 0.88f * pulseAlpha), auraAccent.copy(alpha = 0.25f), XGameSteelBorder)
                 ),
                 shape = panelShape
             )
-            .padding(horizontal = 9.dp, vertical = 7.dp)
+            .mechaCornerBrackets(auraAccent, strokeWidth = 1.4.dp, bracketLength = 10.dp)
+            .padding(horizontal = 9.dp, vertical = 6.dp)
     ) {
         // Use 2 clean 3x2 pages when vertical height cannot fit all 4 rows cleanly without clipping
-        val usePagedGrid = scrollableGrid && maxHeight < 260.dp
+        val usePagedGrid = scrollableGrid && maxHeight < 275.dp
         val pageCount = 2
         val activePage = currentPage.coerceIn(0, pageCount - 1)
 
         Column(
             modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -1009,7 +1124,7 @@ internal fun XGameControlsRightPanel(
                         letterSpacing = 1.0.sp,
                         fontSize = 10.sp
                     ),
-                    color = XGameNeonRed,
+                    color = auraAccent,
                     maxLines = 1
                 )
                 Row(
@@ -1030,12 +1145,15 @@ internal fun XGameControlsRightPanel(
                             modifier = Modifier
                                 .testTag("xgame_controls_page_btn")
                                 .widthIn(min = 48.dp)
-                                .heightIn(min = 28.dp)
+                                .heightIn(min = 26.dp)
                                 .clip(pagePillShape)
                                 .background(XGameGraphiteElevated)
-                                .border(1.dp, XGameNeonRed.copy(alpha = 0.65f), pagePillShape)
-                                .clickable { currentPage = (activePage + 1) % pageCount }
-                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                                .border(1.dp, auraAccent.copy(alpha = 0.65f), pagePillShape)
+                                .clickable {
+                                    onUiSfx(false)
+                                    currentPage = (activePage + 1) % pageCount
+                                }
+                                .padding(horizontal = 8.dp, vertical = 3.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterHorizontally)
                         ) {
@@ -1051,10 +1169,60 @@ internal fun XGameControlsRightPanel(
                             Icon(
                                 imageVector = Icons.Rounded.SwapHoriz,
                                 contentDescription = "Switch Controls Page",
-                                tint = XGameNeonRed,
+                                tint = auraAccent,
                                 modifier = Modifier.size(12.dp)
                             )
                         }
+                    }
+                }
+            }
+
+            // #5 1-Tap Tactical Loadout Presets
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(pagePillShape)
+                    .background(XGameDeepBlack.copy(alpha = 0.78f))
+                    .border(1.dp, XGameSteelBorder, pagePillShape)
+                    .padding(2.dp),
+                horizontalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                XSpacePreset.entries.forEach { preset ->
+                    val isPresetActive = activePreset == preset
+                    val presetTint = when (preset) {
+                        XSpacePreset.ESPORTS -> auraAccent
+                        XSpacePreset.COOL -> EmeraldBright
+                        XSpacePreset.MAX_120 -> ElectricCyan
+                    }
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("xgame_preset_${preset.name}")
+                            .height(22.dp)
+                            .clip(pagePillShape)
+                            .background(if (isPresetActive) presetTint.copy(alpha = 0.24f) else Color.Transparent)
+                            .border(
+                                1.dp,
+                                if (isPresetActive) presetTint else Color.Transparent,
+                                pagePillShape
+                            )
+                            .clickable {
+                                onUiSfx(true)
+                                onApplyPreset(preset)
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = preset.label,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontFamily = RajdhaniFontFamily,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 8.5.sp,
+                                letterSpacing = 0.4.sp
+                            ),
+                            color = if (isPresetActive) Color.White else TextSecondary,
+                            maxLines = 1
+                        )
                     }
                 }
             }
@@ -1065,7 +1233,7 @@ internal fun XGameControlsRightPanel(
                 }
                 Column(
                     modifier = Modifier.weight(1f).fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically)
+                    verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterVertically)
                 ) {
                     pageRows.forEach { rowItems ->
                         Row(
@@ -1074,7 +1242,12 @@ internal fun XGameControlsRightPanel(
                         ) {
                             rowItems.forEach { item ->
                                 key(item.id) {
-                                    XGameControlTile(spec = item, modifier = Modifier.weight(1f))
+                                    XGameControlTile(
+                                        spec = item,
+                                        auraAccent = auraAccent,
+                                        tileHeight = 46.dp,
+                                        modifier = Modifier.weight(1f)
+                                    )
                                 }
                             }
                         }
@@ -1090,7 +1263,13 @@ internal fun XGameControlsRightPanel(
                 Column(modifier = gridModifier, verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     allRows.forEach { rowItems ->
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                            rowItems.forEach { item -> XGameControlTile(spec = item, modifier = Modifier.weight(1f)) }
+                            rowItems.forEach { item ->
+                                XGameControlTile(
+                                    spec = item,
+                                    auraAccent = auraAccent,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
                         }
                     }
                 }
@@ -1108,7 +1287,12 @@ private data class XGameControlSpec(
 )
 
 @Composable
-private fun XGameControlTile(spec: XGameControlSpec, modifier: Modifier = Modifier) {
+private fun XGameControlTile(
+    spec: XGameControlSpec,
+    auraAccent: Color = XGameNeonRed,
+    tileHeight: androidx.compose.ui.unit.Dp = 50.dp,
+    modifier: Modifier = Modifier
+) {
     val tileShape = CutCornerShape(topStart = 7.dp, bottomEnd = 7.dp, topEnd = 2.dp, bottomStart = 2.dp)
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
@@ -1118,12 +1302,12 @@ private fun XGameControlTile(spec: XGameControlSpec, modifier: Modifier = Modifi
         label = "xgame_tile_scale_${spec.id}"
     )
     val bg by animateColorAsState(
-        targetValue = if (spec.active) XGameNeonRed.copy(alpha = 0.22f) else XGameGraphiteElevated,
+        targetValue = if (spec.active) auraAccent.copy(alpha = 0.22f) else XGameGraphiteElevated,
         animationSpec = tween(180),
         label = "xgame_tile_bg_${spec.id}"
     )
     val border by animateColorAsState(
-        targetValue = if (spec.active) XGameNeonRed else XGameSteelBorder,
+        targetValue = if (spec.active) auraAccent else XGameSteelBorder,
         animationSpec = tween(180),
         label = "xgame_tile_border_${spec.id}"
     )
@@ -1132,11 +1316,24 @@ private fun XGameControlTile(spec: XGameControlSpec, modifier: Modifier = Modifi
         modifier = modifier
             .testTag("xgame_tile_${spec.id}")
             .scale(scale)
-            .minimumInteractiveComponentSize()
-            .height(50.dp)
+            .then(if (tileHeight < 48.dp) Modifier else Modifier.minimumInteractiveComponentSize())
+            .height(tileHeight)
             .clip(tileShape)
             .background(bg)
             .border(if (spec.active) 1.3.dp else 1.dp, border, tileShape)
+            .then(
+                if (spec.active) {
+                    Modifier.drawBehind {
+                        drawRect(
+                            brush = Brush.radialGradient(
+                                listOf(auraAccent.copy(alpha = 0.22f), Color.Transparent)
+                            )
+                        )
+                    }
+                } else {
+                    Modifier
+                }
+            )
             .clickable(interactionSource = interactionSource, indication = null) { spec.onClick() }
             .padding(horizontal = 3.dp, vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -1145,7 +1342,7 @@ private fun XGameControlTile(spec: XGameControlSpec, modifier: Modifier = Modifi
         Icon(
             imageVector = spec.icon,
             contentDescription = spec.label,
-            tint = if (spec.active) XGameNeonRed else TextSecondary,
+            tint = if (spec.active) auraAccent else TextSecondary,
             modifier = Modifier.size(16.dp)
         )
         Spacer(modifier = Modifier.height(2.dp))
@@ -1176,7 +1373,13 @@ internal fun XGameBottomCommandBar(
     onBoostRam: () -> Unit,
     onToggleOverlayService: () -> Unit,
     onOpenInAppOverlay: () -> Unit,
-    onOpenProStudio: (ProToolkitStudioTab) -> Unit = {}
+    onOpenProStudio: (ProToolkitStudioTab) -> Unit = {},
+    auraAccent: Color = XGameNeonRed,
+    pingMs: Int? = null,
+    networkType: String = "Online",
+    onRunPingTest: () -> Unit = {},
+    onNavigateHyperLab: () -> Unit = {},
+    onUiSfx: (Boolean) -> Unit = {}
 ) {
     val barShape = CutCornerShape(topStart = 10.dp, topEnd = 10.dp, bottomStart = 4.dp, bottomEnd = 4.dp)
     val pillShape = CutCornerShape(topStart = 7.dp, bottomEnd = 7.dp, topEnd = 2.dp, bottomStart = 2.dp)
@@ -1185,19 +1388,20 @@ internal fun XGameBottomCommandBar(
         modifier = Modifier
             .fillMaxWidth()
             .clip(barShape)
-            .background(XGameGraphite.copy(alpha = 0.96f))
-            .border(1.dp, XGameNeonRed.copy(alpha = 0.55f), barShape)
+            .background(Brush.horizontalGradient(listOf(Color(0xEE0D101A), Color(0xF0080A11), Color(0xEE0D101A))))
+            .border(1.dp, auraAccent.copy(alpha = 0.58f), barShape)
+            .mechaCornerBrackets(auraAccent, strokeWidth = 1.3.dp, bracketLength = 8.dp)
             .padding(horizontal = if (compact) 8.dp else 12.dp, vertical = if (compact || compactHeight) 3.dp else 6.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TurboXLogoMark(accentColor = XGameNeonRed, modifier = Modifier.size(if (compact || compactHeight) 20.dp else 24.dp))
+            TurboXLogoMark(accentColor = auraAccent, modifier = Modifier.size(if (compact || compactHeight) 20.dp else 24.dp))
             Column {
                 Text(
                     text = buildAnnotatedString {
                         withStyle(SpanStyle(color = Color.White, fontWeight = FontWeight.Bold)) { append("TURBO ") }
-                        withStyle(SpanStyle(color = XGameNeonRed, fontWeight = FontWeight.Bold)) { append("X") }
+                        withStyle(SpanStyle(color = auraAccent, fontWeight = FontWeight.Bold)) { append("X") }
                     },
                     style = MaterialTheme.typography.labelLarge.copy(
                         fontFamily = RajdhaniFontFamily,
@@ -1218,25 +1422,54 @@ internal fun XGameBottomCommandBar(
 
         if (!compact) {
             Row(
-                modifier = Modifier.weight(1f).padding(horizontal = 14.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.weight(1f).padding(horizontal = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                XGameCompactSlider(Icons.Rounded.WbSunny, brightnessFraction, XGameNeonRed, onBrightnessChange, Modifier.weight(1f))
+                XGameCompactSlider(Icons.Rounded.WbSunny, brightnessFraction, auraAccent, onBrightnessChange, Modifier.weight(1f))
                 XGameCompactSlider(Icons.AutoMirrored.Rounded.VolumeUp, volumeFraction, ElectricCyan, onVolumeChange, Modifier.weight(1f))
             }
         }
 
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            val pillSizeMod = if (compact || compactHeight) Modifier else Modifier.minimumInteractiveComponentSize()
+            // #10 Live Ping Latency Pill
+            Row(
+                modifier = Modifier
+                    .testTag("xgame_bottom_ping_pill")
+                    .then(pillSizeMod)
+                    .clip(pillShape)
+                    .background(XGameGraphiteElevated)
+                    .border(1.dp, ElectricCyan.copy(alpha = 0.5f), pillShape)
+                    .clickable {
+                        onUiSfx(false)
+                        onRunPingTest()
+                    }
+                    .padding(horizontal = 7.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                Icon(Icons.Rounded.NetworkCheck, contentDescription = "Ping Latency", tint = ElectricCyan, modifier = Modifier.size(12.dp))
+                Text(
+                    text = pingMs?.let { "${it}ms" } ?: networkType.take(4).uppercase(),
+                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = RajdhaniFontFamily, fontWeight = FontWeight.Bold, fontSize = 9.5.sp),
+                    color = ElectricCyan,
+                    maxLines = 1
+                )
+            }
+
             Row(
                 modifier = Modifier
                     .testTag("xgame_onetap_btn")
-                    .minimumInteractiveComponentSize()
+                    .then(pillSizeMod)
                     .clip(pillShape)
-                    .background(Brush.horizontalGradient(listOf(XGameNeonRed, XGameCrimsonDeep)))
-                    .border(1.dp, Color.White.copy(alpha = 0.25f), pillShape)
-                    .clickable { onBoostRam() }
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                    .background(Brush.horizontalGradient(listOf(auraAccent, auraAccent.copy(alpha = 0.65f))))
+                    .border(1.dp, Color.White.copy(alpha = 0.28f), pillShape)
+                    .clickable {
+                        onUiSfx(true)
+                        onBoostRam()
+                    }
+                    .padding(horizontal = 9.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
@@ -1255,12 +1488,15 @@ internal fun XGameBottomCommandBar(
             Row(
                 modifier = Modifier
                     .testTag("xgame_hud_toggle_btn")
-                    .minimumInteractiveComponentSize()
+                    .then(pillSizeMod)
                     .clip(pillShape)
                     .background(if (isOverlayServiceRunning) EmeraldBright.copy(alpha = 0.18f) else XGameGraphiteElevated)
                     .border(1.dp, if (isOverlayServiceRunning) EmeraldBright else XGameSteelBorder, pillShape)
-                    .clickable { onToggleOverlayService() }
-                    .padding(horizontal = 9.dp, vertical = 6.dp),
+                    .clickable {
+                        onUiSfx(false)
+                        onToggleOverlayService()
+                    }
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
@@ -1280,17 +1516,42 @@ internal fun XGameBottomCommandBar(
             if (!compact) {
                 Row(
                     modifier = Modifier
+                        .testTag("xgame_hyper_lab_btn")
+                        .then(pillSizeMod)
+                        .clip(pillShape)
+                        .background(auraAccent.copy(alpha = 0.15f))
+                        .border(1.dp, auraAccent.copy(alpha = 0.7f), pillShape)
+                        .clickable {
+                            onUiSfx(false)
+                            onNavigateHyperLab()
+                        }
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    Icon(Icons.Rounded.Bolt, contentDescription = "Hyper Performance Lab", tint = auraAccent, modifier = Modifier.size(12.dp))
+                    Text(
+                        text = "LAB",
+                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = RajdhaniFontFamily, fontWeight = FontWeight.Bold),
+                        color = TextPrimary
+                    )
+                }
+                Row(
+                    modifier = Modifier
                         .testTag("xgame_pro_studio_btn")
-                        .minimumInteractiveComponentSize()
+                        .then(pillSizeMod)
                         .clip(pillShape)
                         .background(ElectricCyan.copy(alpha = 0.14f))
                         .border(1.dp, ElectricCyan.copy(alpha = 0.65f), pillShape)
-                        .clickable { onOpenProStudio(ProToolkitStudioTab.AIM_GUARD) }
-                        .padding(horizontal = 9.dp, vertical = 6.dp),
+                        .clickable {
+                            onUiSfx(false)
+                            onOpenProStudio(ProToolkitStudioTab.AIM_GUARD)
+                        }
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
-                    Icon(Icons.Rounded.MyLocation, contentDescription = "Open Pro Tactical Suite", tint = ElectricCyan, modifier = Modifier.size(13.dp))
+                    Icon(Icons.Rounded.MyLocation, contentDescription = "Open Pro Tactical Suite", tint = ElectricCyan, modifier = Modifier.size(12.dp))
                     Text(
                         text = "PRO",
                         style = MaterialTheme.typography.labelSmall.copy(fontFamily = RajdhaniFontFamily, fontWeight = FontWeight.Bold),
@@ -1300,16 +1561,19 @@ internal fun XGameBottomCommandBar(
                 Row(
                     modifier = Modifier
                         .testTag("xgame_overlay_preview_btn")
-                        .minimumInteractiveComponentSize()
+                        .then(pillSizeMod)
                         .clip(pillShape)
                         .background(XGameGraphiteElevated)
                         .border(1.dp, XGameSteelBorder, pillShape)
-                        .clickable { onOpenInAppOverlay() }
-                        .padding(horizontal = 9.dp, vertical = 6.dp),
+                        .clickable {
+                            onUiSfx(false)
+                            onOpenInAppOverlay()
+                        }
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
-                    Icon(Icons.Rounded.Tune, contentDescription = "Open Overlay Panel", tint = XGameNeonRed, modifier = Modifier.size(13.dp))
+                    Icon(Icons.Rounded.Tune, contentDescription = "Open Overlay Panel", tint = auraAccent, modifier = Modifier.size(12.dp))
                     Text(
                         text = "PANEL",
                         style = MaterialTheme.typography.labelSmall.copy(fontFamily = RajdhaniFontFamily, fontWeight = FontWeight.Bold),
@@ -1330,14 +1594,15 @@ private fun XGameCompactSlider(
     modifier: Modifier = Modifier
 ) {
     val clamped = value.coerceIn(0f, 1f)
+    val pct = (clamped * 100f).toInt()
     var trackWidthPx by remember { mutableIntStateOf(1) }
 
     Row(
         modifier = modifier,
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(7.dp)
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
     ) {
-        Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(15.dp))
+        Icon(icon, contentDescription = null, tint = accent, modifier = Modifier.size(14.dp))
         Box(
             modifier = Modifier
                 .weight(1f)
@@ -1394,5 +1659,15 @@ private fun XGameCompactSlider(
                 )
             }
         }
+        Text(
+            text = "$pct%",
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontFamily = RajdhaniFontFamily,
+                fontWeight = FontWeight.Bold,
+                fontSize = 9.sp
+            ),
+            color = TextSecondary,
+            maxLines = 1
+        )
     }
 }

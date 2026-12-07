@@ -78,6 +78,12 @@ enum class EqPreset(val label: String) {
     BASS_BOOST("Turbo Bass")
 }
 
+enum class XSpacePreset(val label: String, val tagline: String) {
+    ESPORTS("ESPORTS", "Max FPS • GPU • DND"),
+    COOL("COOL", "Balanced • Low Heat"),
+    MAX_120("MAX 120", "120Hz Lock • ADPF")
+}
+
 enum class CrosshairColorOption(val label: String, val hexArgb: Long) {
     NEON_RED("Crimson", 0xFFFF2438L),
     ELECTRIC_CYAN("Cyan", 0xFF00E5FFL),
@@ -258,6 +264,7 @@ data class GameTurboSettings(
     val homeAnimation: Boolean = true,
     val xSpaceIntroEnabled: Boolean = true,
     val xSpaceIntroSoundEnabled: Boolean = true,
+    val xSpaceUiSoundEnabled: Boolean = true,
     val lowRamOverlayMode: Boolean = false,
     val autoDetectGameLaunch: Boolean = true,
     // In-Game HUD active toggles

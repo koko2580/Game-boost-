@@ -153,6 +153,18 @@ class GameAudioEnhancer(private val context: Context) {
         }
     }
 
+    fun playCyberUiClick(soundEnabled: Boolean = true, strong: Boolean = false) {
+        pulseHaptic(strong = strong)
+        if (!soundEnabled || Build.FINGERPRINT.equals("robolectric", ignoreCase = true)) return
+        runCatching {
+            val tg = toneGenerator ?: ToneGenerator(AudioManager.STREAM_MUSIC, 26).also {
+                toneGenerator = it
+            }
+            val tone = if (strong) ToneGenerator.TONE_PROP_ACK else ToneGenerator.TONE_PROP_BEEP
+            tg.startTone(tone, if (strong) 55 else 24)
+        }
+    }
+
     fun pulseHaptic(strong: Boolean = false) {
         runCatching {
             val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
