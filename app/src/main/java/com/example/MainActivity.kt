@@ -71,12 +71,15 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.example.data.ScreenColorMode
+import com.example.data.TutorialCatalog
+import com.example.data.TutorialModalType
 import com.example.service.GameOverlayService
 import com.example.service.PerformanceSessionService
 import com.example.ui.components.AfkDimmerOverlay
 import com.example.ui.components.CrosshairOverlay
 import com.example.ui.components.CyberWarpLaunchOverlay
 import com.example.ui.components.EdgeMistouchGuardOverlay
+import com.example.ui.components.FloatingHudGuideDialog
 import com.example.ui.components.GamePanelOverlayContent
 import com.example.ui.components.LocalTurboTouchConfig
 import com.example.ui.components.NetworkGateOverlay
@@ -85,9 +88,13 @@ import com.example.ui.components.OverlayCallbacks
 import com.example.ui.components.ProToolkitStudioDialog
 import com.example.ui.components.ProToolkitStudioTab
 import com.example.ui.components.RewardedAdDialog
+import com.example.ui.components.StarterMissionsDialog
 import com.example.ui.components.StoragePressureCleanerDialog
 import com.example.ui.components.SuperHighPerformanceWarningDialog
 import com.example.ui.components.TurboTouchConfig
+import com.example.ui.components.TutorialCenterDialog
+import com.example.ui.components.WelcomeOnboardingDialog
+import com.example.ui.components.XSpaceTourDialog
 import com.example.ui.components.cpuModeColor
 import com.example.ui.screens.AddAppsScreen
 import com.example.ui.screens.HyperPerformanceLabScreen
@@ -180,7 +187,10 @@ class MainActivity : ComponentActivity() {
             val storageCleanState by viewModel.storageCleanState.collectAsStateWithLifecycle()
             val audioFxStatus by viewModel.audioFxStatus.collectAsStateWithLifecycle()
             val hyperPerfState by viewModel.hyperPerfState.collectAsStateWithLifecycle()
+            val activeTutorialModal by viewModel.activeTutorialModal.collectAsStateWithLifecycle()
             var activeProStudioTab by remember { mutableStateOf<ProToolkitStudioTab?>(null) }
+            var autoWelcomeShownThisSession by remember { mutableStateOf(false) }
+            var autoSpotlightShownThisSession by remember { mutableStateOf(false) }
 
             val lifecycleOwner = LocalLifecycleOwner.current
             DisposableEffect(lifecycleOwner) {
@@ -321,6 +331,60 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
 
+                            LaunchedEffect(
+                                prefsLoaded,
+                                settings.hasCompletedPermissionSetup,
+                                settings.hasCompletedWelcomeTutorial,
+                                settings.hasCompletedHomeSpotlight,
+                                activeTutorialModal,
+                                showSplash,
+                                isNetworkConnected,
+                                currentRoute,
+                                pendingRoute
+                            ) {
+                                val readyOnLauncher = prefsLoaded &&
+                                    settings.hasCompletedPermissionSetup &&
+                                    !showSplash &&
+                                    isNetworkConnected &&
+                                    pendingRoute == null &&
+                                    currentRoute == ROUTE_LAUNCHER
+                                if (!readyOnLauncher) return@LaunchedEffect
+
+                                if (!autoWelcomeShownThisSession && !settings.hasCompletedWelcomeTutorial) {
+                                    autoWelcomeShownThisSession = true
+                                    viewModel.openTutorialModal(TutorialModalType.WELCOME_ONBOARDING)
+                                } else if (!autoSpotlightShownThisSession &&
+                                    settings.hasCompletedWelcomeTutorial &&
+                                    !settings.hasCompletedHomeSpotlight &&
+                                    activeTutorialModal == TutorialModalType.NONE
+                                ) {
+                                    autoSpotlightShownThisSession = true
+                                    viewModel.openTutorialModal(TutorialModalType.HOME_SPOTLIGHT)
+                                }
+                            }
+
+                            val handleStarterMissionAction: (String) -> Unit = { missionId ->
+                                viewModel.dismissTutorialModal()
+                                when (missionId) {
+                                    "mission_add_game" -> navController.navigate(ROUTE_ADD_APPS) { launchSingleTop = true }
+                                    "mission_permissions" -> navController.navigate(ROUTE_PERMISSIONS) { launchSingleTop = true }
+                                    "mission_boost" -> {
+                                        navController.popBackStack(ROUTE_LAUNCHER, inclusive = false)
+                                        viewModel.runOneTapBooster()
+                                    }
+                                    "mission_xspace" -> {
+                                        if (viewModel.shouldPlayXSpaceIntro()) {
+                                            navController.navigate(ROUTE_X_SPACE_INTRO) { launchSingleTop = true }
+                                        } else {
+                                            navController.navigate(ROUTE_X_GAME_SPACE) { launchSingleTop = true }
+                                        }
+                                    }
+                                    "mission_hud_tools" -> {
+                                        viewModel.openTutorialModal(TutorialModalType.FLOATING_HUD_GUIDE)
+                                    }
+                                }
+                            }
+
                             Box(modifier = Modifier.fillMaxSize()) {
                             NavHost(
                                 navController = navController,
@@ -375,7 +439,13 @@ class MainActivity : ComponentActivity() {
                                 hyperPerfState = hyperPerfState,
                                 onNavigateHyperLab = {
                                     navController.navigate(ROUTE_HYPER_PERF_LAB) { launchSingleTop = true }
-                                }
+                                },
+                                onOpenTutorialCenter = {
+                                    viewModel.openTutorialModal(TutorialModalType.TUTORIAL_CENTER)
+                                },
+                                showSpotlightCoachmarks = activeTutorialModal == TutorialModalType.HOME_SPOTLIGHT,
+                                onCompleteSpotlightCoachmarks = viewModel::completeHomeSpotlight,
+                                onSelectTutorialLanguage = viewModel::setTutorialLanguage
                             )
                         }
 
@@ -440,6 +510,9 @@ class MainActivity : ComponentActivity() {
                             enterTransition = { fadeIn(tween(340)) },
                             exitTransition = { fadeOut(tween(220)) }
                         ) {
+                            LaunchedEffect(Unit) {
+                                viewModel.markXGameSpaceVisited()
+                            }
                             TurboXGamingPanel(
                                 settings = settings,
                                 telemetry = telemetry,
@@ -502,7 +575,10 @@ class MainActivity : ComponentActivity() {
                                 onNavigateHyperLab = {
                                     navController.navigate(ROUTE_HYPER_PERF_LAB) { launchSingleTop = true }
                                 },
-                                onPlayUiSfx = viewModel::playXSpaceUiFeedback
+                                onPlayUiSfx = viewModel::playXSpaceUiFeedback,
+                                autoShowXSpaceTour = prefsLoaded && !settings.hasCompletedXSpaceTour,
+                                onCompleteXSpaceTour = viewModel::completeXSpaceTour,
+                                onSelectTutorialLanguage = viewModel::setTutorialLanguage
                             )
                         }
 
@@ -566,7 +642,21 @@ class MainActivity : ComponentActivity() {
                                 onLaunchAfkDimmer = { viewModel.setAfkDimmerActive(true) },
                                 onOpenHyperLab = {
                                     navController.navigate(ROUTE_HYPER_PERF_LAB) { launchSingleTop = true }
-                                }
+                                },
+                                onReplayOnboarding = {
+                                    viewModel.openTutorialModal(TutorialModalType.WELCOME_ONBOARDING)
+                                },
+                                onOpenHomeSpotlight = {
+                                    navController.popBackStack(ROUTE_LAUNCHER, inclusive = false)
+                                    viewModel.openTutorialModal(TutorialModalType.HOME_SPOTLIGHT)
+                                },
+                                onOpenXSpaceTour = {
+                                    viewModel.openTutorialModal(TutorialModalType.XSPACE_TOUR)
+                                },
+                                onOpenHudGuide = {
+                                    viewModel.openTutorialModal(TutorialModalType.FLOATING_HUD_GUIDE)
+                                },
+                                onStarterMissionAction = handleStarterMissionAction
                             )
                         }
 
@@ -643,7 +733,8 @@ class MainActivity : ComponentActivity() {
                                 onToggleOverlaySurfaceVote = viewModel::toggleOverlaySurfaceVote,
                                 onToggleAdpfContinuousGuard = viewModel::toggleAdpfContinuousGuard,
                                 onToggleGameChecklistStep = viewModel::toggleGame120HzChecklistStep,
-                                onOpenGameBatterySettings = viewModel::openGameBatterySettings
+                                onOpenGameBatterySettings = viewModel::openGameBatterySettings,
+                                onSelectTutorialLanguage = viewModel::setTutorialLanguage
                             )
                         }
                     }
@@ -896,6 +987,76 @@ class MainActivity : ComponentActivity() {
                         onContinue = { viewModel.confirmSuperPerfWarningDialog(this@MainActivity) },
                         onCancel = viewModel::dismissSuperPerfWarningDialog
                     )
+
+                    // Bilingual Tutorial System Modals (Features 1, 4, 5, 8, 9, 10)
+                    when (activeTutorialModal) {
+                        TutorialModalType.WELCOME_ONBOARDING -> {
+                            WelcomeOnboardingDialog(
+                                language = settings.tutorialLanguage,
+                                onSelectLanguage = viewModel::setTutorialLanguage,
+                                onComplete = viewModel::completeWelcomeTutorial,
+                                onOpenMissions = {
+                                    viewModel.completeWelcomeTutorial()
+                                    viewModel.openTutorialModal(TutorialModalType.STARTER_MISSIONS)
+                                }
+                            )
+                        }
+                        TutorialModalType.XSPACE_TOUR -> {
+                            XSpaceTourDialog(
+                                language = settings.tutorialLanguage,
+                                onSelectLanguage = viewModel::setTutorialLanguage,
+                                onComplete = viewModel::completeXSpaceTour
+                            )
+                        }
+                        TutorialModalType.FLOATING_HUD_GUIDE -> {
+                            FloatingHudGuideDialog(
+                                language = settings.tutorialLanguage,
+                                onSelectLanguage = viewModel::setTutorialLanguage,
+                                onTryFloatingHud = {
+                                    viewModel.markFloatingHudTested()
+                                    viewModel.dismissTutorialModal()
+                                    viewModel.openInAppOverlay()
+                                },
+                                onDismiss = {
+                                    viewModel.markFloatingHudTested()
+                                    viewModel.dismissTutorialModal()
+                                }
+                            )
+                        }
+                        TutorialModalType.STARTER_MISSIONS -> {
+                            StarterMissionsDialog(
+                                missions = TutorialCatalog.buildStarterMissions(settings, permissions),
+                                language = settings.tutorialLanguage,
+                                onSelectLanguage = viewModel::setTutorialLanguage,
+                                onMissionAction = handleStarterMissionAction,
+                                onDismiss = viewModel::dismissTutorialModal
+                            )
+                        }
+                        TutorialModalType.TUTORIAL_CENTER -> {
+                            TutorialCenterDialog(
+                                settings = settings,
+                                permissions = permissions,
+                                onSelectLanguage = viewModel::setTutorialLanguage,
+                                onReplayOnboarding = {
+                                    viewModel.openTutorialModal(TutorialModalType.WELCOME_ONBOARDING)
+                                },
+                                onOpenHomeSpotlight = {
+                                    navController.popBackStack(ROUTE_LAUNCHER, inclusive = false)
+                                    viewModel.openTutorialModal(TutorialModalType.HOME_SPOTLIGHT)
+                                },
+                                onOpenXSpaceTour = {
+                                    viewModel.openTutorialModal(TutorialModalType.XSPACE_TOUR)
+                                },
+                                onOpenHudGuide = {
+                                    viewModel.openTutorialModal(TutorialModalType.FLOATING_HUD_GUIDE)
+                                },
+                                onMissionAction = handleStarterMissionAction,
+                                onDismiss = viewModel::dismissTutorialModal
+                            )
+                        }
+                        TutorialModalType.HOME_SPOTLIGHT,
+                        TutorialModalType.NONE -> Unit
+                    }
 
                     // First-Launch Required Permissions Onboarding Screen
                     AnimatedVisibility(

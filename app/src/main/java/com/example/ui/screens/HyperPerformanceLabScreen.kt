@@ -40,7 +40,10 @@ import com.example.data.HyperPerfUiState
 import com.example.data.InstalledAppInfo
 import com.example.data.PerGameEngineProfile
 import com.example.data.PerformanceEngineStatus
+import com.example.data.TutorialLanguage
 import com.example.ui.components.BandwidthGuardCard
+import com.example.ui.components.ContextualHelpIconButton
+import com.example.ui.components.ContextualTipDialog
 import com.example.ui.components.FrameStabilityAndThermalCards
 import com.example.ui.components.InGame120HzAssistantCard
 import com.example.ui.components.OverlaySurfaceAndAdpfCard
@@ -53,6 +56,7 @@ import com.example.ui.components.TurboXTopBar
 import com.example.ui.components.WifiLockAndDnsCard
 import com.example.ui.theme.CyberBorder
 import com.example.ui.theme.CyberSlate
+import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.LocalTurboAccent
 import com.example.ui.theme.ObsidianVoid
 import com.example.ui.theme.RajdhaniFontFamily
@@ -104,10 +108,12 @@ fun HyperPerformanceLabScreen(
     onToggleOverlaySurfaceVote: (Boolean) -> Unit = {},
     onToggleAdpfContinuousGuard: (Boolean) -> Unit = {},
     onToggleGameChecklistStep: (String, String) -> Unit = { _, _ -> },
-    onOpenGameBatterySettings: (String?) -> Unit = {}
+    onOpenGameBatterySettings: (String?) -> Unit = {},
+    onSelectTutorialLanguage: (TutorialLanguage) -> Unit = {}
 ) {
     val accent = LocalTurboAccent.current.accent
     var selectedTab by remember { mutableStateOf(HyperLabTab.PROFILES_SHADER) }
+    var showLabTipDialog by remember { mutableStateOf(false) }
     val scrollState = rememberScrollState()
 
     LaunchedEffect(selectedTab) {
@@ -142,6 +148,12 @@ fun HyperPerformanceLabScreen(
                         maxLines = 1
                     )
                 }
+                ContextualHelpIconButton(
+                    contentDescription = "Hyper Lab Tips",
+                    onClick = { showLabTipDialog = true },
+                    tint = ElectricCyan,
+                    modifier = Modifier.testTag("hyper_lab_help_btn")
+                )
             }
 
             Row(
@@ -294,6 +306,15 @@ fun HyperPerformanceLabScreen(
                     }
                 }
             }
+        }
+
+        if (showLabTipDialog) {
+            ContextualTipDialog(
+                tipId = "hyper_lab_intro",
+                language = settings.tutorialLanguage,
+                onSelectLanguage = onSelectTutorialLanguage,
+                onDismiss = { showLabTipDialog = false }
+            )
         }
     }
 }

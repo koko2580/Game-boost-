@@ -55,8 +55,10 @@ import com.example.data.InstalledAppInfo
 import com.example.data.PerformanceEngineStatus
 import com.example.data.PermissionStatus
 import com.example.data.TelemetryHistorySample
+import com.example.data.TutorialLanguage
 import com.example.data.XSpacePreset
 import com.example.ui.components.ProToolkitStudioTab
+import com.example.ui.components.XSpaceTourDialog
 import com.example.ui.components.XGameBottomCommandBar
 import com.example.ui.components.XGameCenterGameplayFrame
 import com.example.ui.components.XGameControlsRightPanel
@@ -129,8 +131,12 @@ fun TurboXGamingPanel(
     onToggleSystemRefreshLock: (Boolean) -> Unit = {},
     onToggleXSpaceUiSound: () -> Unit = {},
     onNavigateHyperLab: () -> Unit = {},
-    onPlayUiSfx: (Boolean) -> Unit = {}
+    onPlayUiSfx: (Boolean) -> Unit = {},
+    autoShowXSpaceTour: Boolean = false,
+    onCompleteXSpaceTour: () -> Unit = {},
+    onSelectTutorialLanguage: (TutorialLanguage) -> Unit = {}
 ) {
+    var showTourDialog by remember(autoShowXSpaceTour) { mutableStateOf(autoShowXSpaceTour) }
     var clockText by remember {
         mutableStateOf(SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date()))
     }
@@ -237,6 +243,10 @@ fun TurboXGamingPanel(
                     onNavigateSettings = {
                         onPlayUiSfx(false)
                         onNavigateSettings()
+                    },
+                    onOpenTour = {
+                        onPlayUiSfx(false)
+                        showTourDialog = true
                     }
                 )
 
@@ -428,6 +438,17 @@ fun TurboXGamingPanel(
                         )
                     }
                 }
+            }
+
+            if (showTourDialog) {
+                XSpaceTourDialog(
+                    language = settings.tutorialLanguage,
+                    onSelectLanguage = onSelectTutorialLanguage,
+                    onComplete = {
+                        showTourDialog = false
+                        onCompleteXSpaceTour()
+                    }
+                )
             }
         }
     }

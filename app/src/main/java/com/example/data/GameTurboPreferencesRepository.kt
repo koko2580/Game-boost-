@@ -147,6 +147,13 @@ class GameTurboPreferencesRepository(private val context: Context) {
         val OVERLAY_SURFACE_VOTE_ENABLED = booleanPreferencesKey("r120_overlay_surface_vote_enabled")
         val ADPF_CONTINUOUS_GUARD_ENABLED = booleanPreferencesKey("r120_adpf_continuous_guard_enabled")
         val GAME_120HZ_CHECKLIST_JSON = stringPreferencesKey("r120_game_checklist_json")
+        val TUTORIAL_LANGUAGE = stringPreferencesKey("tut_language")
+        val HAS_COMPLETED_WELCOME_TUTORIAL = booleanPreferencesKey("tut_welcome_completed")
+        val HAS_COMPLETED_HOME_SPOTLIGHT = booleanPreferencesKey("tut_home_spotlight_completed")
+        val HAS_COMPLETED_XSPACE_TOUR = booleanPreferencesKey("tut_xspace_tour_completed")
+        val HAS_VISITED_XGAME_SPACE = booleanPreferencesKey("tut_visited_xspace")
+        val HAS_TESTED_FLOATING_HUD = booleanPreferencesKey("tut_tested_floating_hud")
+        val SHOW_STARTER_MISSIONS_CARD = booleanPreferencesKey("tut_show_starter_missions")
     }
 
     val settingsFlow: Flow<GameTurboSettings> = context.dataStore.data.map { prefs ->
@@ -302,6 +309,13 @@ class GameTurboPreferencesRepository(private val context: Context) {
             prefs[Keys.OVERLAY_SURFACE_VOTE_ENABLED] = updated.overlaySurfaceVoteEnabled
             prefs[Keys.ADPF_CONTINUOUS_GUARD_ENABLED] = updated.adpfContinuousGuardEnabled
             prefs[Keys.GAME_120HZ_CHECKLIST_JSON] = updated.game120HzChecklistJson
+            prefs[Keys.TUTORIAL_LANGUAGE] = updated.tutorialLanguage.name
+            prefs[Keys.HAS_COMPLETED_WELCOME_TUTORIAL] = updated.hasCompletedWelcomeTutorial
+            prefs[Keys.HAS_COMPLETED_HOME_SPOTLIGHT] = updated.hasCompletedHomeSpotlight
+            prefs[Keys.HAS_COMPLETED_XSPACE_TOUR] = updated.hasCompletedXSpaceTour
+            prefs[Keys.HAS_VISITED_XGAME_SPACE] = updated.hasVisitedXGameSpace
+            prefs[Keys.HAS_TESTED_FLOATING_HUD] = updated.hasTestedFloatingHud
+            prefs[Keys.SHOW_STARTER_MISSIONS_CARD] = updated.showStarterMissionsCard
         }
     }
 
@@ -450,7 +464,14 @@ class GameTurboPreferencesRepository(private val context: Context) {
             systemRefreshRestoreSnapshot = prefs[Keys.SYS_REFRESH_RESTORE_SNAPSHOT] ?: "",
             overlaySurfaceVoteEnabled = prefs[Keys.OVERLAY_SURFACE_VOTE_ENABLED] ?: true,
             adpfContinuousGuardEnabled = prefs[Keys.ADPF_CONTINUOUS_GUARD_ENABLED] ?: true,
-            game120HzChecklistJson = prefs[Keys.GAME_120HZ_CHECKLIST_JSON] ?: ""
+            game120HzChecklistJson = prefs[Keys.GAME_120HZ_CHECKLIST_JSON] ?: "",
+            tutorialLanguage = enumOrDefault(prefs[Keys.TUTORIAL_LANGUAGE], TutorialLanguage.MYANMAR),
+            hasCompletedWelcomeTutorial = prefs[Keys.HAS_COMPLETED_WELCOME_TUTORIAL] ?: false,
+            hasCompletedHomeSpotlight = prefs[Keys.HAS_COMPLETED_HOME_SPOTLIGHT] ?: false,
+            hasCompletedXSpaceTour = prefs[Keys.HAS_COMPLETED_XSPACE_TOUR] ?: false,
+            hasVisitedXGameSpace = prefs[Keys.HAS_VISITED_XGAME_SPACE] ?: false,
+            hasTestedFloatingHud = prefs[Keys.HAS_TESTED_FLOATING_HUD] ?: false,
+            showStarterMissionsCard = prefs[Keys.SHOW_STARTER_MISSIONS_CARD] ?: true
         )
     }
 

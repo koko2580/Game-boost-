@@ -211,6 +211,9 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
 
     private val _superPerfPendingActivateAfterWarning = MutableStateFlow(false)
 
+    private val _activeTutorialModal = MutableStateFlow(com.example.data.TutorialModalType.NONE)
+    val activeTutorialModal: StateFlow<com.example.data.TutorialModalType> = _activeTutorialModal.asStateFlow()
+
     private var lastPingMs: Int? = null
     private var lastJitterMs: Int? = null
     private var lastFrameNanos: Long = 0L
@@ -2933,6 +2936,53 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
             }
         }
     }
+
+    // region Bilingual Tutorial System (Features 1, 4, 5, 7, 8, 9, 10)
+    fun openTutorialModal(type: com.example.data.TutorialModalType) {
+        _activeTutorialModal.value = type
+    }
+
+    fun dismissTutorialModal() {
+        _activeTutorialModal.value = com.example.data.TutorialModalType.NONE
+    }
+
+    fun setTutorialLanguage(language: com.example.data.TutorialLanguage) {
+        updateSettings { it.copy(tutorialLanguage = language) }
+    }
+
+    fun completeWelcomeTutorial() {
+        if (_activeTutorialModal.value == com.example.data.TutorialModalType.WELCOME_ONBOARDING) {
+            _activeTutorialModal.value = com.example.data.TutorialModalType.NONE
+        }
+        updateSettings { it.copy(hasCompletedWelcomeTutorial = true) }
+    }
+
+    fun completeHomeSpotlight() {
+        if (_activeTutorialModal.value == com.example.data.TutorialModalType.HOME_SPOTLIGHT) {
+            _activeTutorialModal.value = com.example.data.TutorialModalType.NONE
+        }
+        updateSettings { it.copy(hasCompletedHomeSpotlight = true) }
+    }
+
+    fun completeXSpaceTour() {
+        if (_activeTutorialModal.value == com.example.data.TutorialModalType.XSPACE_TOUR) {
+            _activeTutorialModal.value = com.example.data.TutorialModalType.NONE
+        }
+        updateSettings { it.copy(hasCompletedXSpaceTour = true, hasVisitedXGameSpace = true) }
+    }
+
+    fun markXGameSpaceVisited() {
+        if (!settings.value.hasVisitedXGameSpace) {
+            updateSettings { it.copy(hasVisitedXGameSpace = true) }
+        }
+    }
+
+    fun markFloatingHudTested() {
+        if (!settings.value.hasTestedFloatingHud) {
+            updateSettings { it.copy(hasTestedFloatingHud = true) }
+        }
+    }
+    // endregion
 
     override fun onCleared() {
         super.onCleared()

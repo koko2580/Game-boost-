@@ -36,6 +36,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Add
@@ -192,7 +193,8 @@ internal fun XGameTopStatusBar(
     onAddTurboTime: () -> Unit,
     onNavigateAddApps: () -> Unit,
     onNavigatePermissions: () -> Unit,
-    onNavigateSettings: () -> Unit
+    onNavigateSettings: () -> Unit,
+    onOpenTour: () -> Unit = {}
 ) {
     val badgeShape = CutCornerShape(topStart = 8.dp, bottomEnd = 8.dp, topEnd = 2.dp, bottomStart = 2.dp)
     val minsRemaining = (remainingTurboSeconds / 60L).coerceAtLeast(0L)
@@ -329,6 +331,14 @@ internal fun XGameTopStatusBar(
                 compact = tightVertical,
                 onClick = onToggleUiSound,
                 modifier = Modifier.testTag("xgame_sfx_toggle_btn")
+            )
+            XGameHeaderIconBtn(
+                icon = Icons.AutoMirrored.Rounded.HelpOutline,
+                description = "X-Game Space Tour",
+                tint = ElectricCyan,
+                compact = tightVertical,
+                onClick = onOpenTour,
+                modifier = Modifier.testTag("xgame_tour_help_btn")
             )
             XGameHeaderIconBtn(Icons.Rounded.Add, "Add Games", TextPrimary, tightVertical, onNavigateAddApps)
             XGameHeaderIconBtn(

@@ -84,10 +84,13 @@ import com.example.data.PermissionStatus
 import com.example.data.StorageRamHealthSnapshot
 import com.example.data.WallpaperTheme
 import com.example.security.SecurityAuditReport
+import com.example.ui.components.ContextualHelpIconButton
+import com.example.ui.components.ContextualTipDialog
 import com.example.ui.components.CrosshairAndMistouchCard
 import com.example.ui.components.FootstepsAudioProCard
 import com.example.ui.components.HolographicGaugeRing
 import com.example.ui.components.StoragePressureCleanerCard
+import com.example.ui.components.TutorialCenterContent
 import com.example.ui.components.TurboXTopBar
 import com.example.ui.components.cpuModeColor
 import com.example.ui.components.rememberTurboFlingBehavior
@@ -117,6 +120,7 @@ private enum class SettingsCategory(val title: String) {
     CONTROL_PANEL("HUD Handle"),
     GAME_PANEL("Overlay Style"),
     OTHER("Advanced"),
+    TUTORIAL_GUIDE("Tutorial & Guide"),
     ABOUT("About & Security")
 }
 
@@ -143,7 +147,12 @@ fun SettingsScreen(
     onRefreshStorageHealth: () -> Unit = {},
     onRunPreLaunchStorageClean: () -> Unit = {},
     onLaunchAfkDimmer: () -> Unit = {},
-    onOpenHyperLab: () -> Unit = {}
+    onOpenHyperLab: () -> Unit = {},
+    onReplayOnboarding: () -> Unit = {},
+    onOpenHomeSpotlight: () -> Unit = {},
+    onOpenXSpaceTour: () -> Unit = {},
+    onOpenHudGuide: () -> Unit = {},
+    onStarterMissionAction: (String) -> Unit = {}
 ) {
     val accent = LocalTurboAccent.current.accent
     val turboFling = rememberTurboFlingBehavior()
@@ -326,7 +335,12 @@ fun SettingsScreen(
                                     onRefreshStorageHealth = onRefreshStorageHealth,
                                     onRunPreLaunchStorageClean = onRunPreLaunchStorageClean,
                                     onLaunchAfkDimmer = onLaunchAfkDimmer,
-                                    onOpenHyperLab = onOpenHyperLab
+                                    onOpenHyperLab = onOpenHyperLab,
+                                    onReplayOnboarding = onReplayOnboarding,
+                                    onOpenHomeSpotlight = onOpenHomeSpotlight,
+                                    onOpenXSpaceTour = onOpenXSpaceTour,
+                                    onOpenHudGuide = onOpenHudGuide,
+                                    onStarterMissionAction = onStarterMissionAction
                                 )
                             }
                         }
@@ -413,7 +427,12 @@ fun SettingsScreen(
                                 onRefreshStorageHealth = onRefreshStorageHealth,
                                 onRunPreLaunchStorageClean = onRunPreLaunchStorageClean,
                                 onLaunchAfkDimmer = onLaunchAfkDimmer,
-                                onOpenHyperLab = onOpenHyperLab
+                                onOpenHyperLab = onOpenHyperLab,
+                                onReplayOnboarding = onReplayOnboarding,
+                                onOpenHomeSpotlight = onOpenHomeSpotlight,
+                                onOpenXSpaceTour = onOpenXSpaceTour,
+                                onOpenHudGuide = onOpenHudGuide,
+                                onStarterMissionAction = onStarterMissionAction
                             )
                         }
                     }
@@ -444,8 +463,15 @@ private fun SettingsCategoryDetail(
     onRefreshStorageHealth: () -> Unit,
     onRunPreLaunchStorageClean: () -> Unit,
     onLaunchAfkDimmer: () -> Unit,
-    onOpenHyperLab: () -> Unit
+    onOpenHyperLab: () -> Unit,
+    onReplayOnboarding: () -> Unit,
+    onOpenHomeSpotlight: () -> Unit,
+    onOpenXSpaceTour: () -> Unit,
+    onOpenHudGuide: () -> Unit,
+    onStarterMissionAction: (String) -> Unit
 ) {
+    var activeTipId by remember { mutableStateOf<String?>(null) }
+
     when (category) {
         SettingsCategory.DISTURBANCE -> {
             Column {
@@ -493,6 +519,30 @@ private fun SettingsCategoryDetail(
 
         SettingsCategory.PRO_SUITE -> {
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "PRO AIM & AUDIO SUITE",
+                        style = MaterialTheme.typography.labelLarge.copy(fontFamily = RajdhaniFontFamily),
+                        color = ElectricCyan
+                    )
+                    Row {
+                        ContextualHelpIconButton(
+                            contentDescription = "Crosshair & Guard Tip",
+                            onClick = { activeTipId = "pro_aim_guard" },
+                            modifier = Modifier.testTag("tip_pro_aim_guard")
+                        )
+                        ContextualHelpIconButton(
+                            contentDescription = "Audio EQ Tip",
+                            onClick = { activeTipId = "pro_audio_eq" },
+                            tint = EmeraldBright,
+                            modifier = Modifier.testTag("tip_pro_audio_eq")
+                        )
+                    }
+                }
                 CrosshairAndMistouchCard(
                     settings = settings,
                     accentColor = LocalTurboAccent.current.accent,
@@ -547,18 +597,29 @@ private fun SettingsCategoryDetail(
 
         SettingsCategory.PERFORMANCE -> {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Button(
-                    onClick = onOpenHyperLab,
-                    colors = ButtonDefaults.buttonColors(containerColor = ElectricCyan, contentColor = ObsidianVoid),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .minimumInteractiveComponentSize()
-                        .testTag("settings_open_hyper_lab_btn")
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text(
-                        text = "OPEN HYPER-PERFORMANCE LAB (10 NEW TOOLS)",
-                        fontFamily = RajdhaniFontFamily,
-                        fontWeight = FontWeight.Bold
+                    Button(
+                        onClick = onOpenHyperLab,
+                        colors = ButtonDefaults.buttonColors(containerColor = ElectricCyan, contentColor = ObsidianVoid),
+                        modifier = Modifier
+                            .weight(1f)
+                            .minimumInteractiveComponentSize()
+                            .testTag("settings_open_hyper_lab_btn")
+                    ) {
+                        Text(
+                            text = "OPEN HYPER-PERFORMANCE LAB (10 TOOLS)",
+                            fontFamily = RajdhaniFontFamily,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    ContextualHelpIconButton(
+                        contentDescription = "Hyper-Performance Lab Tip",
+                        onClick = { activeTipId = "hyper_lab_intro" },
+                        modifier = Modifier.testTag("tip_hyper_lab_intro")
                     )
                 }
                 PerformanceSettingsSection(
@@ -573,6 +634,23 @@ private fun SettingsCategoryDetail(
 
         SettingsCategory.RAM -> {
             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "STORAGE & MEMORY GUARD",
+                        style = MaterialTheme.typography.labelLarge.copy(fontFamily = RajdhaniFontFamily),
+                        color = EmeraldBright
+                    )
+                    ContextualHelpIconButton(
+                        contentDescription = "Storage Pressure Guard Tip",
+                        onClick = { activeTipId = "storage_pressure" },
+                        tint = EmeraldBright,
+                        modifier = Modifier.testTag("tip_storage_pressure")
+                    )
+                }
                 StoragePressureCleanerCard(
                     health = storageHealth,
                     telemetry = telemetry,
@@ -601,25 +679,77 @@ private fun SettingsCategoryDetail(
         }
 
         SettingsCategory.CONTROL_PANEL -> {
-            ControlPanelSettingSection(
-                selectedLayout = settings.controlPanelLayout,
-                onSelectLayout = { layout -> onUpdateSettings { it.copy(controlPanelLayout = layout) } },
-                selectedPillStyle = settings.floatingPillStyle,
-                onSelectPillStyle = { style -> onUpdateSettings { it.copy(floatingPillStyle = style) } },
-                radialWheelEnabled = settings.radialOverlayWheelEnabled,
-                onToggleRadialWheel = { enabled -> onUpdateSettings { it.copy(radialOverlayWheelEnabled = enabled) } }
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "HUD HANDLE & PILL",
+                        style = MaterialTheme.typography.labelLarge.copy(fontFamily = RajdhaniFontFamily),
+                        color = ElectricCyan
+                    )
+                    ContextualHelpIconButton(
+                        contentDescription = "HUD Handle Tip",
+                        onClick = { activeTipId = "overlay_hud_handle" },
+                        modifier = Modifier.testTag("tip_overlay_hud_handle")
+                    )
+                }
+                ControlPanelSettingSection(
+                    selectedLayout = settings.controlPanelLayout,
+                    onSelectLayout = { layout -> onUpdateSettings { it.copy(controlPanelLayout = layout) } },
+                    selectedPillStyle = settings.floatingPillStyle,
+                    onSelectPillStyle = { style -> onUpdateSettings { it.copy(floatingPillStyle = style) } },
+                    radialWheelEnabled = settings.radialOverlayWheelEnabled,
+                    onToggleRadialWheel = { enabled -> onUpdateSettings { it.copy(radialOverlayWheelEnabled = enabled) } }
+                )
+            }
         }
 
         SettingsCategory.GAME_PANEL -> {
-            GamePanelStyleSection(
-                selectedStyle = settings.gamePanelStyle,
-                onSelectStyle = { style -> onUpdateSettings { it.copy(gamePanelStyle = style) } }
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "OVERLAY SKINS",
+                        style = MaterialTheme.typography.labelLarge.copy(fontFamily = RajdhaniFontFamily),
+                        color = ElectricCyan
+                    )
+                    ContextualHelpIconButton(
+                        contentDescription = "Overlay Skins Tip",
+                        onClick = { activeTipId = "overlay_panel_skins" },
+                        modifier = Modifier.testTag("tip_overlay_panel_skins")
+                    )
+                }
+                GamePanelStyleSection(
+                    selectedStyle = settings.gamePanelStyle,
+                    onSelectStyle = { style -> onUpdateSettings { it.copy(gamePanelStyle = style) } }
+                )
+            }
         }
 
         SettingsCategory.OTHER -> {
             Column {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "ADVANCED CONTROLS",
+                        style = MaterialTheme.typography.labelLarge.copy(fontFamily = RajdhaniFontFamily),
+                        color = ElectricCyan
+                    )
+                    ContextualHelpIconButton(
+                        contentDescription = "X-Space Intro & Audio Tip",
+                        onClick = { activeTipId = "xspace_intro_tips" },
+                        modifier = Modifier.testTag("tip_xspace_intro_tips")
+                    )
+                }
                 SettingToggleRow(
                     title = "Notification mute mode",
                     checked = settings.notificationMuteMode,
@@ -689,6 +819,19 @@ private fun SettingsCategoryDetail(
             }
         }
 
+        SettingsCategory.TUTORIAL_GUIDE -> {
+            TutorialCenterContent(
+                settings = settings,
+                permissions = permissions,
+                onSelectLanguage = { lang -> onUpdateSettings { it.copy(tutorialLanguage = lang) } },
+                onReplayOnboarding = onReplayOnboarding,
+                onOpenHomeSpotlight = onOpenHomeSpotlight,
+                onOpenXSpaceTour = onOpenXSpaceTour,
+                onOpenHudGuide = onOpenHudGuide,
+                onMissionAction = onStarterMissionAction
+            )
+        }
+
         SettingsCategory.ABOUT -> {
             AboutAppSection(
                 telemetry = telemetry,
@@ -696,6 +839,15 @@ private fun SettingsCategoryDetail(
                 onOpenPermissions = onOpenPermissions
             )
         }
+    }
+
+    if (activeTipId != null) {
+        ContextualTipDialog(
+            tipId = activeTipId,
+            language = settings.tutorialLanguage,
+            onSelectLanguage = { lang -> onUpdateSettings { it.copy(tutorialLanguage = lang) } },
+            onDismiss = { activeTipId = null }
+        )
     }
 }
 

@@ -344,7 +344,15 @@ data class GameTurboSettings(
     val systemRefreshRestoreSnapshot: String = "",
     val overlaySurfaceVoteEnabled: Boolean = true,
     val adpfContinuousGuardEnabled: Boolean = true,
-    val game120HzChecklistJson: String = ""
+    val game120HzChecklistJson: String = "",
+    // Bilingual Tutorial System (Features 1, 4, 5, 7, 8, 9, 10)
+    val tutorialLanguage: TutorialLanguage = TutorialLanguage.MYANMAR,
+    val hasCompletedWelcomeTutorial: Boolean = false,
+    val hasCompletedHomeSpotlight: Boolean = false,
+    val hasCompletedXSpaceTour: Boolean = false,
+    val hasVisitedXGameSpace: Boolean = false,
+    val hasTestedFloatingHud: Boolean = false,
+    val showStarterMissionsCard: Boolean = true
 )
 
 const val AD_REWARD_DURATION_MS: Long = 3_600_000L // 1 hour per ad

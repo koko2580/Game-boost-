@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import android.graphics.BitmapFactory
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -20,6 +21,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -53,6 +55,7 @@ import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Analytics
 import androidx.compose.material.icons.rounded.BatteryChargingFull
@@ -81,22 +84,30 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.SpanStyle
@@ -120,6 +131,8 @@ import com.example.data.InstalledAppInfo
 import com.example.data.PermissionStatus
 import com.example.data.StorageRamHealthSnapshot
 import com.example.data.TelemetryHistorySample
+import com.example.data.TutorialCatalog
+import com.example.data.TutorialLanguage
 import com.example.data.WallpaperTheme
 import com.example.ui.components.EsportsTurbineRotor
 import com.example.ui.components.HoldToBoostLaunchButton
@@ -131,6 +144,7 @@ import com.example.ui.components.ProTacticalLaunchStrip
 import com.example.ui.components.ProToolkitStudioTab
 import com.example.ui.components.QuickDrawGesturePill
 import com.example.ui.components.QuickDrawToolDockSheet
+import com.example.ui.components.SpotlightCoachmarkOverlay
 import com.example.ui.components.ThermalAmbientState
 import com.example.ui.components.ThermalZoneBadge
 import com.example.ui.components.TurboXLogoMark
@@ -193,12 +207,30 @@ fun LauncherHomeScreen(
     telemetryHistory: List<TelemetryHistorySample> = emptyList(),
     onHoldBoostAndLaunch: () -> Unit = onStartPlay,
     hyperPerfState: HyperPerfUiState = HyperPerfUiState(),
-    onNavigateHyperLab: () -> Unit = {}
+    onNavigateHyperLab: () -> Unit = {},
+    onOpenTutorialCenter: () -> Unit = {},
+    showSpotlightCoachmarks: Boolean = false,
+    onCompleteSpotlightCoachmarks: () -> Unit = {},
+    onSelectTutorialLanguage: (TutorialLanguage) -> Unit = {}
 ) {
     val palette = LocalTurboAccent.current
     var selectedBottomTab by remember { mutableIntStateOf(0) } // 0 = Cockpit, 1 = Telemetry
     var showWallpaperDialog by remember { mutableStateOf(false) }
     var showQuickDrawDock by remember { mutableStateOf(false) }
+    val spotlightBounds = remember { mutableStateMapOf<String, Rect>() }
+    var homeContainerOffsetInRoot by remember { mutableStateOf(Offset.Zero) }
+    var homeContainerHeightPx by remember { mutableFloatStateOf(0f) }
+    var spotlightStepIndex by remember(showSpotlightCoachmarks) { mutableIntStateOf(0) }
+    var isWideLayout by remember { mutableStateOf(false) }
+    val portraitCockpitScrollState = rememberScrollState()
+    val wideHeroScrollState = rememberScrollState()
+
+    LaunchedEffect(showSpotlightCoachmarks) {
+        if (showSpotlightCoachmarks) {
+            selectedBottomTab = 0
+            wideHeroScrollState.animateScrollTo(0)
+        }
+    }
 
     var currentClock by remember { mutableStateOf(formatClock()) }
     LaunchedEffect(Unit) {
@@ -282,6 +314,12 @@ fun LauncherHomeScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .onGloballyPositioned { coords ->
+                if (coords.isAttached) {
+                    homeContainerOffsetInRoot = coords.positionInRoot()
+                    homeContainerHeightPx = coords.size.height.toFloat()
+                }
+            }
             .background(
                 Brush.verticalGradient(
                     colors = listOf(
@@ -320,6 +358,9 @@ fun LauncherHomeScreen(
             val isCompactHeight = maxHeight < 500.dp
             val inlineHeaderTabs = isWide && isCompactHeight
             val showHeaderClock = maxWidth >= 740.dp || !inlineHeaderTabs
+            LaunchedEffect(isWide) {
+                isWideLayout = isWide
+            }
 
             Column(modifier = Modifier.fillMaxSize()) {
                 // ORIGINAL TURBO X HEADER BAR
@@ -425,7 +466,12 @@ fun LauncherHomeScreen(
                                 badgeDotColor = palette.accent,
                                 compact = true,
                                 onClick = onNavigateXGameSpace,
-                                testTag = "tab_x_game_space"
+                                testTag = "tab_x_game_space",
+                                modifier = Modifier.onGloballyPositioned { coords ->
+                                    if (coords.isAttached) {
+                                        spotlightBounds["x_game_space"] = coords.boundsInRoot()
+                                    }
+                                }
                             )
                         }
 
@@ -444,6 +490,14 @@ fun LauncherHomeScreen(
                             compact = isCompactHeight,
                             onClick = { showWallpaperDialog = true },
                             testTag = "wallpaper_button"
+                        )
+                        HeaderCircleButton(
+                            icon = Icons.AutoMirrored.Rounded.HelpOutline,
+                            description = "Tutorials & Starter Missions",
+                            badgeDotColor = if (settings.hasCompletedWelcomeTutorial && settings.addedGamePackages.isNotEmpty() && settings.totalBoostCount > 0) null else CyberAmber,
+                            compact = isCompactHeight,
+                            onClick = onOpenTutorialCenter,
+                            testTag = "tutorial_center_button"
                         )
                         HeaderCircleButton(
                             icon = Icons.Rounded.Settings,
@@ -531,7 +585,13 @@ fun LauncherHomeScreen(
                                             label = "Add Games",
                                             compact = isCompactHeight,
                                             onClick = onNavigateAddApps,
-                                            modifier = Modifier.fillMaxWidth()
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .onGloballyPositioned { coords ->
+                                                    if (coords.isAttached) {
+                                                        spotlightBounds["add_game"] = coords.boundsInRoot()
+                                                    }
+                                                }
                                         )
                                     }
 
@@ -547,7 +607,7 @@ fun LauncherHomeScreen(
                                             modifier = Modifier
                                                 .weight(1f)
                                                 .fillMaxHeight()
-                                                .verticalScroll(rememberScrollState()),
+                                                .verticalScroll(wideHeroScrollState),
                                             contentAlignment = Alignment.Center
                                         ) {
                                             CockpitHeroCard(
@@ -563,6 +623,11 @@ fun LauncherHomeScreen(
                                                 onBoostRam = onBoostRam,
                                                 onRunPingTest = onRunPingTest,
                                                 onAddGames = onNavigateAddApps,
+                                                oneTapButtonModifier = Modifier.onGloballyPositioned { coords ->
+                                                    if (coords.isAttached) {
+                                                        spotlightBounds["one_tap_boost"] = coords.boundsInRoot()
+                                                    }
+                                                },
                                                 modifier = Modifier.fillMaxWidth()
                                             )
                                         }
@@ -576,7 +641,12 @@ fun LauncherHomeScreen(
                                             onStartPlay = onStartPlay,
                                             onHoldBoostAndLaunch = onHoldBoostAndLaunch,
                                             onOpenSuperPerf = onNavigateSuperPerf,
-                                            onOpenHyperLab = onNavigateHyperLab
+                                            onOpenHyperLab = onNavigateHyperLab,
+                                            launchButtonModifier = Modifier.onGloballyPositioned { coords ->
+                                                if (coords.isAttached) {
+                                                    spotlightBounds["reactor_launch"] = coords.boundsInRoot()
+                                                }
+                                            }
                                         )
                                     }
                                 }
@@ -585,7 +655,7 @@ fun LauncherHomeScreen(
                                 Column(
                                     modifier = Modifier
                                         .fillMaxSize()
-                                        .verticalScroll(rememberScrollState(), flingBehavior = rememberTurboFlingBehavior())
+                                        .verticalScroll(portraitCockpitScrollState, flingBehavior = rememberTurboFlingBehavior())
                                         .padding(horizontal = 16.dp, vertical = 4.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -603,6 +673,11 @@ fun LauncherHomeScreen(
                                         onBoostRam = onBoostRam,
                                         onRunPingTest = onRunPingTest,
                                         onAddGames = onNavigateAddApps,
+                                        oneTapButtonModifier = Modifier.onGloballyPositioned { coords ->
+                                            if (coords.isAttached) {
+                                                spotlightBounds["one_tap_boost"] = coords.boundsInRoot()
+                                            }
+                                        },
                                         modifier = Modifier
                                             .widthIn(max = 520.dp)
                                             .fillMaxWidth()
@@ -617,6 +692,11 @@ fun LauncherHomeScreen(
                                         onHoldBoostAndLaunch = onHoldBoostAndLaunch,
                                         onOpenSuperPerf = onNavigateSuperPerf,
                                         onOpenHyperLab = onNavigateHyperLab,
+                                        launchButtonModifier = Modifier.onGloballyPositioned { coords ->
+                                            if (coords.isAttached) {
+                                                spotlightBounds["reactor_launch"] = coords.boundsInRoot()
+                                            }
+                                        },
                                         modifier = Modifier
                                             .widthIn(max = 520.dp)
                                             .fillMaxWidth()
@@ -630,7 +710,14 @@ fun LauncherHomeScreen(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                                     ) {
-                                        AddGameSquareButton(onClick = onNavigateAddApps)
+                                        AddGameSquareButton(
+                                            onClick = onNavigateAddApps,
+                                            modifier = Modifier.onGloballyPositioned { coords ->
+                                                if (coords.isAttached) {
+                                                    spotlightBounds["add_game"] = coords.boundsInRoot()
+                                                }
+                                            }
+                                        )
                                         if (addedGames.isEmpty()) {
                                             val emptyDeckShape = CutCornerShape(topStart = 12.dp, bottomEnd = 12.dp, topEnd = 4.dp, bottomStart = 4.dp)
                                             Box(
@@ -681,6 +768,11 @@ fun LauncherHomeScreen(
                                         modifier = Modifier
                                             .widthIn(max = 520.dp)
                                             .fillMaxWidth()
+                                            .onGloballyPositioned { coords ->
+                                                if (coords.isAttached) {
+                                                    spotlightBounds["quick_draw_pill"] = coords.boundsInRoot()
+                                                }
+                                            }
                                     )
 
                                     Spacer(modifier = Modifier.height(2.dp))
@@ -791,7 +883,13 @@ fun LauncherHomeScreen(
                                 compact = isCompactHeight,
                                 onClick = onNavigateXGameSpace,
                                 testTag = "tab_x_game_space",
-                                modifier = Modifier.weight(1f)
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .onGloballyPositioned { coords ->
+                                        if (coords.isAttached) {
+                                            spotlightBounds["x_game_space"] = coords.boundsInRoot()
+                                        }
+                                    }
                             )
                         }
                     }
@@ -832,6 +930,47 @@ fun LauncherHomeScreen(
             onOpenProStudio = onOpenProStudio,
             onOpenHyperLab = onNavigateHyperLab
         )
+
+        // #2 Interactive Spotlight Coachmarks over Live Home Screen Controls
+        val activeSpotlightSteps = remember(isWideLayout) {
+            TutorialCatalog.homeSpotlightSteps.filter { step ->
+                !isWideLayout || step.targetId != "quick_draw_pill"
+            }
+        }
+        LaunchedEffect(showSpotlightCoachmarks, spotlightStepIndex, isWideLayout) {
+            if (showSpotlightCoachmarks && !isWideLayout) {
+                val activeStep = activeSpotlightSteps.getOrNull(spotlightStepIndex) ?: return@LaunchedEffect
+                withFrameNanos { }
+                val targetRect = spotlightBounds[activeStep.targetId]
+                if (targetRect != null && homeContainerHeightPx > 0f) {
+                    val localTop = targetRect.top - homeContainerOffsetInRoot.y
+                    val localBottom = targetRect.bottom - homeContainerOffsetInRoot.y
+                    val safeBottom = homeContainerHeightPx - 140f
+                    val safeTop = 100f
+                    if (localBottom > safeBottom) {
+                        portraitCockpitScrollState.animateScrollBy(localBottom - safeBottom + 48f)
+                    } else if (localTop < safeTop && portraitCockpitScrollState.value > 0) {
+                        portraitCockpitScrollState.animateScrollBy(localTop - safeTop - 48f)
+                    }
+                }
+            }
+        }
+        if (showSpotlightCoachmarks) {
+            BackHandler(enabled = true) {
+                onCompleteSpotlightCoachmarks()
+            }
+        }
+        SpotlightCoachmarkOverlay(
+            visible = showSpotlightCoachmarks,
+            steps = activeSpotlightSteps,
+            currentStepIndex = spotlightStepIndex,
+            targetBoundsMap = spotlightBounds,
+            containerOffsetInRoot = homeContainerOffsetInRoot,
+            language = settings.tutorialLanguage,
+            onSelectLanguage = onSelectTutorialLanguage,
+            onStepSelected = { spotlightStepIndex = it },
+            onComplete = onCompleteSpotlightCoachmarks
+        )
     }
 
     if (showWallpaperDialog) {
@@ -867,6 +1006,7 @@ private fun CockpitHeroCard(
     onBoostRam: () -> Unit,
     onRunPingTest: () -> Unit,
     onAddGames: () -> Unit,
+    oneTapButtonModifier: Modifier = Modifier,
     modifier: Modifier = Modifier
 ) {
     val targetHz = maxOf(settings.frameRateTarget, settings.fpsGameTarget)
@@ -982,7 +1122,7 @@ private fun CockpitHeroCard(
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
-                modifier = Modifier
+                modifier = oneTapButtonModifier
                     .testTag("hero_quick_boost_btn")
                     .height(if (compact) 30.dp else 48.dp)
                     .clip(oneTapShape)
@@ -1397,7 +1537,8 @@ private fun HeaderCircleButton(
     badgeDotColor: Color? = null,
     compact: Boolean = false,
     onClick: () -> Unit,
-    testTag: String
+    testTag: String,
+    modifier: Modifier = Modifier
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
@@ -1408,7 +1549,7 @@ private fun HeaderCircleButton(
     )
 
     Box(
-        modifier = Modifier
+        modifier = modifier
             .minimumInteractiveComponentSize()
             .scale(scale)
             .testTag(testTag)
@@ -1691,6 +1832,7 @@ private fun StartPlayButtonCluster(
     onHoldBoostAndLaunch: () -> Unit = onStartPlay,
     onOpenSuperPerf: () -> Unit = {},
     onOpenHyperLab: () -> Unit = {},
+    launchButtonModifier: Modifier = Modifier,
     modifier: Modifier = Modifier
 ) {
     val hasTime = remainingTurboSeconds > 0L
@@ -1708,7 +1850,7 @@ private fun StartPlayButtonCluster(
             fullWidth = fullWidth,
             onInstantLaunch = onStartPlay,
             onHoldBoostAndLaunch = onHoldBoostAndLaunch,
-            modifier = if (fullWidth) Modifier.fillMaxWidth() else Modifier
+            modifier = launchButtonModifier.then(if (fullWidth) Modifier.fillMaxWidth() else Modifier)
         )
         Text(
             text = if (hasTime) {
