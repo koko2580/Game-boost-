@@ -23,6 +23,7 @@ import android.net.wifi.WifiManager
 import android.os.BatteryManager
 import android.os.Build
 import android.os.Process
+import android.os.storage.StorageManager
 import android.provider.Settings
 import android.util.LruCache
 import android.Manifest
@@ -666,5 +667,27 @@ class SystemHardwareController(private val context: Context) {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         runCatching { context.startActivity(webIntent) }
+    }
+
+    /**
+     * Play-policy-compliant OS deep cache & storage cleanup shortcut.
+     * Uses StorageManager.ACTION_MANAGE_STORAGE (API 25+) with fallback to Internal Storage Settings.
+     */
+    fun openSystemStorageCleanup(): Boolean {
+        val candidates = buildList {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N_MR1) {
+                add(Intent(StorageManager.ACTION_MANAGE_STORAGE))
+            }
+            add(Intent(Settings.ACTION_INTERNAL_STORAGE_SETTINGS))
+        }
+        val pm = context.packageManager
+        for (intent in candidates) {
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            val resolved = runCatching { intent.resolveActivity(pm) }.getOrNull()
+            if (resolved != null && runCatching { context.startActivity(intent); true }.getOrDefault(false)) {
+                return true
+            }
+        }
+        return false
     }
 }

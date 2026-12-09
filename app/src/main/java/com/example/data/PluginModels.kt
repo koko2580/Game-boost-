@@ -10,13 +10,34 @@ enum class TurboPluginId(val id: String) {
     FOOTSTEPS_AUDIO("footsteps_audio"),
     EDGE_SHIELD("edge_shield"),
     THERMAL_GUARD("thermal_guard"),
-    AFK_SAVER("afk_saver");
+    AFK_SAVER("afk_saver"),
+    DEEP_RAM_SWEEPER("deep_ram_sweeper"),
+    DEEP_CACHE_CLEANER("deep_cache_cleaner"),
+    AUTO_PREGAME_FLUSH("auto_pregame_flush"),
+    PING_BANDWIDTH_CLEANER("ping_bandwidth_cleaner"),
+    THERMAL_BG_FLUSH("thermal_bg_flush");
+
+    fun isDeepBooster(): Boolean = when (this) {
+        DEEP_RAM_SWEEPER,
+        DEEP_CACHE_CLEANER,
+        AUTO_PREGAME_FLUSH,
+        PING_BANDWIDTH_CLEANER,
+        THERMAL_BG_FLUSH -> true
+        else -> false
+    }
 
     companion object {
         val DEFAULT_ENABLED_IDS: Set<String> = setOf(
             THERMAL_GUARD.id,
-            MOBA_TIMERS.id
+            MOBA_TIMERS.id,
+            DEEP_RAM_SWEEPER.id,
+            DEEP_CACHE_CLEANER.id
         )
+
+        val DEEP_BOOSTER_IDS: Set<String> = entries
+            .filter { it.isDeepBooster() }
+            .map { it.id }
+            .toSet()
     }
 }
 
@@ -25,7 +46,8 @@ data class TurboPluginSpec(
     val title: TutorialBilingualText,
     val description: TutorialBilingualText,
     val badge: TutorialBilingualText,
-    val accentHex: Long
+    val accentHex: Long,
+    val isDeepBooster: Boolean = pluginId.isDeepBooster()
 ) {
     val id: String get() = pluginId.id
 }
@@ -51,6 +73,71 @@ data class ImportedPluginSetup(
 object PluginCatalog {
 
     val plugins: List<TurboPluginSpec> = listOf(
+        TurboPluginSpec(
+            pluginId = TurboPluginId.DEEP_RAM_SWEEPER,
+            title = TutorialBilingualText(
+                my = "RAM & App လေးတာ ရှင်းလင်းစက်",
+                en = "Deep RAM & Heavy-App Sweeper"
+            ),
+            description = TutorialBilingualText(
+                my = "နောက်ကွယ်မှာ RAM စားနေတဲ့ App တွေကို ရှင်းထုတ်ပြီး လေးနေတဲ့ App တွေကို တစ်ချက်တည်း စစ်ပေးမည်",
+                en = "Trims background RAM hogs and lets you force-stop heavy apps in 1 tap"
+            ),
+            badge = TutorialBilingualText("DEEP", "DEEP"),
+            accentHex = 0xFF00E5FFL
+        ),
+        TurboPluginSpec(
+            pluginId = TurboPluginId.DEEP_CACHE_CLEANER,
+            title = TutorialBilingualText(
+                my = "ဖုန်း Cache & Storage ရှင်းလင်းစက်",
+                en = "Deep Cache & Storage Cleaner"
+            ),
+            description = TutorialBilingualText(
+                my = "အမှိုက် Cache ဖိုင်တွေကို ရှင်းပေးပြီး Android System Storage Cleaner ကိုပါ တိုက်ရိုက်ဖွင့်ပေးမည်",
+                en = "Purges temp & shader caches and opens Android Storage Manager for deep cleanup"
+            ),
+            badge = TutorialBilingualText("CLEAN", "CLEAN"),
+            accentHex = 0xFF00E676L
+        ),
+        TurboPluginSpec(
+            pluginId = TurboPluginId.AUTO_PREGAME_FLUSH,
+            title = TutorialBilingualText(
+                my = "ဂိမ်းမဝင်ခင် Auto Deep Boost",
+                en = "Auto Pre-Game Deep Flush"
+            ),
+            description = TutorialBilingualText(
+                my = "Play နှိပ်တိုင်း RAM, Cache နဲ့ Shader တွေကို အလိုအလျောက် ရှင်းပြီးမှ ဂိမ်းဖွင့်ပေးမည်",
+                en = "Automatically flushes RAM, clears caches & warms shaders every time you launch a game"
+            ),
+            badge = TutorialBilingualText("AUTO", "AUTO"),
+            accentHex = 0xFFFFB300L
+        ),
+        TurboPluginSpec(
+            pluginId = TurboPluginId.PING_BANDWIDTH_CLEANER,
+            title = TutorialBilingualText(
+                my = "Ping & နောက်ကွယ်အင်တာနက် ထိန်းစက်",
+                en = "Background Data & Ping Cleaner"
+            ),
+            description = TutorialBilingualText(
+                my = "Wi-Fi Low-Latency Lock ဖွင့်ပေးပြီး နောက်ကွယ်မှာ အင်တာနက်ဆွဲသုံးနေတဲ့ App တွေကို စစ်ပေးမည်",
+                en = "Locks Wi-Fi Low-Latency mode & scans background apps stealing bandwidth"
+            ),
+            badge = TutorialBilingualText("PING", "PING"),
+            accentHex = 0xFF38BDF8L
+        ),
+        TurboPluginSpec(
+            pluginId = TurboPluginId.THERMAL_BG_FLUSH,
+            title = TutorialBilingualText(
+                my = "ဖုန်းပူလာရင် Auto ဝန်လျှော့ရှင်းစက်",
+                en = "Thermal Background Load Flush"
+            ),
+            description = TutorialBilingualText(
+                my = "ဖုန်းအပူချိန် 40.5°C ကျော်လာတာနဲ့ နောက်ကွယ်ဝန်တွေကို အလိုအလျောက် ရှင်းချပေးမည်",
+                en = "Auto-flushes background apps & caches whenever battery heat crosses 40.5°C"
+            ),
+            badge = TutorialBilingualText("HEAT", "HEAT"),
+            accentHex = 0xFFFF5252L
+        ),
         TurboPluginSpec(
             pluginId = TurboPluginId.AIM_RETICLE,
             title = TutorialBilingualText(
@@ -133,10 +220,26 @@ object PluginCatalog {
 
     val quickPacks: List<PluginQuickPack> = listOf(
         PluginQuickPack(
+            id = "pack_deep_boost",
+            title = TutorialBilingualText("ဖုန်းတစ်ခုလုံး ရှင်း+Boost", "Deep Phone Clean Pack"),
+            subtitle = TutorialBilingualText("RAM • Cache • Ping • Heat", "RAM • Cache • Ping • Heat"),
+            pluginIds = setOf(
+                TurboPluginId.DEEP_RAM_SWEEPER.id,
+                TurboPluginId.DEEP_CACHE_CLEANER.id,
+                TurboPluginId.AUTO_PREGAME_FLUSH.id,
+                TurboPluginId.PING_BANDWIDTH_CLEANER.id,
+                TurboPluginId.THERMAL_BG_FLUSH.id,
+                TurboPluginId.THERMAL_GUARD.id
+            ),
+            accentHex = 0xFF00E676L
+        ),
+        PluginQuickPack(
             id = "pack_fps",
             title = TutorialBilingualText("FPS / Shooter Pack", "FPS / Shooter Pack"),
             subtitle = TutorialBilingualText("PUBG • CODM • Free Fire", "PUBG • CODM • Free Fire"),
             pluginIds = setOf(
+                TurboPluginId.DEEP_RAM_SWEEPER.id,
+                TurboPluginId.AUTO_PREGAME_FLUSH.id,
                 TurboPluginId.AIM_RETICLE.id,
                 TurboPluginId.FOOTSTEPS_AUDIO.id,
                 TurboPluginId.EDGE_SHIELD.id,
@@ -149,6 +252,8 @@ object PluginCatalog {
             title = TutorialBilingualText("MOBA / Ranked Pack", "MOBA / Ranked Pack"),
             subtitle = TutorialBilingualText("MLBB • Wild Rift • AOV", "MLBB • Wild Rift • AOV"),
             pluginIds = setOf(
+                TurboPluginId.DEEP_RAM_SWEEPER.id,
+                TurboPluginId.PING_BANDWIDTH_CLEANER.id,
                 TurboPluginId.MOBA_TIMERS.id,
                 TurboPluginId.EDGE_SHIELD.id,
                 TurboPluginId.THERMAL_GUARD.id
@@ -161,6 +266,7 @@ object PluginCatalog {
             subtitle = TutorialBilingualText("RPG • Idle • Battery Save", "RPG • Idle • Battery Save"),
             pluginIds = setOf(
                 TurboPluginId.AFK_SAVER.id,
+                TurboPluginId.THERMAL_BG_FLUSH.id,
                 TurboPluginId.THERMAL_GUARD.id
             ),
             accentHex = 0xFF00E676L

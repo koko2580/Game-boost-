@@ -1,5 +1,6 @@
 package com.example
 
+import android.os.Looper
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -13,6 +14,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
+import androidx.test.core.app.ApplicationProvider
 import com.example.data.CpuMode
 import com.example.data.CrosshairStyle
 import com.example.data.EqPreset
@@ -22,6 +24,9 @@ import com.example.data.HardwareTelemetry
 import com.example.data.PermissionStatus
 import com.example.data.PluginCatalog
 import com.example.data.PluginShareCodec
+import com.example.data.RamHogAppInfo
+import com.example.data.StoragePressureLevel
+import com.example.data.StorageRamHealthSnapshot
 import com.example.data.TurboPluginId
 import com.example.data.TutorialLanguage
 import com.example.ui.components.GamePanelOverlayContent
@@ -29,7 +34,12 @@ import com.example.ui.components.OverlayCallbacks
 import com.example.ui.screens.LauncherHomeScreen
 import com.example.ui.screens.PluginsHubScreen
 import com.example.ui.theme.TurboGameXTheme
+import com.example.viewmodel.GameTurboViewModel
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -37,6 +47,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
@@ -65,7 +76,7 @@ class PluginsSystemTest {
         assertEquals(setOf(TurboPluginId.AIM_RETICLE.id, TurboPluginId.EDGE_SHIELD.id), decoded!!.enabledPlugins)
         assertEquals(CpuMode.ACCELERATION, decoded.cpuMode)
         assertEquals(GamePanelStyle.APEX_HOLO, decoded.gamePanelStyle)
-        assertEquals(CrosshairStyle.CROSS_DOT, decoded.crosshairStyle)
+        assertEquals(CrosshairStyle.RETICLE, decoded.crosshairStyle)
         assertEquals(EqPreset.FPS_FOOTSTEPS, decoded.eqPreset)
         assertEquals(true, decoded.edgeMistouchGuard)
         assertEquals(true, decoded.frameDropProtectionEnabled)
@@ -158,9 +169,134 @@ class PluginsSystemTest {
             }
         }
         composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("plugins_deep_clean_now_btn").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("plugins_lazy_list")
+            .performScrollToNode(hasTestTag("plugin_pack_pack_deep_boost"))
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("plugin_pack_pack_deep_boost").assertIsDisplayed()
         composeTestRule.onNodeWithTag("plugin_pack_pack_fps").assertIsDisplayed()
         composeTestRule.onNodeWithTag("plugin_pack_pack_moba").assertIsDisplayed()
         composeTestRule.onNodeWithTag("plugin_pack_pack_afk").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(sdk = [36], qualifiers = "w360dp-h800dp")
+    fun `deep booster plugins catalog round trip hero clean action storage shortcut and ram hog stop work cleanly`() {
+        val deepIds = TurboPluginId.DEEP_BOOSTER_IDS
+        assertEquals(5, deepIds.size)
+        val deepPack = PluginCatalog.quickPacks.first { it.id == "pack_deep_boost" }
+        assertTrue(deepPack.pluginIds.containsAll(deepIds))
+
+        val exportedDeep = PluginShareCodec.exportSetup(GameTurboSettings(enabledPluginIds = deepIds))
+        val importedDeep = PluginShareCodec.importSetup(exportedDeep)
+        assertNotNull(importedDeep)
+        assertEquals(deepIds, importedDeep!!.enabledPlugins)
+
+        var runAllCount = 0
+        var runPluginId: String? = null
+        var openStorageCount = 0
+        var forceStopPkg: String? = null
+
+        composeTestRule.setContent {
+            TurboGameXTheme {
+                PluginsHubScreen(
+                    settings = GameTurboSettings(
+                        tutorialLanguage = TutorialLanguage.ENGLISH,
+                        enabledPluginIds = deepIds,
+                        lastFreedMb = 180,
+                        lastStorageFreedKb = 2048L
+                    ),
+                    statusMessage = null,
+                    onTogglePlugin = {},
+                    onApplyQuickPack = {},
+                    onExportSetupCode = { exportedDeep },
+                    onImportSetupCode = { true },
+                    onSelectLanguage = {},
+                    onOpenProStudio = {},
+                    onLaunchAfkDimmer = {},
+                    onDismissStatus = {},
+                    onBack = {},
+                    telemetry = HardwareTelemetry(ramUsedPercent = 68, batteryTempCelsius = 38.4f),
+                    storageHealth = StorageRamHealthSnapshot(
+                        storageTotalGb = 128f,
+                        storageFreeGb = 18.5f,
+                        pressureLevel = StoragePressureLevel.HEALTHY
+                    ),
+                    ramHogs = listOf(
+                        RamHogAppInfo(
+                            packageName = "com.example.heavyvideo",
+                            appName = "Heavy Video App",
+                            estimatedPssMb = 340,
+                            importanceLabel = "Bg Service",
+                            isProtected = false
+                        )
+                    ),
+                    onRunAllDeepBoosters = { runAllCount++ },
+                    onRunPluginNow = { runPluginId = it },
+                    onOpenSystemStorageCleaner = { openStorageCount++ },
+                    onForceStopRamHog = { forceStopPkg = it }
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("plugins_deep_clean_now_btn").assertIsDisplayed().performClick()
+        assertEquals(1, runAllCount)
+
+        composeTestRule.onNodeWithTag("plugins_lazy_list")
+            .performScrollToNode(hasTestTag("plugin_action_deep_ram_sweeper"))
+        composeTestRule.onNodeWithTag("plugin_action_deep_ram_sweeper").performClick()
+        assertEquals(TurboPluginId.DEEP_RAM_SWEEPER.id, runPluginId)
+
+        composeTestRule.onNodeWithTag("plugins_lazy_list")
+            .performScrollToNode(hasTestTag("plugin_stop_hog_com.example.heavyvideo"))
+        composeTestRule.onNodeWithTag("plugin_stop_hog_com.example.heavyvideo").performClick()
+        assertEquals("com.example.heavyvideo", forceStopPkg)
+
+        composeTestRule.onNodeWithTag("plugins_lazy_list")
+            .performScrollToNode(hasTestTag("plugins_system_storage_btn"))
+        composeTestRule.onNodeWithTag("plugins_system_storage_btn").performClick()
+        assertEquals(1, openStorageCount)
+    }
+
+    @Test
+    @Config(sdk = [36])
+    fun `viewmodel thermal auto flush obeys threshold and cooldown when plugin enabled`() {
+        val app = ApplicationProvider.getApplicationContext<android.app.Application>()
+        val vm = GameTurboViewModel(app)
+        val collector = CoroutineScope(Dispatchers.Default).launch {
+            vm.settings.collect {}
+        }
+
+        fun awaitCondition(predicate: (GameTurboSettings) -> Boolean) {
+            repeat(80) {
+                Shadows.shadowOf(Looper.getMainLooper()).idle()
+                if (predicate(vm.settings.value)) return
+                Thread.sleep(25L)
+            }
+        }
+
+        // Wait until prefs are loaded, then enable THERMAL_BG_FLUSH
+        awaitCondition { it.enabledPluginIds.isNotEmpty() }
+        if (TurboPluginId.THERMAL_BG_FLUSH.id !in vm.settings.value.enabledPluginIds) {
+            vm.togglePlugin(TurboPluginId.THERMAL_BG_FLUSH.id)
+        }
+        awaitCondition { TurboPluginId.THERMAL_BG_FLUSH.id in it.enabledPluginIds }
+
+        // Below threshold -> must not trigger
+        assertFalse(vm.evaluateThermalAutoFlushIfNeeded(tempCelsius = 38.0f, nowMs = 100_000L))
+
+        // At/above 40.5C -> triggers first flush, then respects 45s cooldown
+        assertTrue(vm.evaluateThermalAutoFlushIfNeeded(tempCelsius = 41.2f, nowMs = 100_000L))
+        assertFalse(vm.evaluateThermalAutoFlushIfNeeded(tempCelsius = 42.0f, nowMs = 120_000L))
+        assertTrue(vm.evaluateThermalAutoFlushIfNeeded(tempCelsius = 41.8f, nowMs = 150_000L))
+
+        val beforeBoostCount = vm.settings.value.totalBoostCount
+        vm.runAllActiveDeepBoosters()
+        awaitCondition { it.totalBoostCount > beforeBoostCount }
+        assertTrue(vm.settings.value.totalBoostCount > beforeBoostCount)
+
+        collector.cancel()
     }
 
     @Test

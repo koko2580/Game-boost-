@@ -216,6 +216,7 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
 
     private var lastPingMs: Int? = null
     private var lastJitterMs: Int? = null
+    private var lastThermalFlushAtMs: Long = 0L
     private var lastFrameNanos: Long = 0L
     private var frameCountWindow: Int = 0
     private var windowStartNanos: Long = 0L
@@ -561,6 +562,7 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
                         targetHz = currentSettings.systemRefreshTargetHz
                     )
                 )
+                evaluateThermalAutoFlushIfNeeded(snapshot.batteryTempCelsius)
                 val intervalMs = when {
                     _hyperPerfState.value.selfThrottleYieldActive && currentSettings.selfThrottleInGameEnabled -> 5500L
                     extremeManager.backgroundOptimizer.turboWorkloadsThrottled.value -> 4000L
@@ -2381,11 +2383,13 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
         } else s
         val gameName = addedGames.value.find { it.packageName == pkg }?.appName ?: pkg
         hardware.audioEnhancer.pulseHaptic(true)
-        if (effectiveSettings.wifiLowLatencyLockEnabled) {
+        val wifiPluginActive = com.example.data.TurboPluginId.PING_BANDWIDTH_CLEANER.id in effectiveSettings.enabledPluginIds
+        val preGamePluginActive = com.example.data.TurboPluginId.AUTO_PREGAME_FLUSH.id in effectiveSettings.enabledPluginIds
+        if (effectiveSettings.wifiLowLatencyLockEnabled || wifiPluginActive) {
             val (held, label) = hyperPerfEngine.setWifiLowLatencyLock(true)
             _hyperPerfState.value = _hyperPerfState.value.copy(wifiLockActive = held, wifiLockModeLabel = label)
         }
-        if (effectiveSettings.autoShaderWarmupOnLaunch) {
+        if (effectiveSettings.autoShaderWarmupOnLaunch || preGamePluginActive) {
             val report = withContext(Dispatchers.Default) {
                 hyperPerfEngine.runShaderPreWarmAndArtCheck(pkg)
             }
@@ -2449,7 +2453,32 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
         if (effectiveSettings.disablePowerSavingInGame && hardware.performanceEngine.isBatterySaverActive()) {
             showStatus("Battery Saver detected — disable Power Saving for max FPS")
         }
-        if (effectiveSettings.preventMemoryLeaks || effectiveSettings.smartBackgroundControl || effectiveSettings.increaseCpuPerformance || effectiveSettings.increaseGpuPerformance || effectiveSettings.highPerfFpsControl) {
+        if (preGamePluginActive) {
+            val allPkgs = _installedApps.value.map { it.packageName }
+            val cleanRes = storageCleaner.runPreLaunchClean(
+                protectedPackages = effectiveSettings.addedGamePackages + pkg,
+                allKnownPackages = allPkgs,
+                backgroundLimitIndex = effectiveSettings.backgroundLimitIndex,
+                cacheLimitIndex = effectiveSettings.cacheLimitIndex.coerceAtLeast(1),
+                stepDelayMs = 0L
+            )
+            cleanRes.afterSnapshot?.let { _storageRamHealth.value = it }
+            updateSettings { cur ->
+                cur.copy(
+                    totalBoostCount = cur.totalBoostCount + 1,
+                    lastFreedMb = cleanRes.freedRamMb.coerceAtLeast(cur.lastFreedMb),
+                    lastStorageFreedKb = cleanRes.freedStorageKb,
+                    lastStorageCleanedAtMs = System.currentTimeMillis()
+                )
+            }
+        } else if (
+            effectiveSettings.preventMemoryLeaks ||
+            effectiveSettings.smartBackgroundControl ||
+            effectiveSettings.increaseCpuPerformance ||
+            effectiveSettings.increaseGpuPerformance ||
+            effectiveSettings.highPerfFpsControl ||
+            com.example.data.TurboPluginId.DEEP_RAM_SWEEPER.id in effectiveSettings.enabledPluginIds
+        ) {
             val allPkgs = _installedApps.value.map { it.packageName }
             hardware.performRealMemoryBoost(
                 protectedPackages = effectiveSettings.addedGamePackages + pkg,
@@ -3015,25 +3044,57 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
                 com.example.data.TurboPluginId.THERMAL_GUARD.id -> withIds.copy(
                     frameDropProtectionEnabled = enabling
                 )
+                com.example.data.TurboPluginId.AUTO_PREGAME_FLUSH.id -> withIds.copy(
+                    autoShaderWarmupOnLaunch = enabling
+                )
+                com.example.data.TurboPluginId.PING_BANDWIDTH_CLEANER.id -> withIds.copy(
+                    wifiLowLatencyLockEnabled = enabling,
+                    bandwidthGuardEnabled = enabling
+                )
                 else -> withIds
             }
         }
 
-        if (pluginId == com.example.data.TurboPluginId.FOOTSTEPS_AUDIO.id) {
-            applyAudioProConfig(
-                enabled = enabling,
-                preset = if (enabling) EqPreset.FPS_FOOTSTEPS else EqPreset.OFF,
-                footstepsBoostDb = current.footstepsBoostDb,
-                limiterEnabled = current.audioLimiterEnabled
-            )
-        } else if (pluginId == com.example.data.TurboPluginId.THERMAL_GUARD.id) {
-            toggleFrameDropProtection(enabling)
-        } else if (pluginId == com.example.data.TurboPluginId.EDGE_SHIELD.id) {
-            toggleEdgeMistouchGuard(enabling)
-        } else {
-            val spec = com.example.data.PluginCatalog.plugins.find { it.id == pluginId }
-            val label = spec?.title?.resolve(current.tutorialLanguage) ?: "Plugin"
-            showStatus(if (enabling) "$label ON" else "$label OFF")
+        when (pluginId) {
+            com.example.data.TurboPluginId.FOOTSTEPS_AUDIO.id -> {
+                applyAudioProConfig(
+                    enabled = enabling,
+                    preset = if (enabling) EqPreset.FPS_FOOTSTEPS else EqPreset.OFF,
+                    footstepsBoostDb = current.footstepsBoostDb,
+                    limiterEnabled = current.audioLimiterEnabled
+                )
+            }
+            com.example.data.TurboPluginId.THERMAL_GUARD.id -> toggleFrameDropProtection(enabling)
+            com.example.data.TurboPluginId.EDGE_SHIELD.id -> toggleEdgeMistouchGuard(enabling)
+            com.example.data.TurboPluginId.DEEP_RAM_SWEEPER.id -> {
+                if (enabling) {
+                    refreshRamHogs()
+                    refreshStorageHealth()
+                }
+                val label = com.example.data.PluginCatalog.plugins.find { it.id == pluginId }?.title?.resolve(current.tutorialLanguage) ?: "RAM Sweeper"
+                showStatus(if (enabling) "$label ON" else "$label OFF")
+            }
+            com.example.data.TurboPluginId.DEEP_CACHE_CLEANER.id -> {
+                if (enabling) refreshStorageHealth()
+                val label = com.example.data.PluginCatalog.plugins.find { it.id == pluginId }?.title?.resolve(current.tutorialLanguage) ?: "Cache Cleaner"
+                showStatus(if (enabling) "$label ON" else "$label OFF")
+            }
+            com.example.data.TurboPluginId.PING_BANDWIDTH_CLEANER.id -> {
+                val (held, modeLabel) = hyperPerfEngine.setWifiLowLatencyLock(enabling)
+                val bw = hyperPerfEngine.sampleBandwidthGuard(enabling, current.addedGamePackages)
+                _hyperPerfState.value = _hyperPerfState.value.copy(
+                    wifiLockActive = held,
+                    wifiLockModeLabel = modeLabel,
+                    bandwidthReport = bw
+                )
+                val label = com.example.data.PluginCatalog.plugins.find { it.id == pluginId }?.title?.resolve(current.tutorialLanguage) ?: "Ping Cleaner"
+                showStatus(if (enabling) "$label ON ($modeLabel)" else "$label OFF")
+            }
+            else -> {
+                val spec = com.example.data.PluginCatalog.plugins.find { it.id == pluginId }
+                val label = spec?.title?.resolve(current.tutorialLanguage) ?: "Plugin"
+                showStatus(if (enabling) "$label ON" else "$label OFF")
+            }
         }
     }
 
@@ -3045,6 +3106,9 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
         val hasAudio = com.example.data.TurboPluginId.FOOTSTEPS_AUDIO.id in pack.pluginIds
         val hasShield = com.example.data.TurboPluginId.EDGE_SHIELD.id in pack.pluginIds
         val hasGuard = com.example.data.TurboPluginId.THERMAL_GUARD.id in pack.pluginIds
+        val hasAutoPreGame = com.example.data.TurboPluginId.AUTO_PREGAME_FLUSH.id in pack.pluginIds
+        val hasPingCleaner = com.example.data.TurboPluginId.PING_BANDWIDTH_CLEANER.id in pack.pluginIds
+        val hasRamSweeper = com.example.data.TurboPluginId.DEEP_RAM_SWEEPER.id in pack.pluginIds
         val isAfkPack = pack.id == "pack_afk"
 
         updateSettings { s ->
@@ -3057,14 +3121,296 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
                 effectSoundEnabled = hasAudio || s.effectSoundEnabled,
                 edgeMistouchGuard = hasShield,
                 frameDropProtectionEnabled = hasGuard,
+                autoShaderWarmupOnLaunch = hasAutoPreGame || s.autoShaderWarmupOnLaunch,
+                wifiLowLatencyLockEnabled = hasPingCleaner || s.wifiLowLatencyLockEnabled,
+                bandwidthGuardEnabled = hasPingCleaner || s.bandwidthGuardEnabled,
                 cpuMode = if (isAfkPack) CpuMode.ENERGY_SAVING else s.cpuMode
             )
         }
         if (hasAudio) {
             applyAudioProConfig(true, EqPreset.FPS_FOOTSTEPS, cur.footstepsBoostDb, cur.audioLimiterEnabled)
         }
+        if (hasPingCleaner) {
+            val (held, label) = hyperPerfEngine.setWifiLowLatencyLock(true)
+            val bw = hyperPerfEngine.sampleBandwidthGuard(true, cur.addedGamePackages)
+            _hyperPerfState.value = _hyperPerfState.value.copy(
+                wifiLockActive = held,
+                wifiLockModeLabel = label,
+                bandwidthReport = bw
+            )
+        }
+        if (hasRamSweeper) {
+            refreshRamHogs()
+            refreshStorageHealth()
+        }
         val title = pack.title.resolve(cur.tutorialLanguage)
         showStatus("$title Applied!")
+    }
+
+    fun runDeepBoosterAction(pluginId: String) {
+        hardware.audioEnhancer.pulseHaptic(true)
+        val lang = settings.value.tutorialLanguage
+        viewModelScope.launch {
+            val s = settings.value
+            val allPkgs = _installedApps.value.map { it.packageName }
+            when (pluginId) {
+                com.example.data.TurboPluginId.DEEP_RAM_SWEEPER.id -> {
+                    val res = hardware.performRealMemoryBoost(
+                        protectedPackages = s.addedGamePackages,
+                        allKnownPackages = allPkgs,
+                        backgroundLimitIndex = 2,
+                        cacheLimitIndex = s.cacheLimitIndex.coerceAtLeast(1)
+                    )
+                    val hogs = withContext(Dispatchers.Default) {
+                        hyperPerfEngine.inspectRamHogs(s.addedGamePackages)
+                    }
+                    _hyperPerfState.value = _hyperPerfState.value.copy(ramHogs = hogs, ramHogsScanning = false)
+                    _storageRamHealth.value = storageCleaner.inspectHealth()
+                    updateSettings {
+                        it.copy(
+                            totalBoostCount = it.totalBoostCount + 1,
+                            lastFreedMb = res.freedMb.coerceAtLeast(it.lastFreedMb)
+                        )
+                    }
+                    hardware.audioEnhancer.playTacticalTone()
+                    showStatus(
+                        if (lang == com.example.data.TutorialLanguage.MYANMAR) {
+                            "App ${res.trimmedPackages} ခု ရှင်းပြီး RAM +${res.freedMb} MB ရရှိပါပြီ"
+                        } else {
+                            "Swept ${res.trimmedPackages} bg apps • +${res.freedMb} MB RAM freed"
+                        }
+                    )
+                }
+
+                com.example.data.TurboPluginId.DEEP_CACHE_CLEANER.id -> {
+                    val res = storageCleaner.runPreLaunchClean(
+                        protectedPackages = s.addedGamePackages,
+                        allKnownPackages = allPkgs,
+                        backgroundLimitIndex = s.backgroundLimitIndex,
+                        cacheLimitIndex = 2,
+                        stepDelayMs = 0L
+                    )
+                    res.afterSnapshot?.let { _storageRamHealth.value = it }
+                    updateSettings {
+                        it.copy(
+                            lastFreedMb = res.freedRamMb.coerceAtLeast(it.lastFreedMb),
+                            lastStorageFreedKb = res.freedStorageKb,
+                            lastStorageCleanedAtMs = System.currentTimeMillis()
+                        )
+                    }
+                    hardware.audioEnhancer.playTacticalTone()
+                    showStatus(
+                        if (lang == com.example.data.TutorialLanguage.MYANMAR) {
+                            "Cache ${res.freedStorageKb} KB နှင့် RAM +${res.freedRamMb} MB ရှင်းလင်းပြီးပါပြီ"
+                        } else {
+                            "Deep cleaned ${res.freedStorageKb} KB cache • +${res.freedRamMb} MB RAM"
+                        }
+                    )
+                }
+
+                com.example.data.TurboPluginId.AUTO_PREGAME_FLUSH.id -> {
+                    val pkg = s.selectedGamePackage ?: addedGames.value.firstOrNull()?.packageName
+                    val cleanRes = storageCleaner.runPreLaunchClean(
+                        protectedPackages = s.addedGamePackages,
+                        allKnownPackages = allPkgs,
+                        backgroundLimitIndex = 2,
+                        cacheLimitIndex = 2,
+                        stepDelayMs = 0L
+                    )
+                    val shaderReport = withContext(Dispatchers.Default) {
+                        hyperPerfEngine.runShaderPreWarmAndArtCheck(pkg)
+                    }
+                    cleanRes.afterSnapshot?.let { _storageRamHealth.value = it }
+                    _hyperPerfState.value = _hyperPerfState.value.copy(shaderReport = shaderReport)
+                    updateSettings {
+                        it.copy(
+                            totalBoostCount = it.totalBoostCount + 1,
+                            lastFreedMb = cleanRes.freedRamMb.coerceAtLeast(it.lastFreedMb),
+                            lastStorageFreedKb = cleanRes.freedStorageKb,
+                            lastStorageCleanedAtMs = System.currentTimeMillis()
+                        )
+                    }
+                    hardware.audioEnhancer.playTacticalTone()
+                    showStatus(
+                        if (lang == com.example.data.TutorialLanguage.MYANMAR) {
+                            "ဂိမ်းအတွက် RAM +${cleanRes.freedRamMb} MB & Shader အသင့်ပြင်ပြီးပါပြီ"
+                        } else {
+                            "Pre-Game Flush ready • +${cleanRes.freedRamMb} MB RAM & ${shaderReport.compiledPrograms} shaders"
+                        }
+                    )
+                }
+
+                com.example.data.TurboPluginId.PING_BANDWIDTH_CLEANER.id -> {
+                    val (held, label) = hyperPerfEngine.setWifiLowLatencyLock(true)
+                    val bw = hyperPerfEngine.sampleBandwidthGuard(true, s.addedGamePackages)
+                    if (bw.spikeDetected) {
+                        hardware.performRealMemoryBoost(
+                            protectedPackages = s.addedGamePackages,
+                            allKnownPackages = allPkgs,
+                            backgroundLimitIndex = 1,
+                            cacheLimitIndex = 0
+                        )
+                    }
+                    _hyperPerfState.value = _hyperPerfState.value.copy(
+                        wifiLockActive = held,
+                        wifiLockModeLabel = label,
+                        bandwidthReport = bw
+                    )
+                    updateSettings { it.copy(wifiLowLatencyLockEnabled = true, bandwidthGuardEnabled = true) }
+                    showStatus(
+                        if (lang == com.example.data.TutorialLanguage.MYANMAR) {
+                            "Wi-Fi Ping Lock ဖွင့်ပြီး • ${bw.statusLabel}"
+                        } else {
+                            "Wi-Fi Ping Lock ON • ${bw.statusLabel}"
+                        }
+                    )
+                }
+
+                com.example.data.TurboPluginId.THERMAL_BG_FLUSH.id -> {
+                    lastThermalFlushAtMs = System.currentTimeMillis()
+                    val res = hardware.performRealMemoryBoost(
+                        protectedPackages = s.addedGamePackages,
+                        allKnownPackages = allPkgs,
+                        backgroundLimitIndex = 2,
+                        cacheLimitIndex = 2
+                    )
+                    val hogs = withContext(Dispatchers.Default) {
+                        hyperPerfEngine.inspectRamHogs(s.addedGamePackages)
+                    }
+                    _hyperPerfState.value = _hyperPerfState.value.copy(ramHogs = hogs)
+                    _storageRamHealth.value = storageCleaner.inspectHealth()
+                    updateSettings {
+                        it.copy(
+                            totalBoostCount = it.totalBoostCount + 1,
+                            lastFreedMb = res.freedMb.coerceAtLeast(it.lastFreedMb)
+                        )
+                    }
+                    hardware.audioEnhancer.playTacticalTone()
+                    showStatus(
+                        if (lang == com.example.data.TutorialLanguage.MYANMAR) {
+                            "အပူဝန်လျှော့ပြီး • App ${res.trimmedPackages} ခု ရှင်းလင်းပြီး"
+                        } else {
+                            "Thermal load flushed • ${res.trimmedPackages} bg apps trimmed"
+                        }
+                    )
+                }
+            }
+        }
+    }
+
+    fun runAllActiveDeepBoosters() {
+        hardware.audioEnhancer.pulseHaptic(true)
+        val lang = settings.value.tutorialLanguage
+        viewModelScope.launch {
+            val s = settings.value
+            val allPkgs = _installedApps.value.map { it.packageName }
+            val cleanRes = storageCleaner.runPreLaunchClean(
+                protectedPackages = s.addedGamePackages,
+                allKnownPackages = allPkgs,
+                backgroundLimitIndex = 2,
+                cacheLimitIndex = 2,
+                stepDelayMs = 0L
+            )
+            cleanRes.afterSnapshot?.let { _storageRamHealth.value = it }
+
+            val hogs = withContext(Dispatchers.Default) {
+                hyperPerfEngine.inspectRamHogs(s.addedGamePackages)
+            }
+            var wifiHeld = _hyperPerfState.value.wifiLockActive
+            var wifiLabel = _hyperPerfState.value.wifiLockModeLabel
+            var bwReport = _hyperPerfState.value.bandwidthReport
+            if (com.example.data.TurboPluginId.PING_BANDWIDTH_CLEANER.id in s.enabledPluginIds || s.bandwidthGuardEnabled) {
+                val lockRes = hyperPerfEngine.setWifiLowLatencyLock(true)
+                wifiHeld = lockRes.first
+                wifiLabel = lockRes.second
+                bwReport = hyperPerfEngine.sampleBandwidthGuard(true, s.addedGamePackages)
+            }
+            var shaderReport = _hyperPerfState.value.shaderReport
+            if (com.example.data.TurboPluginId.AUTO_PREGAME_FLUSH.id in s.enabledPluginIds) {
+                val pkg = s.selectedGamePackage ?: addedGames.value.firstOrNull()?.packageName
+                shaderReport = withContext(Dispatchers.Default) {
+                    hyperPerfEngine.runShaderPreWarmAndArtCheck(pkg)
+                }
+            }
+            _hyperPerfState.value = _hyperPerfState.value.copy(
+                ramHogs = hogs,
+                ramHogsScanning = false,
+                wifiLockActive = wifiHeld,
+                wifiLockModeLabel = wifiLabel,
+                bandwidthReport = bwReport,
+                shaderReport = shaderReport
+            )
+            val refreshedTelemetry = withContext(Dispatchers.Default) {
+                hardware.readHardwareTelemetry(
+                    cpuMode = s.cpuMode,
+                    lastPingMs = lastPingMs,
+                    lastJitterMs = lastJitterMs,
+                    actualFps = measuredFps,
+                    frameTimeMs = measuredFrameMs
+                )
+            }
+            _telemetry.value = refreshedTelemetry
+            updateSettings { cur ->
+                cur.copy(
+                    totalBoostCount = cur.totalBoostCount + 1,
+                    lastFreedMb = cleanRes.freedRamMb.coerceAtLeast(cur.lastFreedMb),
+                    lastStorageFreedKb = cleanRes.freedStorageKb,
+                    lastStorageCleanedAtMs = System.currentTimeMillis()
+                )
+            }
+            hardware.audioEnhancer.playTacticalTone()
+            showStatus(
+                if (lang == com.example.data.TutorialLanguage.MYANMAR) {
+                    "Deep Boost ပြီးပါပြီ • RAM +${cleanRes.freedRamMb} MB • Cache ${cleanRes.freedStorageKb} KB • App ${cleanRes.trimmedApps} ခု"
+                } else {
+                    "Deep Boost Done • +${cleanRes.freedRamMb} MB RAM • ${cleanRes.freedStorageKb} KB • ${cleanRes.trimmedApps} apps"
+                }
+            )
+        }
+    }
+
+    fun openSystemStorageCleaner() {
+        adMobManager?.suppressAppOpenTemporarily()
+        val opened = hardware.openSystemStorageCleanup()
+        if (!opened) {
+            val lang = settings.value.tutorialLanguage
+            showStatus(
+                if (lang == com.example.data.TutorialLanguage.MYANMAR) {
+                    "ဖုန်း Settings -> Storage ကို ဖွင့်ပြီး ရှင်းလင်းနိုင်ပါသည်"
+                } else {
+                    "Open Android Settings -> Storage to manage large app caches"
+                }
+            )
+        }
+    }
+
+    internal fun evaluateThermalAutoFlushIfNeeded(
+        tempCelsius: Float,
+        nowMs: Long = System.currentTimeMillis()
+    ): Boolean {
+        val cur = settings.value
+        if (com.example.data.TurboPluginId.THERMAL_BG_FLUSH.id !in cur.enabledPluginIds) return false
+        if (tempCelsius < 40.5f) return false
+        if ((nowMs - lastThermalFlushAtMs) < 45_000L) return false
+
+        lastThermalFlushAtMs = nowMs
+        viewModelScope.launch {
+            val allPkgs = _installedApps.value.map { it.packageName }
+            val res = hardware.performRealMemoryBoost(
+                protectedPackages = cur.addedGamePackages,
+                allKnownPackages = allPkgs,
+                backgroundLimitIndex = 2,
+                cacheLimitIndex = 1
+            )
+            _storageRamHealth.value = storageCleaner.inspectHealth()
+            val msg = if (cur.tutorialLanguage == com.example.data.TutorialLanguage.MYANMAR) {
+                "အပူ ${String.format(java.util.Locale.US, "%.1f", tempCelsius)}°C ကျော်၍ နောက်ကွယ် App ${res.trimmedPackages} ခု Auto ရှင်းလိုက်ပါပြီ"
+            } else {
+                "Thermal Auto-Flush (${String.format(java.util.Locale.US, "%.1f", tempCelsius)}°C) • Trimmed ${res.trimmedPackages} bg apps"
+            }
+            showStatus(msg)
+        }
+        return true
     }
 
     fun exportPluginSetupCode(): String {

@@ -747,6 +747,10 @@ class MainActivity : ComponentActivity() {
                         }
 
                         composable(ROUTE_PLUGINS) {
+                            LaunchedEffect(Unit) {
+                                viewModel.refreshStorageHealth()
+                                viewModel.refreshRamHogs()
+                            }
                             PluginsHubScreen(
                                 settings = settings,
                                 statusMessage = statusMessage,
@@ -758,7 +762,14 @@ class MainActivity : ComponentActivity() {
                                 onOpenProStudio = { tab -> activeProStudioTab = tab },
                                 onLaunchAfkDimmer = { viewModel.setAfkDimmerActive(true) },
                                 onDismissStatus = viewModel::clearStatus,
-                                onBack = { navController.popBackStack() }
+                                onBack = { navController.popBackStack() },
+                                telemetry = telemetry,
+                                storageHealth = storageHealth,
+                                ramHogs = hyperPerfState.ramHogs,
+                                onRunAllDeepBoosters = viewModel::runAllActiveDeepBoosters,
+                                onRunPluginNow = viewModel::runDeepBoosterAction,
+                                onOpenSystemStorageCleaner = viewModel::openSystemStorageCleaner,
+                                onForceStopRamHog = viewModel::openAppForceStopSettings
                             )
                         }
                     }
