@@ -1,0 +1,281 @@
+package com.example
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextInput
+import com.example.data.CpuMode
+import com.example.data.CrosshairStyle
+import com.example.data.EqPreset
+import com.example.data.GamePanelStyle
+import com.example.data.GameTurboSettings
+import com.example.data.HardwareTelemetry
+import com.example.data.PermissionStatus
+import com.example.data.PluginCatalog
+import com.example.data.PluginShareCodec
+import com.example.data.TurboPluginId
+import com.example.data.TutorialLanguage
+import com.example.ui.components.GamePanelOverlayContent
+import com.example.ui.components.OverlayCallbacks
+import com.example.ui.screens.LauncherHomeScreen
+import com.example.ui.screens.PluginsHubScreen
+import com.example.ui.theme.TurboGameXTheme
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+class PluginsSystemTest {
+
+    @get:Rule
+    val composeTestRule = createComposeRule()
+
+    @Test
+    @Config(sdk = [36])
+    fun `plugin share codec round trips setup cleanly and ignores invalid strings`() {
+        val original = GameTurboSettings(
+            enabledPluginIds = setOf(TurboPluginId.AIM_RETICLE.id, TurboPluginId.EDGE_SHIELD.id),
+            cpuMode = CpuMode.ACCELERATION,
+            gamePanelStyle = GamePanelStyle.APEX_HOLO,
+            crosshairStyle = CrosshairStyle.RETICLE,
+            eqPreset = EqPreset.FPS_FOOTSTEPS,
+            edgeMistouchGuard = true,
+            frameDropProtectionEnabled = true
+        )
+        val exported = PluginShareCodec.exportSetup(original)
+        assertTrue(exported.startsWith("TURBOX1:"))
+
+        val decoded = PluginShareCodec.importSetup(exported)
+        assertNotNull(decoded)
+        assertEquals(setOf(TurboPluginId.AIM_RETICLE.id, TurboPluginId.EDGE_SHIELD.id), decoded!!.enabledPlugins)
+        assertEquals(CpuMode.ACCELERATION, decoded.cpuMode)
+        assertEquals(GamePanelStyle.APEX_HOLO, decoded.gamePanelStyle)
+        assertEquals(CrosshairStyle.CROSS_DOT, decoded.crosshairStyle)
+        assertEquals(EqPreset.FPS_FOOTSTEPS, decoded.eqPreset)
+        assertEquals(true, decoded.edgeMistouchGuard)
+        assertEquals(true, decoded.frameDropProtectionEnabled)
+
+        // Unknown / malicious tokens must be rejected safely
+        assertNull(PluginShareCodec.importSetup(""))
+        assertNull(PluginShareCodec.importSetup("not_a_valid_code"))
+        val filtered = PluginShareCodec.importSetup("""{"plugins":["aim_reticle","unknown_malicious_dex"]}""")
+        assertNotNull(filtered)
+        assertEquals(setOf(TurboPluginId.AIM_RETICLE.id), filtered!!.enabledPlugins)
+    }
+
+    @Test
+    @Config(sdk = [36], qualifiers = "w360dp-h800dp")
+    fun `plugins hub renders packs toggles language switch and import dialog in portrait`() {
+        var appliedPackId: String? = null
+        var toggledPluginId: String? = null
+        var importedCode: String? = null
+        var selectedLang = TutorialLanguage.MYANMAR
+
+        val sampleSettings = GameTurboSettings(
+            tutorialLanguage = TutorialLanguage.MYANMAR,
+            enabledPluginIds = TurboPluginId.DEFAULT_ENABLED_IDS
+        )
+        val validExport = PluginShareCodec.exportSetup(
+            sampleSettings.copy(enabledPluginIds = PluginCatalog.quickPacks.first().pluginIds)
+        )
+
+        composeTestRule.setContent {
+            TurboGameXTheme {
+                PluginsHubScreen(
+                    settings = sampleSettings.copy(tutorialLanguage = selectedLang),
+                    statusMessage = null,
+                    onTogglePlugin = { toggledPluginId = it },
+                    onApplyQuickPack = { appliedPackId = it },
+                    onExportSetupCode = { validExport },
+                    onImportSetupCode = { code ->
+                        importedCode = code
+                        true
+                    },
+                    onSelectLanguage = { selectedLang = it },
+                    onOpenProStudio = {},
+                    onLaunchAfkDimmer = {},
+                    onDismissStatus = {},
+                    onBack = {}
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("plugins_hub_screen").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("plugins_lang_ENGLISH").performClick()
+        assertEquals(TutorialLanguage.ENGLISH, selectedLang)
+
+        composeTestRule.onNodeWithTag("plugin_pack_pack_fps").performClick()
+        assertEquals("pack_fps", appliedPackId)
+
+        composeTestRule.onNodeWithTag("plugins_lazy_list")
+            .performScrollToNode(hasTestTag("plugin_toggle_aim_reticle"))
+        composeTestRule.onNodeWithTag("plugin_toggle_aim_reticle").performClick()
+        assertEquals("aim_reticle", toggledPluginId)
+
+        composeTestRule.onNodeWithTag("plugins_lazy_list")
+            .performScrollToNode(hasTestTag("plugins_import_setup_btn"))
+        composeTestRule.onNodeWithTag("plugins_import_setup_btn").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("plugins_import_input").performTextInput(validExport)
+        composeTestRule.onNodeWithTag("plugins_import_apply_btn").performClick()
+        assertEquals(validExport, importedCode)
+    }
+
+    @Test
+    @Config(sdk = [36], qualifiers = "w840dp-h360dp")
+    fun `plugins hub adapts cleanly to landscape handheld viewport`() {
+        composeTestRule.setContent {
+            TurboGameXTheme {
+                PluginsHubScreen(
+                    settings = GameTurboSettings(tutorialLanguage = TutorialLanguage.ENGLISH),
+                    statusMessage = null,
+                    onTogglePlugin = {},
+                    onApplyQuickPack = {},
+                    onExportSetupCode = { "TURBOX1:e30=" },
+                    onImportSetupCode = { true },
+                    onSelectLanguage = {},
+                    onOpenProStudio = {},
+                    onLaunchAfkDimmer = {},
+                    onDismissStatus = {},
+                    onBack = {}
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("plugin_pack_pack_fps").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("plugin_pack_pack_moba").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("plugin_pack_pack_afk").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(sdk = [36], qualifiers = "w840dp-h360dp")
+    fun `apex holo overlay displays plugin timers bar when moba_timers is enabled and hides when disabled`() {
+        var enabledPlugins by mutableStateOf(setOf(TurboPluginId.MOBA_TIMERS.id))
+        composeTestRule.setContent {
+            TurboGameXTheme {
+                GamePanelOverlayContent(
+                    settings = GameTurboSettings(
+                        gamePanelStyle = GamePanelStyle.APEX_HOLO,
+                        enabledPluginIds = enabledPlugins
+                    ),
+                    telemetry = HardwareTelemetry(actualFps = 120, cpuFreqMHz = 2600, ramUsedPercent = 40),
+                    brightnessFraction = 0.7f,
+                    volumeFraction = 0.6f,
+                    autoBrightness = false,
+                    autoRotate = false,
+                    stopwatchSeconds = 0L,
+                    isStopwatchRunning = false,
+                    statusMessage = null,
+                    callbacks = testOverlayCallbacks()
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("Status & Clean").performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onNodeWithTag("overlay_plugin_timers_bar").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("overlay_timer_lord").performClick()
+        composeTestRule.onNodeWithText("3:00").assertIsDisplayed()
+
+        // Disabling MOBA_TIMERS hides the bar cleanly
+        composeTestRule.runOnIdle {
+            enabledPlugins = setOf(TurboPluginId.THERMAL_GUARD.id)
+        }
+        composeTestRule.waitForIdle()
+        assertEquals(0, composeTestRule.onAllNodesWithTag("overlay_plugin_timers_bar").fetchSemanticsNodes().size)
+    }
+
+    @Test
+    @Config(sdk = [36], qualifiers = "w360dp-h800dp")
+    fun `home screen and quick draw dock expose plugins navigation cleanly`() {
+        var pluginsClicks = 0
+        composeTestRule.setContent {
+            TurboGameXTheme {
+                LauncherHomeScreen(
+                    settings = GameTurboSettings(),
+                    telemetry = HardwareTelemetry(),
+                    permissions = PermissionStatus(),
+                    addedGames = emptyList(),
+                    sessionHistory = emptyList(),
+                    remainingTurboSeconds = 1200L,
+                    statusMessage = null,
+                    isOverlayServiceRunning = false,
+                    peekAppIcon = { null },
+                    loadAppIconAsync = { null },
+                    onSelectGame = {},
+                    onStartPlay = {},
+                    onAddTurboTimeClick = {},
+                    onToggleOverlayService = {},
+                    onNavigateAddApps = {},
+                    onNavigateSettings = {},
+                    onNavigatePermissions = {},
+                    onBoostRam = {},
+                    onRunPingTest = {},
+                    onSelectCpuMode = {},
+                    onSelectWallpaperTheme = { _, _ -> },
+                    onDismissStatus = {},
+                    onNavigatePlugins = { pluginsClicks += 1 }
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("open_plugins_btn").performScrollTo().assertIsDisplayed().performClick()
+        assertEquals(1, pluginsClicks)
+
+        composeTestRule.onNodeWithTag("quick_draw_dock_trigger").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("quick_dock_plugins_btn").assertIsDisplayed().performClick()
+        assertEquals(2, pluginsClicks)
+    }
+
+    private fun testOverlayCallbacks(): OverlayCallbacks = OverlayCallbacks(
+        onHomeClick = {},
+        onSettingsClick = {},
+        onGamesClick = {},
+        onPowerExitClick = {},
+        onMinimizeClick = {},
+        onSelectCpuMode = {},
+        onCycleFrameRate = {},
+        onBoostRam = {},
+        onClearCache = {},
+        onPingTest = {},
+        onToggleStopwatch = {},
+        onResetStopwatch = {},
+        onToggleActiveInfo = {},
+        onToggleTurboX = {},
+        onToggleDataPanel = {},
+        onCycleCrosshair = {},
+        onCycleScreenColor = {},
+        onToggleScreenZoom = {},
+        onToggleBackgroundControl = {},
+        onToggleEffectSound = {},
+        onToggleScreenScaling = {},
+        onToggleKeyMap = {},
+        onBrightnessChange = {},
+        onVolumeChange = {},
+        onToggleAutoRotate = {},
+        onToggleAutoBrightness = {},
+        onToggleNoNotifications = {},
+        onToggleDnd = {},
+        onOpenWifi = {},
+        onScreenshotInfo = {},
+        onQuickApp = { _, _ -> }
+    )
+}

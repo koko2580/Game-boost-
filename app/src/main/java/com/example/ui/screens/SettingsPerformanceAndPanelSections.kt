@@ -918,6 +918,7 @@ private fun GamePanelStyleCard(
         GamePanelStyle.ROG_STYLE -> Color(0xFFFF1744)
         GamePanelStyle.XIAOMI_STYLE -> Color(0xFFFFB703)
         GamePanelStyle.REDMAGIC_STYLE -> Color(0xFF00F0FF)
+        GamePanelStyle.APEX_HOLO -> EmeraldBright
     }
     val cardScale by animateFloatAsState(
         targetValue = if (selected) 1.02f else 1f,
@@ -933,6 +934,7 @@ private fun GamePanelStyleCard(
         GamePanelStyle.ROG_STYLE -> CutCornerShape(topStart = 14.dp, bottomEnd = 14.dp, topEnd = 6.dp, bottomStart = 6.dp)
         GamePanelStyle.REDMAGIC_STYLE -> CutCornerShape(12.dp)
         GamePanelStyle.XIAOMI_STYLE -> RoundedCornerShape(18.dp)
+        GamePanelStyle.APEX_HOLO -> CutCornerShape(topStart = 16.dp, bottomEnd = 16.dp, topEnd = 8.dp, bottomStart = 8.dp)
         else -> RoundedCornerShape(12.dp)
     }
 
@@ -1100,6 +1102,57 @@ private fun GamePanelStyleCard(
                             )
                         }
                     }
+                    GamePanelStyle.APEX_HOLO -> {
+                        // Frosted emerald-cyan glass dock + dual waveform + quick-pin bar
+                        val dockRect = Path().apply {
+                            moveTo(w * 0.10f, h * 0.05f)
+                            lineTo(w * 0.58f, h * 0.05f)
+                            lineTo(w * 0.62f, h * 0.14f)
+                            lineTo(w * 0.62f, h * 0.95f)
+                            lineTo(w * 0.05f, h * 0.95f)
+                            lineTo(w * 0.05f, h * 0.15f)
+                            close()
+                        }
+                        drawPath(dockRect, Color(0xFF0B1622))
+                        drawPath(
+                            path = dockRect,
+                            brush = Brush.linearGradient(listOf(EmeraldBright, ElectricCyan)),
+                            style = Stroke(1.7.dp.toPx())
+                        )
+                        // Mini sparkline inside glass card
+                        drawRoundRect(
+                            color = Color(0xFF08101A),
+                            topLeft = Offset(w * 0.10f, h * 0.18f),
+                            size = Size(w * 0.46f, h * 0.28f),
+                            cornerRadius = CornerRadius(4.dp.toPx())
+                        )
+                        val holoWave = Path().apply {
+                            moveTo(w * 0.13f, h * 0.38f)
+                            lineTo(w * 0.22f, h * 0.27f)
+                            lineTo(w * 0.33f, h * 0.33f)
+                            lineTo(w * 0.43f, h * 0.22f)
+                            lineTo(w * 0.53f, h * 0.24f)
+                        }
+                        drawPath(holoWave, EmeraldBright, style = Stroke(1.8.dp.toPx(), cap = StrokeCap.Round))
+                        // 4 Quick-Pin micro pills
+                        for (p in 0 until 4) {
+                            drawRoundRect(
+                                color = if (p == 1) EmeraldBright else Color(0xFF16283B),
+                                topLeft = Offset(w * (0.10f + p * 0.12f), h * 0.52f),
+                                size = Size(w * 0.10f, h * 0.10f),
+                                cornerRadius = CornerRadius(2.dp.toPx())
+                            )
+                        }
+                        // Bottom 2x3 tool grid preview
+                        for (c in 0 until 3) {
+                            drawRoundRect(
+                                color = if (c == 0) ElectricCyan.copy(alpha = 0.7f) else Color(0xFF142233),
+                                topLeft = Offset(w * (0.10f + c * 0.16f), h * 0.68f),
+                                size = Size(w * 0.135f, h * 0.20f),
+                                cornerRadius = CornerRadius(3.dp.toPx())
+                            )
+                        }
+                    }
                 }
             }
             if (selected) {
@@ -1116,7 +1169,11 @@ private fun GamePanelStyleCard(
                             fontSize = 9.sp,
                             fontWeight = FontWeight.Bold
                         ),
-                        color = if (style == GamePanelStyle.REDMAGIC_STYLE || style == GamePanelStyle.XIAOMI_STYLE) Color(0xFF04101A) else Color.White
+                        color = if (
+                            style == GamePanelStyle.REDMAGIC_STYLE ||
+                            style == GamePanelStyle.XIAOMI_STYLE ||
+                            style == GamePanelStyle.APEX_HOLO
+                        ) Color(0xFF04101A) else Color.White
                     )
                 }
             }

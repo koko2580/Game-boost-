@@ -64,6 +64,7 @@ import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Brush
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Dashboard
+import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.NetworkCheck
 import androidx.compose.material.icons.rounded.PhotoLibrary
@@ -211,7 +212,8 @@ fun LauncherHomeScreen(
     onOpenTutorialCenter: () -> Unit = {},
     showSpotlightCoachmarks: Boolean = false,
     onCompleteSpotlightCoachmarks: () -> Unit = {},
-    onSelectTutorialLanguage: (TutorialLanguage) -> Unit = {}
+    onSelectTutorialLanguage: (TutorialLanguage) -> Unit = {},
+    onNavigatePlugins: () -> Unit = {}
 ) {
     val palette = LocalTurboAccent.current
     var selectedBottomTab by remember { mutableIntStateOf(0) } // 0 = Cockpit, 1 = Telemetry
@@ -491,6 +493,16 @@ fun LauncherHomeScreen(
                             onClick = { showWallpaperDialog = true },
                             testTag = "wallpaper_button"
                         )
+                        if (isWide) {
+                            HeaderCircleButton(
+                                icon = Icons.Rounded.Extension,
+                                description = "Turbo Plugins",
+                                badgeDotColor = if (settings.enabledPluginIds.isNotEmpty()) EmeraldActive else null,
+                                compact = isCompactHeight,
+                                onClick = onNavigatePlugins,
+                                testTag = "plugins_button"
+                            )
+                        }
                         HeaderCircleButton(
                             icon = Icons.AutoMirrored.Rounded.HelpOutline,
                             description = "Tutorials & Starter Missions",
@@ -761,6 +773,70 @@ fun LauncherHomeScreen(
                                             .fillMaxWidth()
                                     )
 
+                                    val pluginsCardShape = CutCornerShape(topStart = 10.dp, bottomEnd = 10.dp, topEnd = 4.dp, bottomStart = 4.dp)
+                                    Row(
+                                        modifier = Modifier
+                                            .widthIn(max = 520.dp)
+                                            .fillMaxWidth()
+                                            .testTag("open_plugins_btn")
+                                            .minimumInteractiveComponentSize()
+                                            .clip(pluginsCardShape)
+                                            .background(MidnightSurface.copy(alpha = 0.90f))
+                                            .border(1.dp, EmeraldBright.copy(alpha = 0.55f), pluginsCardShape)
+                                            .clickable { onNavigatePlugins() }
+                                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.weight(1f).padding(end = 8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Extension,
+                                                contentDescription = "Turbo Plugins",
+                                                tint = EmeraldBright,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                            Column {
+                                                Text(
+                                                    text = "TURBO PLUGINS (${settings.enabledPluginIds.size} ACTIVE)",
+                                                    style = MaterialTheme.typography.labelLarge.copy(
+                                                        fontFamily = RajdhaniFontFamily,
+                                                        fontWeight = FontWeight.Bold
+                                                    ),
+                                                    color = TextPrimary,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                Text(
+                                                    text = "1-Tap Game Packs • Boss Timers • Share",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = TextSecondary,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        }
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .background(EmeraldBright.copy(alpha = 0.16f))
+                                                .border(1.dp, EmeraldBright.copy(alpha = 0.7f), RoundedCornerShape(8.dp))
+                                                .padding(horizontal = 10.dp, vertical = 5.dp)
+                                        ) {
+                                            Text(
+                                                text = "OPEN",
+                                                style = MaterialTheme.typography.labelSmall.copy(
+                                                    fontFamily = RajdhaniFontFamily,
+                                                    fontWeight = FontWeight.Bold
+                                                ),
+                                                color = EmeraldBright
+                                            )
+                                        }
+                                    }
+
                                     QuickDrawGesturePill(
                                         accentColor = selectedGameAccent,
                                         onOpenQuickDock = { showQuickDrawDock = true },
@@ -928,7 +1004,8 @@ fun LauncherHomeScreen(
             onRunPingTest = onRunPingTest,
             onToggleOverlay = onToggleOverlayService,
             onOpenProStudio = onOpenProStudio,
-            onOpenHyperLab = onNavigateHyperLab
+            onOpenHyperLab = onNavigateHyperLab,
+            onOpenPlugins = onNavigatePlugins
         )
 
         // #2 Interactive Spotlight Coachmarks over Live Home Screen Controls

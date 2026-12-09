@@ -152,7 +152,8 @@ fun SettingsScreen(
     onOpenHomeSpotlight: () -> Unit = {},
     onOpenXSpaceTour: () -> Unit = {},
     onOpenHudGuide: () -> Unit = {},
-    onStarterMissionAction: (String) -> Unit = {}
+    onStarterMissionAction: (String) -> Unit = {},
+    onOpenPlugins: () -> Unit = {}
 ) {
     val accent = LocalTurboAccent.current.accent
     val turboFling = rememberTurboFlingBehavior()
@@ -340,7 +341,8 @@ fun SettingsScreen(
                                     onOpenHomeSpotlight = onOpenHomeSpotlight,
                                     onOpenXSpaceTour = onOpenXSpaceTour,
                                     onOpenHudGuide = onOpenHudGuide,
-                                    onStarterMissionAction = onStarterMissionAction
+                                    onStarterMissionAction = onStarterMissionAction,
+                                    onOpenPlugins = onOpenPlugins
                                 )
                             }
                         }
@@ -432,7 +434,8 @@ fun SettingsScreen(
                                 onOpenHomeSpotlight = onOpenHomeSpotlight,
                                 onOpenXSpaceTour = onOpenXSpaceTour,
                                 onOpenHudGuide = onOpenHudGuide,
-                                onStarterMissionAction = onStarterMissionAction
+                                onStarterMissionAction = onStarterMissionAction,
+                                onOpenPlugins = onOpenPlugins
                             )
                         }
                     }
@@ -468,7 +471,8 @@ private fun SettingsCategoryDetail(
     onOpenHomeSpotlight: () -> Unit,
     onOpenXSpaceTour: () -> Unit,
     onOpenHudGuide: () -> Unit,
-    onStarterMissionAction: (String) -> Unit
+    onStarterMissionAction: (String) -> Unit,
+    onOpenPlugins: () -> Unit = {}
 ) {
     var activeTipId by remember { mutableStateOf<String?>(null) }
 
@@ -542,6 +546,20 @@ private fun SettingsCategoryDetail(
                             modifier = Modifier.testTag("tip_pro_audio_eq")
                         )
                     }
+                }
+                Button(
+                    onClick = onOpenPlugins,
+                    colors = ButtonDefaults.buttonColors(containerColor = EmeraldBright, contentColor = ObsidianVoid),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .minimumInteractiveComponentSize()
+                        .testTag("settings_open_plugins_btn")
+                ) {
+                    Text(
+                        text = "OPEN TURBO PLUGINS HUB (${settings.enabledPluginIds.size} ACTIVE)",
+                        fontFamily = RajdhaniFontFamily,
+                        fontWeight = FontWeight.Bold
+                    )
                 }
                 CrosshairAndMistouchCard(
                     settings = settings,

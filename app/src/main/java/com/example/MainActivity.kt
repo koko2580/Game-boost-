@@ -101,6 +101,7 @@ import com.example.ui.screens.HyperPerformanceLabScreen
 import com.example.ui.screens.LauncherHomeScreen
 import com.example.ui.screens.PerformanceActions
 import com.example.ui.screens.PermissionsScreen
+import com.example.ui.screens.PluginsHubScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.SuperHighPerformanceScreen
 import com.example.ui.screens.TurboSplashScreen
@@ -126,6 +127,7 @@ private const val ROUTE_X_SPACE_INTRO = "x_space_intro"
 private const val ROUTE_X_GAME_SPACE = "x_game_space"
 private const val ROUTE_SUPER_PERF = PerformanceSessionService.ROUTE_SUPER_PERF
 private const val ROUTE_HYPER_PERF_LAB = "hyper_perf_lab"
+private const val ROUTE_PLUGINS = "plugins"
 
 class MainActivity : ComponentActivity() {
 
@@ -445,7 +447,10 @@ class MainActivity : ComponentActivity() {
                                 },
                                 showSpotlightCoachmarks = activeTutorialModal == TutorialModalType.HOME_SPOTLIGHT,
                                 onCompleteSpotlightCoachmarks = viewModel::completeHomeSpotlight,
-                                onSelectTutorialLanguage = viewModel::setTutorialLanguage
+                                onSelectTutorialLanguage = viewModel::setTutorialLanguage,
+                                onNavigatePlugins = {
+                                    navController.navigate(ROUTE_PLUGINS) { launchSingleTop = true }
+                                }
                             )
                         }
 
@@ -656,7 +661,10 @@ class MainActivity : ComponentActivity() {
                                 onOpenHudGuide = {
                                     viewModel.openTutorialModal(TutorialModalType.FLOATING_HUD_GUIDE)
                                 },
-                                onStarterMissionAction = handleStarterMissionAction
+                                onStarterMissionAction = handleStarterMissionAction,
+                                onOpenPlugins = {
+                                    navController.navigate(ROUTE_PLUGINS) { launchSingleTop = true }
+                                }
                             )
                         }
 
@@ -735,6 +743,22 @@ class MainActivity : ComponentActivity() {
                                 onToggleGameChecklistStep = viewModel::toggleGame120HzChecklistStep,
                                 onOpenGameBatterySettings = viewModel::openGameBatterySettings,
                                 onSelectTutorialLanguage = viewModel::setTutorialLanguage
+                            )
+                        }
+
+                        composable(ROUTE_PLUGINS) {
+                            PluginsHubScreen(
+                                settings = settings,
+                                statusMessage = statusMessage,
+                                onTogglePlugin = viewModel::togglePlugin,
+                                onApplyQuickPack = viewModel::applyPluginBundle,
+                                onExportSetupCode = viewModel::exportPluginSetupCode,
+                                onImportSetupCode = viewModel::importPluginSetupCode,
+                                onSelectLanguage = viewModel::setTutorialLanguage,
+                                onOpenProStudio = { tab -> activeProStudioTab = tab },
+                                onLaunchAfkDimmer = { viewModel.setAfkDimmerActive(true) },
+                                onDismissStatus = viewModel::clearStatus,
+                                onBack = { navController.popBackStack() }
                             )
                         }
                     }

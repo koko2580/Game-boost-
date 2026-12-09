@@ -302,8 +302,8 @@ object TutorialCatalog {
                 "Enable custom Crosshair reticles, Night Vision tint, Footsteps EQ, or OLED AFK Dimmer mid-game."
             ),
             gestureHint = TutorialBilingualText(
-                "Settings → Overlay Style တွင် HUD ဒီဇိုင်း ၅ မျိုး ရွေးနိုင်သည်",
-                "Switch among 5 HUD skins in Settings → Overlay Style"
+                "Settings → Overlay Style တွင် HUD ဒီဇိုင်း ၆ မျိုး ရွေးနိုင်သည်",
+                "Switch among 6 HUD skins in Settings → Overlay Style"
             ),
             accentHex = 0xFF00E676L
         ),
@@ -405,12 +405,12 @@ object TutorialCatalog {
         "overlay_panel_skins" to ContextualTipSpec(
             id = "overlay_panel_skins",
             title = TutorialBilingualText(
-                "5 Esports Overlay Panel Skins",
-                "5 Esports Overlay Panel Skins"
+                "6 Esports Overlay Panel Skins",
+                "6 Esports Overlay Panel Skins"
             ),
             summary = TutorialBilingualText(
-                "Classic, Angled Cyber, Turbo Panel 1.0, Mi Turbo 1.0 နှင့် Black Magic 1.0 ဆိုပြီး In-Game Overlay ဒီဇိုင်း ၅ မျိုးကို ချက်ချင်းပြောင်းလဲသုံးနိုင်ပါတယ်။",
-                "Switch live between Classic, Angled Cyber, Turbo Panel 1.0, Mi Turbo 1.0, and Black Magic 1.0 overlay skins."
+                "Classic, Angled Cyber, Turbo Panel 1.0, Mi Turbo 1.0, Black Magic 1.0 နှင့် Apex Holo 2.0 ဆိုပြီး In-Game Overlay ဒီဇိုင်း ၆ မျိုးကို ချက်ချင်းပြောင်းလဲသုံးနိုင်ပါတယ်။",
+                "Switch live between Classic, Angled Cyber, Turbo Panel 1.0, Mi Turbo 1.0, Black Magic 1.0, and Apex Holo 2.0 overlay skins."
             ),
             proTip = TutorialBilingualText(
                 "Pro Tip: ဖုန်း RAM နည်းပါက Advanced → Low-RAM Overlay Mode ကို ဖွင့်ထားပါ။",

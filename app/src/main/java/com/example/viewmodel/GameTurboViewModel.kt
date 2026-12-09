@@ -2984,6 +2984,135 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
     }
     // endregion
 
+    // region Simple 1-Tap Plugins Hub (User-Friendly Add-ons & Share Setup)
+    fun togglePlugin(pluginId: String) {
+        val current = settings.value
+        val enabling = pluginId !in current.enabledPluginIds
+        val nextIds = if (enabling) {
+            current.enabledPluginIds + pluginId
+        } else {
+            current.enabledPluginIds - pluginId
+        }
+        hardware.audioEnhancer.pulseHaptic(enabling)
+
+        updateSettings { s ->
+            val withIds = s.copy(enabledPluginIds = nextIds)
+            when (pluginId) {
+                com.example.data.TurboPluginId.AIM_RETICLE.id -> withIds.copy(
+                    crosshairStyle = if (enabling) {
+                        if (s.crosshairStyle == CrosshairStyle.NONE) CrosshairStyle.RETICLE else s.crosshairStyle
+                    } else {
+                        CrosshairStyle.NONE
+                    }
+                )
+                com.example.data.TurboPluginId.FOOTSTEPS_AUDIO.id -> withIds.copy(
+                    effectSoundEnabled = enabling || s.effectSoundEnabled,
+                    eqPreset = if (enabling) EqPreset.FPS_FOOTSTEPS else EqPreset.OFF
+                )
+                com.example.data.TurboPluginId.EDGE_SHIELD.id -> withIds.copy(
+                    edgeMistouchGuard = enabling
+                )
+                com.example.data.TurboPluginId.THERMAL_GUARD.id -> withIds.copy(
+                    frameDropProtectionEnabled = enabling
+                )
+                else -> withIds
+            }
+        }
+
+        if (pluginId == com.example.data.TurboPluginId.FOOTSTEPS_AUDIO.id) {
+            applyAudioProConfig(
+                enabled = enabling,
+                preset = if (enabling) EqPreset.FPS_FOOTSTEPS else EqPreset.OFF,
+                footstepsBoostDb = current.footstepsBoostDb,
+                limiterEnabled = current.audioLimiterEnabled
+            )
+        } else if (pluginId == com.example.data.TurboPluginId.THERMAL_GUARD.id) {
+            toggleFrameDropProtection(enabling)
+        } else if (pluginId == com.example.data.TurboPluginId.EDGE_SHIELD.id) {
+            toggleEdgeMistouchGuard(enabling)
+        } else {
+            val spec = com.example.data.PluginCatalog.plugins.find { it.id == pluginId }
+            val label = spec?.title?.resolve(current.tutorialLanguage) ?: "Plugin"
+            showStatus(if (enabling) "$label ON" else "$label OFF")
+        }
+    }
+
+    fun applyPluginBundle(packId: String) {
+        val pack = com.example.data.PluginCatalog.quickPacks.find { it.id == packId } ?: return
+        val cur = settings.value
+        hardware.audioEnhancer.pulseHaptic(true)
+        val hasAim = com.example.data.TurboPluginId.AIM_RETICLE.id in pack.pluginIds
+        val hasAudio = com.example.data.TurboPluginId.FOOTSTEPS_AUDIO.id in pack.pluginIds
+        val hasShield = com.example.data.TurboPluginId.EDGE_SHIELD.id in pack.pluginIds
+        val hasGuard = com.example.data.TurboPluginId.THERMAL_GUARD.id in pack.pluginIds
+        val isAfkPack = pack.id == "pack_afk"
+
+        updateSettings { s ->
+            s.copy(
+                enabledPluginIds = pack.pluginIds,
+                crosshairStyle = if (hasAim) {
+                    if (s.crosshairStyle == CrosshairStyle.NONE) CrosshairStyle.RETICLE else s.crosshairStyle
+                } else CrosshairStyle.NONE,
+                eqPreset = if (hasAudio) EqPreset.FPS_FOOTSTEPS else EqPreset.OFF,
+                effectSoundEnabled = hasAudio || s.effectSoundEnabled,
+                edgeMistouchGuard = hasShield,
+                frameDropProtectionEnabled = hasGuard,
+                cpuMode = if (isAfkPack) CpuMode.ENERGY_SAVING else s.cpuMode
+            )
+        }
+        if (hasAudio) {
+            applyAudioProConfig(true, EqPreset.FPS_FOOTSTEPS, cur.footstepsBoostDb, cur.audioLimiterEnabled)
+        }
+        val title = pack.title.resolve(cur.tutorialLanguage)
+        showStatus("$title Applied!")
+    }
+
+    fun exportPluginSetupCode(): String {
+        val code = com.example.data.PluginShareCodec.exportSetup(settings.value)
+        val cm = getApplication<Application>().getSystemService(android.content.Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+        cm?.setPrimaryClip(android.content.ClipData.newPlainText("TurboX Setup Code", code))
+        val msg = if (settings.value.tutorialLanguage == com.example.data.TutorialLanguage.MYANMAR) {
+            "Setup Code ကို Copy ကူးပြီးပါပြီ"
+        } else {
+            "Setup Code copied to clipboard!"
+        }
+        showStatus(msg)
+        return code
+    }
+
+    fun importPluginSetupCode(rawInput: String): Boolean {
+        val imported = com.example.data.PluginShareCodec.importSetup(rawInput)
+        if (imported == null) {
+            val err = if (settings.value.tutorialLanguage == com.example.data.TutorialLanguage.MYANMAR) {
+                "Setup Code မမှန်ကန်ပါ — ပြန်စစ်ပေးပါ"
+            } else {
+                "Invalid Setup Code — please check and try again"
+            }
+            showStatus(err)
+            return false
+        }
+        hardware.audioEnhancer.pulseHaptic(true)
+        updateSettings { s ->
+            s.copy(
+                enabledPluginIds = imported.enabledPlugins,
+                cpuMode = imported.cpuMode ?: s.cpuMode,
+                gamePanelStyle = imported.gamePanelStyle ?: s.gamePanelStyle,
+                crosshairStyle = imported.crosshairStyle ?: s.crosshairStyle,
+                eqPreset = imported.eqPreset ?: s.eqPreset,
+                edgeMistouchGuard = imported.edgeMistouchGuard ?: s.edgeMistouchGuard,
+                frameDropProtectionEnabled = imported.frameDropProtectionEnabled ?: s.frameDropProtectionEnabled
+            )
+        }
+        val ok = if (settings.value.tutorialLanguage == com.example.data.TutorialLanguage.MYANMAR) {
+            "Setup Code ကို ထည့်သွင်းပြီးပါပြီ!"
+        } else {
+            "Setup imported successfully!"
+        }
+        showStatus(ok)
+        return true
+    }
+    // endregion
+
     override fun onCleared() {
         super.onCleared()
         PerformanceSessionService.onExternalStopRequested = null

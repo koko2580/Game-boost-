@@ -74,8 +74,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -1167,3 +1169,144 @@ internal fun FrameDropAlertPill(
         )
     }
 }
+
+@Composable
+internal fun OverlayPluginTimersBar(
+    accent: Color,
+    shape: Shape,
+    modifier: Modifier = Modifier
+) {
+    var buffLeft by remember { mutableIntStateOf(0) }
+    var turtleLeft by remember { mutableIntStateOf(0) }
+    var lordLeft by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(buffLeft > 0, turtleLeft > 0, lordLeft > 0) {
+        while (buffLeft > 0 || turtleLeft > 0 || lordLeft > 0) {
+            delay(1000L)
+            if (buffLeft > 0) buffLeft -= 1
+            if (turtleLeft > 0) turtleLeft -= 1
+            if (lordLeft > 0) lordLeft -= 1
+        }
+    }
+
+    Column(
+        modifier = modifier
+            .testTag("overlay_plugin_timers_bar")
+            .fillMaxWidth()
+            .clip(shape)
+            .background(Color(0xFF101724))
+            .border(1.dp, accent.copy(alpha = 0.55f), shape)
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Icon(Icons.Rounded.Timer, contentDescription = null, tint = accent, modifier = Modifier.size(13.dp))
+                Text(
+                    text = "PLUGIN TIMERS (TAP TO START/RESET)",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontFamily = RajdhaniFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 9.5.sp
+                    ),
+                    color = TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            PluginCountdownChip(
+                label = "Buff",
+                defaultSec = 90,
+                secondsLeft = buffLeft,
+                accent = accent,
+                shape = shape,
+                testTag = "overlay_timer_buff",
+                modifier = Modifier.weight(1f)
+            ) {
+                buffLeft = if (buffLeft > 0) 0 else 90
+            }
+            PluginCountdownChip(
+                label = "Turtle",
+                defaultSec = 120,
+                secondsLeft = turtleLeft,
+                accent = CyberAmber,
+                shape = shape,
+                testTag = "overlay_timer_turtle",
+                modifier = Modifier.weight(1f)
+            ) {
+                turtleLeft = if (turtleLeft > 0) 0 else 120
+            }
+            PluginCountdownChip(
+                label = "Lord",
+                defaultSec = 180,
+                secondsLeft = lordLeft,
+                accent = Color(0xFFFF4D6D),
+                shape = shape,
+                testTag = "overlay_timer_lord",
+                modifier = Modifier.weight(1f)
+            ) {
+                lordLeft = if (lordLeft > 0) 0 else 180
+            }
+        }
+    }
+}
+
+@Composable
+private fun PluginCountdownChip(
+    label: String,
+    defaultSec: Int,
+    secondsLeft: Int,
+    accent: Color,
+    shape: Shape,
+    testTag: String,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    val active = secondsLeft > 0
+    val displayTime = if (active) {
+        String.format(Locale.US, "%d:%02d", secondsLeft / 60, secondsLeft % 60)
+    } else {
+        "${defaultSec}s"
+    }
+    Column(
+        modifier = modifier
+            .testTag(testTag)
+            .clip(shape)
+            .background(if (active) accent.copy(alpha = 0.22f) else Color(0xFF182234))
+            .border(if (active) 1.2.dp else 1.dp, if (active) accent else CyberBorder.copy(alpha = 0.6f), shape)
+            .clickable { onClick() }
+            .padding(horizontal = 4.dp, vertical = 5.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
+            color = if (active) TextPrimary else TextSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        Text(
+            text = displayTime,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontFamily = RajdhaniFontFamily,
+                fontWeight = FontWeight.Bold,
+                fontSize = 11.5.sp
+            ),
+            color = if (active) accent else TextPrimary,
+            maxLines = 1
+        )
+    }
+}
+

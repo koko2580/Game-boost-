@@ -46,6 +46,7 @@ import androidx.compose.material.icons.rounded.AcUnit
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.GpsFixed
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.NetworkCheck
@@ -619,7 +620,8 @@ fun QuickDrawToolDockSheet(
     onRunPingTest: () -> Unit,
     onToggleOverlay: () -> Unit,
     onOpenProStudio: (ProToolkitStudioTab) -> Unit,
-    onOpenHyperLab: () -> Unit = {}
+    onOpenHyperLab: () -> Unit = {},
+    onOpenPlugins: () -> Unit = {}
 ) {
     AnimatedVisibility(
         visible = visible,
@@ -732,14 +734,31 @@ fun QuickDrawToolDockSheet(
                     )
                 }
 
-                QuickDockActionTile(
-                    title = "Hyper-Performance Lab (10 Pro Modules)",
-                    subtitle = "Per-Game Profiles • Wi-Fi Lock & DNS • 1% Low FPS • Shader Warmup",
-                    icon = Icons.Rounded.Bolt,
-                    color = ElectricCyan,
-                    onClick = { onDismiss(); onOpenHyperLab() },
-                    modifier = Modifier.fillMaxWidth()
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    QuickDockActionTile(
+                        title = "Hyper Lab",
+                        subtitle = "10 Pro Modules",
+                        icon = Icons.Rounded.Bolt,
+                        color = ElectricCyan,
+                        onClick = { onDismiss(); onOpenHyperLab() },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("quick_dock_hyper_lab_btn")
+                    )
+                    QuickDockActionTile(
+                        title = "Turbo Plugins",
+                        subtitle = "${settings.enabledPluginIds.size} Active • Packs",
+                        icon = Icons.Rounded.Extension,
+                        color = EmeraldBright,
+                        onClick = { onDismiss(); onOpenPlugins() },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("quick_dock_plugins_btn")
+                    )
+                }
             }
         }
     }

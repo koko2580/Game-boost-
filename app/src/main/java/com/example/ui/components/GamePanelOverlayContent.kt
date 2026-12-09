@@ -677,6 +677,26 @@ fun GamePanelOverlayContent(
                     callbacks = callbacks
                 )
             }
+            GamePanelStyle.APEX_HOLO -> {
+                ApexHoloOverlayContent(
+                    isWideLandscape = isWideLandscape,
+                    activeGameLabel = activeGameLabel,
+                    settings = settings,
+                    telemetry = telemetry,
+                    storageHealth = storageHealth,
+                    refreshLockState = refreshLockState,
+                    cpuDisplayValue = cpuDisplayValue,
+                    cpuDisplayUnit = cpuDisplayUnit,
+                    brightnessFraction = brightnessFraction,
+                    volumeFraction = volumeFraction,
+                    stopwatchSeconds = stopwatchSeconds,
+                    isStopwatchRunning = isStopwatchRunning,
+                    statusMessage = statusMessage,
+                    leftTools = leftTools,
+                    rightTiles = rightTiles,
+                    callbacks = callbacks
+                )
+            }
             GamePanelStyle.CLASSIC -> {
                 CyberWingHalfOverlayContent(
                     isWideLandscape = isWideLandscape,

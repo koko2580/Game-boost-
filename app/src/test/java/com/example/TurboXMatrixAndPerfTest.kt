@@ -345,6 +345,9 @@ class TurboXMatrixAndPerfTest {
 
         composeTestRule.onNodeWithTag("panel_style_REDMAGIC_STYLE").assertIsDisplayed().performClick()
         assertEquals(GamePanelStyle.REDMAGIC_STYLE, latestSettings.gamePanelStyle)
+
+        composeTestRule.onNodeWithTag("panel_style_APEX_HOLO").performScrollTo().assertIsDisplayed().performClick()
+        assertEquals(GamePanelStyle.APEX_HOLO, latestSettings.gamePanelStyle)
     }
 
     @Test
@@ -452,6 +455,67 @@ class TurboXMatrixAndPerfTest {
         composeTestRule.onNodeWithText("ENERGY FADER").assertIsDisplayed()
         composeTestRule.onNodeWithTag("overlay_ram_boost_pill").assertIsDisplayed().performClick()
         assertTrue(boosted)
+    }
+
+    @Test
+    @Config(sdk = [36], qualifiers = "w840dp-h360dp")
+    fun `landscape Apex Holo overlay renders glass dock quick pins mode switcher and tabs`() {
+        var boosted = false
+        var selectedMode: CpuMode? = null
+        var cleaned = false
+        var minimized = false
+        composeTestRule.mainClock.autoAdvance = false
+        composeTestRule.setContent {
+            TurboGameXTheme {
+                GamePanelOverlayContent(
+                    settings = GameTurboSettings(
+                        gamePanelStyle = GamePanelStyle.APEX_HOLO,
+                        cpuMode = CpuMode.BALANCED,
+                        frameRateTarget = 120,
+                        lowRamOverlayMode = true
+                    ),
+                    telemetry = HardwareTelemetry(actualFps = 120, cpuFreqMHz = 2950, ramUsedPercent = 41),
+                    brightnessFraction = 0.75f,
+                    volumeFraction = 0.65f,
+                    autoBrightness = false,
+                    autoRotate = true,
+                    stopwatchSeconds = 0L,
+                    isStopwatchRunning = false,
+                    statusMessage = null,
+                    activeGameLabel = "Apex Legends",
+                    callbacks = testOverlayCallbacks(
+                        onSelectCpuMode = { selectedMode = it },
+                        onBoostRam = { boosted = true },
+                        onMinimizeClick = { minimized = true }
+                    ).copy(onOneTapStorageClean = { cleaned = true })
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.mainClock.advanceTimeBy(250L)
+
+        composeTestRule.onNodeWithTag("overlay_apex_holo_root").assertIsDisplayed()
+        composeTestRule.onNodeWithText("APEX HOLO").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Apex Legends").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("apex_holo_quick_pins").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("overlay_ram_boost_pill").assertIsDisplayed().performClick()
+        composeTestRule.onNodeWithTag("apex_mode_TURBO").assertIsDisplayed().performClick()
+        assertTrue(boosted)
+        assertEquals(CpuMode.ACCELERATION, selectedMode)
+
+        composeTestRule.onNodeWithText("Sliders & Apps").assertIsDisplayed().performClick()
+        composeTestRule.mainClock.advanceTimeBy(300L)
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("Browser").assertIsDisplayed()
+
+        composeTestRule.onNodeWithText("Status & Clean").assertIsDisplayed().performClick()
+        composeTestRule.mainClock.advanceTimeBy(300L)
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("apex_holo_deep_clean_btn").assertIsDisplayed().performClick()
+        assertTrue(cleaned)
+
+        composeTestRule.onNodeWithTag("overlay_g_handle").assertIsDisplayed().performClick()
+        assertTrue(minimized)
     }
 
     @Test
@@ -604,6 +668,14 @@ class TurboXMatrixAndPerfTest {
         composeTestRule.mainClock.advanceTimeBy(250L)
         composeTestRule.onNodeWithTag("overlay_redmagic_root").assertIsDisplayed()
         composeTestRule.onNodeWithText("GAMESPACE").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("overlay_ram_boost_pill").assertIsDisplayed()
+
+        composeTestRule.runOnUiThread { activeStyle.value = GamePanelStyle.APEX_HOLO }
+        composeTestRule.waitForIdle()
+        composeTestRule.mainClock.advanceTimeBy(250L)
+        composeTestRule.onNodeWithTag("overlay_apex_holo_root").assertIsDisplayed()
+        composeTestRule.onNodeWithText("APEX HOLO").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("apex_holo_quick_pins").assertIsDisplayed()
         composeTestRule.onNodeWithTag("overlay_ram_boost_pill").assertIsDisplayed()
     }
 

@@ -154,6 +154,7 @@ class GameTurboPreferencesRepository(private val context: Context) {
         val HAS_VISITED_XGAME_SPACE = booleanPreferencesKey("tut_visited_xspace")
         val HAS_TESTED_FLOATING_HUD = booleanPreferencesKey("tut_tested_floating_hud")
         val SHOW_STARTER_MISSIONS_CARD = booleanPreferencesKey("tut_show_starter_missions")
+        val ENABLED_PLUGIN_IDS = stringSetPreferencesKey("plugins_enabled_ids")
     }
 
     val settingsFlow: Flow<GameTurboSettings> = context.dataStore.data.map { prefs ->
@@ -316,6 +317,7 @@ class GameTurboPreferencesRepository(private val context: Context) {
             prefs[Keys.HAS_VISITED_XGAME_SPACE] = updated.hasVisitedXGameSpace
             prefs[Keys.HAS_TESTED_FLOATING_HUD] = updated.hasTestedFloatingHud
             prefs[Keys.SHOW_STARTER_MISSIONS_CARD] = updated.showStarterMissionsCard
+            prefs[Keys.ENABLED_PLUGIN_IDS] = updated.enabledPluginIds
         }
     }
 
@@ -471,7 +473,8 @@ class GameTurboPreferencesRepository(private val context: Context) {
             hasCompletedXSpaceTour = prefs[Keys.HAS_COMPLETED_XSPACE_TOUR] ?: false,
             hasVisitedXGameSpace = prefs[Keys.HAS_VISITED_XGAME_SPACE] ?: false,
             hasTestedFloatingHud = prefs[Keys.HAS_TESTED_FLOATING_HUD] ?: false,
-            showStarterMissionsCard = prefs[Keys.SHOW_STARTER_MISSIONS_CARD] ?: true
+            showStarterMissionsCard = prefs[Keys.SHOW_STARTER_MISSIONS_CARD] ?: true,
+            enabledPluginIds = prefs[Keys.ENABLED_PLUGIN_IDS] ?: TurboPluginId.DEFAULT_ENABLED_IDS
         )
     }
 

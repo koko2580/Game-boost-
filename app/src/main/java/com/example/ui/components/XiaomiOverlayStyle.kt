@@ -74,6 +74,7 @@ import androidx.compose.ui.unit.sp
 import com.example.data.CpuMode
 import com.example.data.GameTurboSettings
 import com.example.data.HardwareTelemetry
+import com.example.data.TurboPluginId
 import com.example.ui.theme.RajdhaniFontFamily
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
@@ -462,6 +463,14 @@ internal fun XiaomiHyperOverlayContent(
                                 ) {
                                     EsportsHorizontalSliderRow(Icons.Rounded.WbSunny, "Brightness", brightnessFraction, accent, callbacks.onBrightnessChange)
                                     EsportsHorizontalSliderRow(Icons.AutoMirrored.Rounded.VolumeUp, "Volume", volumeFraction, Color(0xFF38BDF8), callbacks.onVolumeChange)
+                                }
+                            }
+                            if (TurboPluginId.MOBA_TIMERS.id in settings.enabledPluginIds) {
+                                item(span = { GridItemSpan(cols) }, key = "mi_plugin_timers") {
+                                    OverlayPluginTimersBar(
+                                        accent = accent,
+                                        shape = RoundedCornerShape(9.dp)
+                                    )
                                 }
                             }
                             items(rightTiles, key = { it.id }) { tile ->

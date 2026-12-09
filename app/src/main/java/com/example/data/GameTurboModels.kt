@@ -32,7 +32,8 @@ enum class GamePanelStyle(val label: String, val tagline: String) {
     NEW("Angled Cyber", "Angled cyber half-screen dock"),
     ROG_STYLE("Turbo Panel 1.0", "Compact Game Genie • X-Mode HUD"),
     XIAOMI_STYLE("Mi Turbo 1.0", "Left rail • Gold FPS graph & dock"),
-    REDMAGIC_STYLE("Black Magic 1.0", "GameSpace • Dual arcs & dock")
+    REDMAGIC_STYLE("Black Magic 1.0", "GameSpace • Dual arcs & dock"),
+    APEX_HOLO("Apex Holo 2.0", "Glass dock • Live curve & quick pins")
 }
 
 enum class FloatingPillStyle(val label: String, val tagline: String) {
@@ -352,7 +353,9 @@ data class GameTurboSettings(
     val hasCompletedXSpaceTour: Boolean = false,
     val hasVisitedXGameSpace: Boolean = false,
     val hasTestedFloatingHud: Boolean = false,
-    val showStarterMissionsCard: Boolean = true
+    val showStarterMissionsCard: Boolean = true,
+    // Simple 1-Tap Plugins Hub (User-Friendly Modular Add-ons)
+    val enabledPluginIds: Set<String> = TurboPluginId.DEFAULT_ENABLED_IDS
 )
 
 const val AD_REWARD_DURATION_MS: Long = 3_600_000L // 1 hour per ad
