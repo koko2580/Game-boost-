@@ -9,7 +9,7 @@ import android.os.Looper
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
-import com.example.ads.AdMobManager
+import com.example.ads.UnityAdsManager
 import com.example.ads.isRobolectricEnvironment
 import java.util.concurrent.CopyOnWriteArraySet
 
@@ -26,7 +26,7 @@ class TurboGameApplication :
         val isForegroundAppFlow = _isForegroundAppFlow.asStateFlow()
     }
 
-    lateinit var adMobManager: AdMobManager
+    lateinit var unityAdsManager: UnityAdsManager
         private set
 
     private var currentMainActivity: Activity? = null
@@ -44,12 +44,12 @@ class TurboGameApplication :
 
     override fun onCreate() {
         super<Application>.onCreate()
-        adMobManager = AdMobManager(this)
+        unityAdsManager = UnityAdsManager(this)
         if (!isRobolectricEnvironment()) {
             registerActivityLifecycleCallbacks(this)
             ProcessLifecycleOwner.get().lifecycle.addObserver(this)
             Handler(Looper.getMainLooper()).post {
-                adMobManager.initialize()
+                unityAdsManager.initialize()
             }
         }
     }
@@ -73,7 +73,7 @@ class TurboGameApplication :
         if (!wentToBackground) return
         wentToBackground = false
         val activity = currentMainActivity ?: return
-        adMobManager.showAppOpenAdIfAvailable(activity)
+        unityAdsManager.showForegroundAdIfAvailable(activity)
     }
 
     override fun onStop(owner: LifecycleOwner) {
@@ -88,13 +88,13 @@ class TurboGameApplication :
     }
 
     override fun onActivityStarted(activity: Activity) {
-        if (activity is MainActivity && !adMobManager.isShowingFullScreenAd) {
+        if (activity is MainActivity && !unityAdsManager.isShowingFullScreenAd) {
             currentMainActivity = activity
         }
     }
 
     override fun onActivityResumed(activity: Activity) {
-        if (activity is MainActivity && !adMobManager.isShowingFullScreenAd) {
+        if (activity is MainActivity && !unityAdsManager.isShowingFullScreenAd) {
             currentMainActivity = activity
         }
         activeResumedCount += 1

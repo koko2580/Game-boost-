@@ -31,13 +31,13 @@ class ExampleRobolectricTest {
   }
 
   @Test
-  fun `admob unit ids match configured publisher units`() {
+  fun `unity ads resources match configured placement ids`() {
     val context = ApplicationProvider.getApplicationContext<Context>()
-    assertEquals("ca-app-pub-5984576938417142~8737463815", context.getString(R.string.admob_app_id))
-    assertEquals("ca-app-pub-5984576938417142/2994020841", com.example.ads.AdUnitIds.BANNER)
-    assertEquals("ca-app-pub-5984576938417142/3117455560", com.example.ads.AdUnitIds.INTERSTITIAL)
-    assertEquals("ca-app-pub-5984576938417142/5620184189", com.example.ads.AdUnitIds.REWARDED)
-    assertEquals("ca-app-pub-5984576938417142/2587838493", com.example.ads.AdUnitIds.APP_OPEN)
+    assertEquals("6244101", context.getString(R.string.unity_game_id))
+    assertEquals("Banner_Android", context.getString(R.string.unity_banner_placement))
+    assertEquals("Interstitial_Android", context.getString(R.string.unity_interstitial_placement))
+    assertEquals("Rewarded_Android", context.getString(R.string.unity_rewarded_placement))
+    assertEquals(true, com.example.ads.UnityAdUnitIds.isValidGameId(context.getString(R.string.unity_game_id)))
   }
 
   @Test
@@ -98,22 +98,21 @@ class ExampleRobolectricTest {
 
   @Test
   fun `ad load policy enforces cooldown backoff and sanitizes raw sdk messages`() {
-    val rawThrottle = "Error building request URL: Too many recently failed requests for ad unit ID: ca-app-pub-5984576938417142/5620184189. You must wait a few seconds before making another ad request. (code 1)"
-    assertEquals(true, com.example.ads.AdLoadPolicy.isThrottleError(1, rawThrottle))
-    assertEquals(60_000L, com.example.ads.AdLoadPolicy.computeBackoffMs(1, rawThrottle, 1))
-    assertEquals(90_000L, com.example.ads.AdLoadPolicy.computeBackoffMs(1, rawThrottle, 2))
-    assertEquals(15_000L, com.example.ads.AdLoadPolicy.computeBackoffMs(3, "No fill.", 1))
-    assertEquals(30_000L, com.example.ads.AdLoadPolicy.computeBackoffMs(3, "No fill.", 2))
+    val rawThrottle = "Error building request URL: Too many recently failed requests for placement Rewarded_Android. You must wait a few seconds before making another ad request."
+    assertEquals(true, com.example.ads.AdLoadPolicy.isThrottleError(com.example.ads.AdLoadPolicy.ERROR_CODE_THROTTLE, rawThrottle))
+    assertEquals(60_000L, com.example.ads.AdLoadPolicy.computeBackoffMs(com.example.ads.AdLoadPolicy.ERROR_CODE_THROTTLE, rawThrottle, 1))
+    assertEquals(90_000L, com.example.ads.AdLoadPolicy.computeBackoffMs(com.example.ads.AdLoadPolicy.ERROR_CODE_THROTTLE, rawThrottle, 2))
+    assertEquals(15_000L, com.example.ads.AdLoadPolicy.computeBackoffMs(com.example.ads.AdLoadPolicy.ERROR_CODE_NO_FILL, "No fill.", 1))
+    assertEquals(30_000L, com.example.ads.AdLoadPolicy.computeBackoffMs(com.example.ads.AdLoadPolicy.ERROR_CODE_NO_FILL, "No fill.", 2))
 
-    val sanitized = com.example.ads.AdLoadPolicy.sanitizeUserErrorMessage(1, rawThrottle)
-    assertEquals(false, sanitized.contains("ca-app-pub"))
+    val sanitized = com.example.ads.AdLoadPolicy.sanitizeUserErrorMessage(com.example.ads.AdLoadPolicy.ERROR_CODE_THROTTLE, rawThrottle)
+    assertEquals(false, sanitized.contains("Rewarded_Android"))
     assertEquals(false, sanitized.contains("request URL"))
-    assertEquals(false, sanitized.contains("code 1"))
 
     val sslMsg = "SSL handshake failed: net_error -200"
     assertEquals(true, com.example.ads.AdLoadPolicy.isSslOrWebViewError(sslMsg))
-    assertEquals(com.example.ads.AdLoadPolicy.SSL_CIRCUIT_BREAKER_MS, com.example.ads.AdLoadPolicy.computeBackoffMs(2, sslMsg, 1))
-    val sanitizedSsl = com.example.ads.AdLoadPolicy.sanitizeUserErrorMessage(2, sslMsg)
+    assertEquals(com.example.ads.AdLoadPolicy.SSL_CIRCUIT_BREAKER_MS, com.example.ads.AdLoadPolicy.computeBackoffMs(com.example.ads.AdLoadPolicy.ERROR_CODE_NETWORK, sslMsg, 1))
+    val sanitizedSsl = com.example.ads.AdLoadPolicy.sanitizeUserErrorMessage(com.example.ads.AdLoadPolicy.ERROR_CODE_NETWORK, sslMsg)
     assertEquals(true, sanitizedSsl.contains("TLS"))
     assertEquals(false, sanitizedSsl.contains("net_error"))
   }

@@ -1858,7 +1858,7 @@ class TurboXMatrixAndPerfTest {
         }
 
         composeTestRule.mainClock.advanceTimeBy(300L)
-        val bannerBounds = composeTestRule.onNodeWithTag("admob_banner_container")
+        val bannerBounds = composeTestRule.onNodeWithTag("unity_banner_container")
             .assertIsDisplayed()
             .fetchSemanticsNode().boundsInRoot
         val heroBounds = composeTestRule.onNodeWithTag("cockpit_hero_card")

@@ -1,6 +1,6 @@
 package com.example
 
-import com.example.ads.AdUnitIds
+import com.example.ads.UnityAdUnitIds
 import com.example.data.GameTurboSettings
 import com.example.data.SystemHardwareController
 import org.junit.Assert.assertEquals
@@ -168,16 +168,18 @@ class ExampleUnitTest {
     }
 
     @Test
-    fun `adUnitIds route to Google test units in debug and production units in release`() {
-        assertEquals(AdUnitIds.TEST_BANNER, AdUnitIds.effectiveBanner(isDebug = true))
-        assertEquals(AdUnitIds.TEST_INTERSTITIAL, AdUnitIds.effectiveInterstitial(isDebug = true))
-        assertEquals(AdUnitIds.TEST_REWARDED, AdUnitIds.effectiveRewarded(isDebug = true))
-        assertEquals(AdUnitIds.TEST_APP_OPEN, AdUnitIds.effectiveAppOpen(isDebug = true))
+    fun `unityAdUnitIds validate game ids and route test mode by build type`() {
+        assertEquals(true, UnityAdUnitIds.isTestMode(isDebug = true))
+        assertEquals(false, UnityAdUnitIds.isTestMode(isDebug = false))
 
-        assertEquals(AdUnitIds.BANNER, AdUnitIds.effectiveBanner(isDebug = false))
-        assertEquals(AdUnitIds.INTERSTITIAL, AdUnitIds.effectiveInterstitial(isDebug = false))
-        assertEquals(AdUnitIds.REWARDED, AdUnitIds.effectiveRewarded(isDebug = false))
-        assertEquals(AdUnitIds.APP_OPEN, AdUnitIds.effectiveAppOpen(isDebug = false))
+        assertEquals(false, UnityAdUnitIds.isValidGameId(""))
+        assertEquals(false, UnityAdUnitIds.isValidGameId("YOUR_UNITY_GAME_ID"))
+        assertEquals(false, UnityAdUnitIds.isValidGameId("abc123"))
+        assertEquals(true, UnityAdUnitIds.isValidGameId("5741029"))
+
+        assertEquals("Banner_Android", UnityAdUnitIds.DEFAULT_BANNER_PLACEMENT)
+        assertEquals("Interstitial_Android", UnityAdUnitIds.DEFAULT_INTERSTITIAL_PLACEMENT)
+        assertEquals("Rewarded_Android", UnityAdUnitIds.DEFAULT_REWARDED_PLACEMENT)
     }
 }
 

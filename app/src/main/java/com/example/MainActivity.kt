@@ -1004,7 +1004,7 @@ class MainActivity : ComponentActivity() {
                         onUnlock = { viewModel.setAfkDimmerActive(false) }
                     )
 
-                    // Turbo Time Gate & Real AdMob Rewarded Ad Dialog
+                    // Turbo Time Gate & Real Unity Rewarded Ad Dialog
                     RewardedAdDialog(
                         step = adStep,
                         remainingTurboSeconds = remainingTurboSeconds,

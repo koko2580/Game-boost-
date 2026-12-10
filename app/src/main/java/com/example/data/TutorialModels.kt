@@ -66,6 +66,7 @@ data class StarterMissionItem(
     val isCompleted: Boolean
 )
 
+@Immutable
 data class ContextualTipSpec(
     val id: String,
     val title: TutorialBilingualText,
@@ -73,12 +74,14 @@ data class ContextualTipSpec(
     val proTip: TutorialBilingualText
 )
 
+@Immutable
 data class WhatsNewEntry(
     val version: String,
     val title: TutorialBilingualText,
     val highlights: List<TutorialBilingualText>
 )
 
+@Immutable
 data class SpotlightCoachmarkStep(
     val targetId: String,
     val badge: TutorialBilingualText,
@@ -442,6 +445,31 @@ object TutorialCatalog {
     )
 
     val whatsNewEntries: List<WhatsNewEntry> = listOf(
+        WhatsNewEntry(
+            version = "v1.2",
+            title = TutorialBilingualText(
+                "Plugins Hub, Deep Boosters, Apex Holo 2.0 & Low-RAM Optimization",
+                "Plugins Hub, Deep Boosters, Apex Holo 2.0 & Low-RAM Optimization"
+            ),
+            highlights = listOf(
+                TutorialBilingualText(
+                    "Plugins Hub & Deep Boosters ၅ မျိုး (Deep RAM Sweeper, Cache & Storage Cleaner, Auto Pre-Game Flush, Ping & Thermal Load Flush) + 1-Tap Game Packs",
+                    "New 1-Tap Plugins Hub with 5 Deep Boosters (RAM Sweeper, Cache/Storage Cleaner, Auto Pre-Game Flush, Ping & Thermal Flush) & Game Packs"
+                ),
+                TutorialBilingualText(
+                    "Hyper-Performance Lab Tool ၁၀ မျိုး (Per-Game 120Hz Profile, Wi-Fi Low-Latency Lock, DNS Test, Bandwidth Guard, 1% Low FPS & Shader Warmup)",
+                    "10 Hyper-Performance Lab Tools: Per-Game Profiles, Wi-Fi Lock & DNS Benchmark, Bandwidth Guard, 1% Low FPS & Shader Pre-Warm"
+                ),
+                TutorialBilingualText(
+                    "Apex Holo 2.0 Overlay UI အသစ် — Live FPS Curve, Quick Boss/Buff Timers နှင့် Customizable Floating Pill Style များ",
+                    "New Apex Holo 2.0 Glass Overlay with live FPS curve, 1-tap Boss/Buff timers & floating telemetry pills"
+                ),
+                TutorialBilingualText(
+                    "App Optimization — App ဖွင့်ချိန်ပိုမြန်ပြီး RAM နည်းဖုန်းများ (2GB–3GB) တွင် Scroll ဆွဲရာ၌ ထစ်ခြင်းမရှိဘဲ ချောမွေ့စွာ Run နိုင်ခြင်း",
+                    "App Optimization: Faster cold startup, O(1) VSync sampling, memory-trim caching & silky-smooth scrolling on low-RAM devices"
+                )
+            )
+        ),
         WhatsNewEntry(
             version = "v1.1",
             title = TutorialBilingualText(

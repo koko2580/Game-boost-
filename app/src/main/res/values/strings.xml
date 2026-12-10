@@ -1,6 +1,9 @@
 <resources>
     <string name="app_name">Turbo X</string>
-    <string name="admob_app_id" translatable="false">ca-app-pub-5984576938417142~8737463815</string>
+    <string name="unity_game_id" translatable="false">6244101</string>
+    <string name="unity_banner_placement" translatable="false">Banner_Android</string>
+    <string name="unity_interstitial_placement" translatable="false">Interstitial_Android</string>
+    <string name="unity_rewarded_placement" translatable="false">Rewarded_Android</string>
     <string name="privacy_policy_url" translatable="false">https://videodownloaderttk.blogspot.com/2026/11/turbo-x-game-space.html?m=1</string>
     <string name="action_privacy_policy">Privacy Policy</string>
     <string name="xspace_intro_skip">SKIP INTRO</string>

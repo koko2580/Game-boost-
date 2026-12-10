@@ -122,7 +122,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.material3.minimumInteractiveComponentSize
-import com.example.ads.AdMobBannerBar
+import com.example.ads.UnityAdsBannerBar
 import com.example.data.CpuMode
 import com.example.data.GameSessionRecord
 import com.example.data.GameTurboSettings
@@ -995,7 +995,7 @@ fun LauncherHomeScreen(
                         ),
                     contentAlignment = Alignment.Center
                 ) {
-                    AdMobBannerBar(
+                    UnityAdsBannerBar(
                         modifier = Modifier
                             .widthIn(max = 520.dp)
                             .fillMaxWidth(),

@@ -8,7 +8,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.TurboGameApplication
-import com.example.ads.AdMobManager
+import com.example.ads.UnityAdsManager
 import com.example.data.AD_REWARD_DURATION_MS
 import com.example.data.AudioFxEngineStatus
 import com.example.data.BoostStepId
@@ -154,19 +154,19 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
     private val _isOverlayServiceRunning = MutableStateFlow(GameOverlayService.isRunning)
     val isOverlayServiceRunning: StateFlow<Boolean> = _isOverlayServiceRunning.asStateFlow()
 
-    private val adMobManager: AdMobManager? = (application as? TurboGameApplication)?.adMobManager
+    private val unityAdsManager: UnityAdsManager? = (application as? TurboGameApplication)?.unityAdsManager
 
     val rewardedAdReady: StateFlow<Boolean> =
-        adMobManager?.rewardedAdReady ?: MutableStateFlow(false).asStateFlow()
+        unityAdsManager?.rewardedAdReady ?: MutableStateFlow(false).asStateFlow()
 
     val rewardedAdLoading: StateFlow<Boolean> =
-        adMobManager?.rewardedAdLoading ?: MutableStateFlow(false).asStateFlow()
+        unityAdsManager?.rewardedAdLoading ?: MutableStateFlow(false).asStateFlow()
 
     val rewardedAdError: StateFlow<String?> =
-        adMobManager?.rewardedAdError ?: MutableStateFlow<String?>(null).asStateFlow()
+        unityAdsManager?.rewardedAdError ?: MutableStateFlow<String?>(null).asStateFlow()
 
     val rewardedCooldownSeconds: StateFlow<Int> =
-        adMobManager?.rewardedCooldownSeconds ?: MutableStateFlow(0).asStateFlow()
+        unityAdsManager?.rewardedCooldownSeconds ?: MutableStateFlow(0).asStateFlow()
 
     private val _remainingTurboSeconds = MutableStateFlow(0L)
     val remainingTurboSeconds: StateFlow<Long> = _remainingTurboSeconds.asStateFlow()
@@ -330,7 +330,7 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
                     _adStep.value = RewardedAdStep.Hidden
                     stopFloatingOverlayService()
                 } else if (!wasConnected) {
-                    adMobManager?.onNetworkConnected()
+                    unityAdsManager?.onNetworkConnected()
                 }
                 wasConnected = connected
             }
@@ -338,17 +338,20 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun refreshNetworkConnection(): Boolean {
+        val wasOnline = isNetworkConnected.value
         val online = networkMonitor.refreshNow()
         if (!online) {
             hardware.audioEnhancer.pulseHaptic(false)
-        } else {
-            adMobManager?.onNetworkConnected()
+        } else if (!wasOnline) {
+            unityAdsManager?.onNetworkConnected()
+        } else if (unityAdsManager?.isSdkInitialized?.value == false) {
+            unityAdsManager.initialize()
         }
         return online
     }
 
     fun openNetworkSettings() {
-        adMobManager?.suppressAppOpenTemporarily()
+        unityAdsManager?.suppressForegroundAdTemporarily()
         networkMonitor.openInternetSettings()
     }
 
@@ -671,11 +674,11 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun openWatchAdPrompt(targetGameName: String? = null, launchAfterReward: Boolean = false) {
         hardware.audioEnhancer.pulseHaptic(false)
-        if (adMobManager != null &&
-            !adMobManager.rewardedAdReady.value &&
-            !adMobManager.rewardedAdLoading.value
+        if (unityAdsManager != null &&
+            !unityAdsManager.rewardedAdReady.value &&
+            !unityAdsManager.rewardedAdLoading.value
         ) {
-            adMobManager.forceReloadRewardedAd()
+            unityAdsManager.forceReloadRewardedAd()
         }
         _adStep.value = RewardedAdStep.TimeGatePrompt(
             targetGameName = targetGameName,
@@ -685,30 +688,30 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun retryLoadRewardedAd() {
-        val manager = adMobManager ?: return
+        val manager = unityAdsManager ?: return
         manager.forceReloadRewardedAd()
     }
 
     fun watchRealRewardedAd(activity: Activity?) {
         val currentStep = _adStep.value as? RewardedAdStep.TimeGatePrompt ?: return
-        if (activity == null || adMobManager == null) {
+        if (activity == null || unityAdsManager == null) {
             showStatus("Ad service unavailable — you can still launch any game directly")
             return
         }
         hardware.audioEnhancer.pulseHaptic(false)
 
-        if (adMobManager.rewardedAdReady.value) {
+        if (unityAdsManager.rewardedAdReady.value) {
             showLoadedRewardedAd(activity, currentStep.launchAfterReward)
         } else {
             _adStep.value = currentStep.copy(waitingForLoad = true)
-            adMobManager.forceReloadRewardedAd()
+            unityAdsManager.forceReloadRewardedAd()
             viewModelScope.launch {
                 withTimeoutOrNull(8_000L) {
-                    adMobManager.rewardedAdLoading.first { !it }
+                    unityAdsManager.rewardedAdLoading.first { !it }
                 }
                 val activeStep = _adStep.value as? RewardedAdStep.TimeGatePrompt
                 if (activeStep != null && activeStep.waitingForLoad) {
-                    if (adMobManager.rewardedAdReady.value && !activity.isFinishing && !activity.isDestroyed) {
+                    if (unityAdsManager.rewardedAdReady.value && !activity.isFinishing && !activity.isDestroyed) {
                         showLoadedRewardedAd(activity, activeStep.launchAfterReward)
                     } else {
                         _adStep.value = activeStep.copy(waitingForLoad = false)
@@ -727,7 +730,7 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     private fun showLoadedRewardedAd(activity: Activity, launchAfterReward: Boolean) {
-        val manager = adMobManager ?: return
+        val manager = unityAdsManager ?: return
         _adStep.value = RewardedAdStep.Hidden
         manager.showRewardedAd(
             activity = activity,
@@ -743,7 +746,7 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
                     launchAfterReward = launchAfterReward,
                     waitingForLoad = false
                 )
-                showStatus("Loading AdMob Rewarded Ad, please try again")
+                showStatus("Loading Unity Rewarded Ad, please try again")
             }
         )
     }
@@ -780,15 +783,15 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun maybeShowInterstitial(activity: Activity?, onComplete: () -> Unit = {}) {
-        if (activity == null || adMobManager == null) {
+        if (activity == null || unityAdsManager == null) {
             onComplete()
             return
         }
-        adMobManager.showInterstitialIfReady(activity, onComplete)
+        unityAdsManager.showInterstitialIfReady(activity, onComplete)
     }
 
     fun suppressAppOpenForExternalFlow() {
-        adMobManager?.suppressAppOpenTemporarily()
+        unityAdsManager?.suppressForegroundAdTemporarily()
     }
 
     fun dismissAdDialog() {
@@ -976,7 +979,7 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun openDeveloperRenderingOptions() {
-        adMobManager?.suppressAppOpenTemporarily()
+        unityAdsManager?.suppressForegroundAdTemporarily()
         val openedDev = hardware.performanceEngine.openDeveloperRenderingOptions()
         if (!openedDev) {
             showStatus("Enable Developer Options in About Phone -> Tap Build Number 7x")
@@ -1019,7 +1022,7 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun openPowerSaverSettings() {
-        adMobManager?.suppressAppOpenTemporarily()
+        unityAdsManager?.suppressForegroundAdTemporarily()
         if (!hardware.performanceEngine.openPowerSaverSettings()) {
             showStatus("Open Device Settings -> Battery to disable Battery Saver")
         }
@@ -1039,7 +1042,7 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun openAppManagementSettings() {
-        adMobManager?.suppressAppOpenTemporarily()
+        unityAdsManager?.suppressForegroundAdTemporarily()
         if (!hardware.performanceEngine.openAppManagementSettings()) {
             showStatus("Open Device Settings -> Apps to manage background apps")
         }
@@ -1065,7 +1068,7 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun openDisplaySettings() {
-        adMobManager?.suppressAppOpenTemporarily()
+        unityAdsManager?.suppressForegroundAdTemporarily()
         if (!hardware.performanceEngine.openDisplaySettings()) {
             showStatus("Open Device Settings -> Display for system resolution options")
         }
@@ -1279,25 +1282,25 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
         val step = unlockState.nextRequiredStep
         val token = extremeManager.unlockManager.beginAdAttempt(step) ?: return
 
-        if (activity == null || adMobManager == null) {
+        if (activity == null || unityAdsManager == null) {
             extremeManager.unlockManager.recordAdSkippedOrFailed("Ad service unavailable")
             showStatus("Ad service unavailable — try again on a connected device")
             return
         }
         hardware.audioEnhancer.pulseHaptic(false)
 
-        if (adMobManager.rewardedAdReady.value) {
+        if (unityAdsManager.rewardedAdReady.value) {
             showSuperPerfRewardedAd(activity, step, token)
         } else {
-            adMobManager.forceReloadRewardedAd()
+            unityAdsManager.forceReloadRewardedAd()
             viewModelScope.launch {
                 withTimeoutOrNull(8_000L) {
-                    adMobManager.rewardedAdLoading.first { !it }
+                    unityAdsManager.rewardedAdLoading.first { !it }
                 }
-                if (adMobManager.rewardedAdReady.value && !activity.isFinishing && !activity.isDestroyed) {
+                if (unityAdsManager.rewardedAdReady.value && !activity.isFinishing && !activity.isDestroyed) {
                     showSuperPerfRewardedAd(activity, step, token)
                 } else {
-                    val err = adMobManager.rewardedAdError.value ?: "Rewarded ad not ready yet. Please retry."
+                    val err = unityAdsManager.rewardedAdError.value ?: "Rewarded ad not ready yet. Please retry."
                     extremeManager.unlockManager.recordAdSkippedOrFailed(err)
                     showStatus(err)
                 }
@@ -1306,7 +1309,7 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     private fun showSuperPerfRewardedAd(activity: Activity, step: Int, sessionToken: String) {
-        val manager = adMobManager ?: return
+        val manager = unityAdsManager ?: return
         manager.showRewardedAd(
             activity = activity,
             onRewardEarned = {
@@ -2327,7 +2330,7 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun openSoundSettings() {
-        adMobManager?.suppressAppOpenTemporarily()
+        unityAdsManager?.suppressForegroundAdTemporarily()
         if (!hardware.performanceEngine.openSoundSettings()) {
             showStatus("Open Device Settings -> Sound to adjust audio")
         }
@@ -2553,7 +2556,7 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
         ) + _sessionHistory.value.take(19)
         updateSettings { it.copy(totalUsageMinutes = it.totalUsageMinutes + 1) }
 
-        adMobManager?.suppressAppOpenTemporarily(180_000L)
+        unityAdsManager?.suppressForegroundAdTemporarily(180_000L)
         val launched = hardware.launchPackage(pkg)
         if (!launched) {
             showStatus("Could not launch $gameName — opening Game Panel")
@@ -2677,7 +2680,7 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun openAppForceStopSettings(packageName: String) {
-        adMobManager?.suppressAppOpenTemporarily()
+        unityAdsManager?.suppressForegroundAdTemporarily()
         val opened = hyperPerfEngine.openAppDetailsForForceStop(packageName)
         if (!opened) {
             showStatus("Unable to open App Settings for $packageName")
@@ -2852,21 +2855,21 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun openShizukuApp() {
-        adMobManager?.suppressAppOpenTemporarily()
+        unityAdsManager?.suppressForegroundAdTemporarily()
         if (!hardware.refreshRateGuard.openShizukuApp()) {
             showStatus("Shizuku app not found on this device")
         }
     }
 
     fun openXiaomiRefreshSettings() {
-        adMobManager?.suppressAppOpenTemporarily()
+        unityAdsManager?.suppressForegroundAdTemporarily()
         if (!hardware.refreshRateGuard.openXiaomiHighRefreshOrDisplaySettings()) {
             showStatus("Open Settings -> Display -> Refresh Rate")
         }
     }
 
     fun openGameBatterySettings(packageName: String?) {
-        adMobManager?.suppressAppOpenTemporarily()
+        unityAdsManager?.suppressForegroundAdTemporarily()
         if (!hardware.refreshRateGuard.openAppBatteryUnrestrictedSettings(packageName)) {
             showStatus("Open App Info -> Battery -> No restrictions")
         }
@@ -3423,7 +3426,7 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun openSystemStorageCleaner() {
-        adMobManager?.suppressAppOpenTemporarily()
+        unityAdsManager?.suppressForegroundAdTemporarily()
         val opened = hardware.openSystemStorageCleanup()
         if (!opened) {
             val lang = settings.value.tutorialLanguage

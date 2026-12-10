@@ -393,11 +393,11 @@ fun TutorialCenterContent(
         )
 
         // What's New Changelog (#10)
-        TutorialCatalog.whatsNewEntries.forEach { entry ->
+        TutorialCatalog.whatsNewEntries.forEachIndexed { idx, entry ->
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .testTag("whats_new_card")
+                    .testTag(if (idx == 0) "whats_new_card" else "whats_new_card_${entry.version}")
                     .clip(RoundedCornerShape(14.dp))
                     .background(MidnightSurface)
                     .border(1.dp, ElectricCyan.copy(alpha = 0.55f), RoundedCornerShape(14.dp))

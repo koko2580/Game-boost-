@@ -12,7 +12,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
-import com.example.ads.AdUnitIds
+import com.example.ads.UnityAdUnitIds
 import com.example.data.GameTurboPreferencesRepository
 import com.example.data.GameTurboSettings
 import com.example.data.HardwareTelemetry
@@ -567,9 +567,10 @@ class SuperHighPerformanceTest {
     }
 
     @Test
-    fun `debug builds use Google test rewarded ad unit id and release builds use production unit id`() {
-        assertEquals("ca-app-pub-3940256099942544/5224354917", AdUnitIds.effectiveRewarded(isDebug = true))
-        assertEquals("ca-app-pub-5984576938417142/5620184189", AdUnitIds.effectiveRewarded(isDebug = false))
+    fun `debug builds use Unity Ads test mode and release builds use live mode with Rewarded_Android`() {
+        assertEquals(true, UnityAdUnitIds.isTestMode(isDebug = true))
+        assertEquals(false, UnityAdUnitIds.isTestMode(isDebug = false))
+        assertEquals("Rewarded_Android", UnityAdUnitIds.DEFAULT_REWARDED_PLACEMENT)
     }
 
     @Test

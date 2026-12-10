@@ -25,7 +25,7 @@
     public <init>(...);
 }
 
-# Keep AndroidX App Startup, WorkManager & Room Database (used transitively by AdMob SDK)
+# Keep AndroidX App Startup, WorkManager & Room Database (used transitively by Unity Ads SDK)
 -keep class androidx.startup.** { *; }
 -keep class * implements androidx.startup.Initializer {
     public <init>();
@@ -50,12 +50,18 @@
 -keep class * implements androidx.lifecycle.DefaultLifecycleObserver { *; }
 -keep class * implements androidx.lifecycle.LifecycleObserver { *; }
 
-# Keep AdMob SDK, UMP consent & Google Play Services integration
--keep class com.google.android.gms.ads.** { *; }
--keep class com.google.ads.** { *; }
--keep class com.google.android.ump.** { *; }
--dontwarn com.google.android.gms.ads.**
--dontwarn com.google.android.ump.**
+# Keep Unity Ads SDK, Listeners, Banners & Enums
+-keep class com.unity3d.ads.** { *; }
+-keep interface com.unity3d.ads.** { *; }
+-keep class com.unity3d.services.** { *; }
+-keep interface com.unity3d.services.** { *; }
+-keep class com.unity3d.ads.IUnityAdsLoadListener { *; }
+-keep class com.unity3d.ads.IUnityAdsShowListener { *; }
+-keep class com.unity3d.ads.IUnityAdsInitializationListener { *; }
+-keepclassmembers enum com.unity3d.ads.UnityAds$* { *; }
+-keep class com.unity3d.ads.UnityAds**$* { *; }
+-dontwarn com.unity3d.ads.**
+-dontwarn com.unity3d.services.**
 -keepclassmembers class * {
     @android.webkit.JavascriptInterface <methods>;
 }
