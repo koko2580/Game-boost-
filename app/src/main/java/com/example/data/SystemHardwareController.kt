@@ -6,6 +6,7 @@ import android.app.AppOpsManager
 import android.app.NotificationManager
 import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
+import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -13,6 +14,7 @@ import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.PixelFormat
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
 import android.media.AudioManager
@@ -33,10 +35,14 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.net.InetSocketAddress
 import java.net.Socket
+import kotlin.coroutines.coroutineContext
 import kotlin.math.abs
 
 class SystemHardwareController(private val context: Context) {
@@ -92,12 +98,24 @@ class SystemHardwareController(private val context: Context) {
     private val activityManager by lazy(LazyThreadSafetyMode.NONE) {
         context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
     }
-    private val isLowRamDevice: Boolean by lazy(LazyThreadSafetyMode.NONE) {
-        activityManager?.isLowRamDevice == true
+    val isLowRamDevice: Boolean by lazy(LazyThreadSafetyMode.NONE) {
+        val am = activityManager
+        if (am?.isLowRamDevice == true) return@lazy true
+        val memInfo = ActivityManager.MemoryInfo()
+        am?.getMemoryInfo(memInfo)
+        val totalMb = memInfo.totalMem / (1024L * 1024L)
+        totalMb in 1L..3072L
     }
     private val iconCache: LruCache<String, ImageBitmap> by lazy(LazyThreadSafetyMode.NONE) {
-        LruCache(if (isLowRamDevice) 32 else 64)
+        LruCache(if (isLowRamDevice) 28 else 64)
     }
+    private val iconDecodeSemaphore by lazy(LazyThreadSafetyMode.NONE) {
+        Semaphore(if (isLowRamDevice) 2 else 4)
+    }
+    @Volatile
+    private var cachedCoreFreqFiles: Array<File?>? = null
+    @Volatile
+    private var cachedGpuSummary: String? = null
     private val cachedDeviceModel: String by lazy(LazyThreadSafetyMode.NONE) {
         "${Build.MANUFACTURER.replaceFirstChar { it.uppercase() }} ${Build.MODEL}"
     }
@@ -246,7 +264,7 @@ class SystemHardwareController(private val context: Context) {
                 versionName = version,
                 isSystemApp = isSystem
             )
-        }.sortedWith(compareBy<InstalledAppInfo> { it.isSystemApp }.thenBy { it.appName.lowercase() })
+        }.sortedWith(compareBy<InstalledAppInfo> { it.isSystemApp }.thenBy(String.CASE_INSENSITIVE_ORDER) { it.appName })
     }
 
     fun peekCachedAppIcon(packageName: String): ImageBitmap? = synchronized(iconCache) {
@@ -256,7 +274,12 @@ class SystemHardwareController(private val context: Context) {
     suspend fun loadAppIconAsync(packageName: String): ImageBitmap? {
         peekCachedAppIcon(packageName)?.let { return it }
         return withContext(Dispatchers.IO) {
-            getAppIcon(packageName)
+            coroutineContext.ensureActive()
+            iconDecodeSemaphore.withPermit {
+                peekCachedAppIcon(packageName)?.let { return@withPermit it }
+                coroutineContext.ensureActive()
+                getAppIcon(packageName)
+            }
         }
     }
 
@@ -272,8 +295,26 @@ class SystemHardwareController(private val context: Context) {
         }.getOrNull()
     }
 
+    fun trimCachesForMemoryPressure(level: Int) {
+        synchronized(iconCache) {
+            when {
+                level >= ComponentCallbacks2.TRIM_MEMORY_MODERATE ||
+                    level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL -> {
+                    iconCache.evictAll()
+                }
+                level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN ||
+                    level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW -> {
+                    iconCache.trimToSize(if (isLowRamDevice) 8 else 24)
+                }
+                level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_MODERATE -> {
+                    iconCache.trimToSize(if (isLowRamDevice) 16 else 40)
+                }
+            }
+        }
+    }
+
     private fun drawableToBitmap(drawable: Drawable): Bitmap {
-        val targetMaxPx = if (isLowRamDevice) 72 else 96
+        val targetMaxPx = if (isLowRamDevice) 56 else 96
         if (drawable is BitmapDrawable && drawable.bitmap != null) {
             val src = drawable.bitmap
             if (src.width <= targetMaxPx && src.height <= targetMaxPx) {
@@ -289,7 +330,10 @@ class SystemHardwareController(private val context: Context) {
         }
         val width = drawable.intrinsicWidth.coerceIn(48, targetMaxPx)
         val height = drawable.intrinsicHeight.coerceIn(48, targetMaxPx)
-        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        @Suppress("DEPRECATION")
+        val useRgb565 = isLowRamDevice && drawable.opacity == PixelFormat.OPAQUE
+        val config = if (useRgb565) Bitmap.Config.RGB_565 else Bitmap.Config.ARGB_8888
+        val bitmap = Bitmap.createBitmap(width, height, config)
         val canvas = Canvas(bitmap)
         drawable.setBounds(0, 0, canvas.width, canvas.height)
         drawable.draw(canvas)
@@ -332,8 +376,12 @@ class SystemHardwareController(private val context: Context) {
         val (refreshRate, supportedRates) = readDisplayRefreshInfo()
         val (netType, linkMbps, rssiDbm) = readNetworkSummary()
 
-        val gpuInfo = performanceEngine.queryGpuPipelineInfo()
-        val gpuSummary = "${gpuInfo.rendererName} • GLES ${gpuInfo.glEsVersion} • ${gpuInfo.vulkanVersionLabel}"
+        val gpuSummary = cachedGpuSummary ?: run {
+            val gpuInfo = performanceEngine.queryGpuPipelineInfo()
+            "${gpuInfo.rendererName} • GLES ${gpuInfo.glEsVersion} • ${gpuInfo.vulkanVersionLabel}".also {
+                cachedGpuSummary = it
+            }
+        }
 
         return HardwareTelemetry(
             cpuFreqMHz = activeFreq,
@@ -361,20 +409,35 @@ class SystemHardwareController(private val context: Context) {
         )
     }
 
-    private fun readCpuCoreFrequenciesMHz(coreCount: Int): List<Int> {
-        val result = mutableListOf<Int>()
-        for (i in 0 until coreCount) {
-            val candidates = listOf(
-                File("/sys/devices/system/cpu/cpu$i/cpufreq/scaling_cur_freq"),
-                File("/sys/devices/system/cpu/cpu$i/cpufreq/cpuinfo_cur_freq"),
-                File("/sys/devices/system/cpu/cpu$i/cpufreq/scaling_max_freq"),
-                File("/sys/devices/system/cpu/cpu$i/cpufreq/cpuinfo_max_freq")
+    private fun resolveCpuCoreFreqFiles(coreCount: Int): Array<File?> {
+        val existing = cachedCoreFreqFiles
+        if (existing != null && existing.size == coreCount) {
+            return existing
+        }
+        val resolved = Array<File?>(coreCount) { i ->
+            val paths = arrayOf(
+                "/sys/devices/system/cpu/cpu$i/cpufreq/scaling_cur_freq",
+                "/sys/devices/system/cpu/cpu$i/cpufreq/cpuinfo_cur_freq",
+                "/sys/devices/system/cpu/cpu$i/cpufreq/scaling_max_freq",
+                "/sys/devices/system/cpu/cpu$i/cpufreq/cpuinfo_max_freq"
             )
-            val khz = candidates.firstNotNullOfOrNull { f ->
-                runCatching {
-                    if (f.canRead()) f.readText().trim().toLongOrNull()?.takeIf { it > 0L } else null
-                }.getOrNull()
+            paths.firstNotNullOfOrNull { path ->
+                val f = File(path)
+                runCatching { if (f.canRead()) f else null }.getOrNull()
             }
+        }
+        cachedCoreFreqFiles = resolved
+        return resolved
+    }
+
+    private fun readCpuCoreFrequenciesMHz(coreCount: Int): List<Int> {
+        val files = resolveCpuCoreFreqFiles(coreCount)
+        val result = ArrayList<Int>(coreCount)
+        for (i in 0 until coreCount) {
+            val f = files[i] ?: continue
+            val khz = runCatching {
+                f.readText().trim().toLongOrNull()?.takeIf { it > 0L }
+            }.getOrNull()
             if (khz != null && khz > 0L) {
                 result.add((khz / 1000L).toInt())
             }

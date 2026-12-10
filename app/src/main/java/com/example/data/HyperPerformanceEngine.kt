@@ -203,21 +203,43 @@ class HyperPerformanceEngine(private val context: Context) {
     // #4 1% LOW FPS & MICRO-STUTTER JANK ANALYZER
     // =========================================================================
 
+    /**
+     * Zero-allocation O(1) frame sample recording for every VSync callback.
+     */
+    fun recordFrameSampleNs(deltaNs: Long) {
+        val ms = (deltaNs / 1_000_000f).coerceIn(1.0f, 250f)
+        synchronized(frameWindowLock) {
+            if (frameDurationsMs.size >= 120) {
+                frameDurationsMs.removeFirst()
+            }
+            frameDurationsMs.addLast(ms)
+        }
+    }
+
+    /**
+     * Snapshots the current frame window and computes stability metrics.
+     * Call periodically (e.g. every 15–30 frames) instead of every VSync frame.
+     */
+    fun snapshotFrameStability(
+        targetFps: Int,
+        tempCelsius: Float,
+        ramUsedPercent: Int
+    ): FrameStabilityMetrics {
+        val snapshot = synchronized(frameWindowLock) {
+            if (frameDurationsMs.isEmpty()) return FrameStabilityMetrics()
+            frameDurationsMs.toList()
+        }
+        return computeFrameStability(snapshot, targetFps, tempCelsius, ramUsedPercent)
+    }
+
     fun recordFrameDurationNs(
         deltaNs: Long,
         targetFps: Int,
         tempCelsius: Float,
         ramUsedPercent: Int
     ): FrameStabilityMetrics {
-        val ms = (deltaNs / 1_000_000f).coerceIn(1.0f, 250f)
-        val snapshot = synchronized(frameWindowLock) {
-            if (frameDurationsMs.size >= 120) {
-                frameDurationsMs.removeFirst()
-            }
-            frameDurationsMs.addLast(ms)
-            frameDurationsMs.toList()
-        }
-        return computeFrameStability(snapshot, targetFps, tempCelsius, ramUsedPercent)
+        recordFrameSampleNs(deltaNs)
+        return snapshotFrameStability(targetFps, tempCelsius, ramUsedPercent)
     }
 
     fun computeFrameStability(

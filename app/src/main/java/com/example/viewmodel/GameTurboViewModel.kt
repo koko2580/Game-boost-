@@ -66,6 +66,8 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -84,6 +86,7 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
 
     private val repo = GameTurboPreferencesRepository(application)
     val hardware = SystemHardwareController(application)
+    val isLowRamDevice: Boolean get() = hardware.isLowRamDevice
 
     val settings: StateFlow<GameTurboSettings> = repo.settingsFlow.stateIn(
         scope = viewModelScope,
@@ -97,7 +100,7 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
     private val _telemetryHistory = MutableStateFlow<List<TelemetryHistorySample>>(emptyList())
     val telemetryHistory: StateFlow<List<TelemetryHistorySample>> = _telemetryHistory.asStateFlow()
 
-    private val _permissions = MutableStateFlow(hardware.checkPermissions())
+    private val _permissions = MutableStateFlow(PermissionStatus())
     val permissions: StateFlow<PermissionStatus> = _permissions.asStateFlow()
 
     val performanceStatus: StateFlow<PerformanceEngineStatus> = hardware.performanceEngine.status
@@ -118,16 +121,16 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
         apps.filter { it.packageName in s.addedGamePackages }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    private val _brightnessFraction = MutableStateFlow(hardware.getBrightnessFraction())
+    private val _brightnessFraction = MutableStateFlow(0.5f)
     val brightnessFraction: StateFlow<Float> = _brightnessFraction.asStateFlow()
 
-    private val _volumeFraction = MutableStateFlow(hardware.getVolumeFraction())
+    private val _volumeFraction = MutableStateFlow(0.5f)
     val volumeFraction: StateFlow<Float> = _volumeFraction.asStateFlow()
 
-    private val _autoBrightness = MutableStateFlow(hardware.isAutoBrightnessEnabled())
+    private val _autoBrightness = MutableStateFlow(false)
     val autoBrightness: StateFlow<Boolean> = _autoBrightness.asStateFlow()
 
-    private val _autoRotate = MutableStateFlow(hardware.isAutoRotateEnabled())
+    private val _autoRotate = MutableStateFlow(true)
     val autoRotate: StateFlow<Boolean> = _autoRotate.asStateFlow()
 
     private val _isStopwatchRunning = MutableStateFlow(false)
@@ -224,9 +227,15 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
     private var measuredFps: Int = 60
     @Volatile
     private var measuredFrameMs: Float = 16.6f
+    @Volatile
+    private var cachedKnownPackageNames: List<String> = emptyList()
     private val _isUiActive = MutableStateFlow(true)
+    private val memoryTrimCallback: (Int) -> Unit = { level ->
+        hardware.trimCachesForMemoryPressure(level)
+    }
 
     init {
+        (application as? TurboGameApplication)?.registerMemoryTrimListener(memoryTrimCallback)
         viewModelScope.launch {
             val loaded = repo.settingsFlow.first()
             _prefsLoaded.value = true
@@ -251,16 +260,26 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
             } else {
                 false to "Released"
             }
+            val refreshState = withContext(Dispatchers.IO) {
+                hardware.refreshRateGuard.inspectSystemRefreshState(
+                    lockEnabled = loaded.systemRefreshLockEnabled,
+                    targetHz = loaded.systemRefreshTargetHz
+                )
+            }
             _hyperPerfState.value = _hyperPerfState.value.copy(
                 perGameProfiles = decodedProfiles,
                 wifiLockActive = lockHeld,
                 wifiLockModeLabel = lockLabel,
-                refreshLockState = hardware.refreshRateGuard.inspectSystemRefreshState(
-                    lockEnabled = loaded.systemRefreshLockEnabled,
-                    targetHz = loaded.systemRefreshTargetHz
-                )
+                refreshLockState = refreshState
             )
             refreshStorageHealth()
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            _permissions.value = hardware.checkPermissions()
+            _brightnessFraction.value = hardware.getBrightnessFraction()
+            _volumeFraction.value = hardware.getVolumeFraction()
+            _autoBrightness.value = hardware.isAutoBrightnessEnabled()
+            _autoRotate.value = hardware.isAutoRotateEnabled()
         }
         viewModelScope.launch(Dispatchers.Default) {
             hardware.performanceEngine.queryGpuPipelineInfo()
@@ -277,18 +296,28 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
         observeExtremeStateSync()
     }
 
+    private data class ExtremeSyncTuple(
+        val settings: GameTurboSettings,
+        val apps: List<InstalledAppInfo>,
+        val telemetry: HardwareTelemetry,
+        val permissions: PermissionStatus
+    )
+
     private fun observeExtremeStateSync() {
         viewModelScope.launch {
             combine(settings, _installedApps, _telemetry, _permissions) { s, apps, t, perms ->
-                listOf(s, apps, t, perms)
-            }.collect {
-                extremeManager.syncState(
-                    settings = settings.value,
-                    installedApps = _installedApps.value,
-                    telemetry = _telemetry.value,
-                    permissions = _permissions.value
-                )
+                ExtremeSyncTuple(s, apps, t, perms)
             }
+                .distinctUntilChanged()
+                .conflate()
+                .collect { (s, apps, t, perms) ->
+                    extremeManager.syncState(
+                        settings = s,
+                        installedApps = apps,
+                        telemetry = t,
+                        permissions = perms
+                    )
+                }
         }
     }
 
@@ -333,14 +362,17 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
         if (lastFrameNanos > 0L) {
             val deltaNs = (frameTimeNanos - lastFrameNanos).coerceAtLeast(1_000_000L)
             measuredFrameMs = deltaNs / 1_000_000f
-            hardware.performanceEngine.reportFrameDurationNanos(deltaNs, settings.value)
-            val stability = hyperPerfEngine.recordFrameDurationNs(
-                deltaNs = deltaNs,
-                targetFps = settings.value.frameRateTarget.coerceAtLeast(60),
-                tempCelsius = _telemetry.value.batteryTempCelsius,
-                ramUsedPercent = _telemetry.value.ramUsedPercent
-            )
-            if (frameCountWindow % 10 == 0) {
+            val curSettings = settings.value
+            hardware.performanceEngine.reportFrameDurationNanos(deltaNs, curSettings)
+            hyperPerfEngine.recordFrameSampleNs(deltaNs)
+            val sampleStride = if (hardware.isLowRamDevice) 30 else 15
+            if (frameCountWindow % sampleStride == 0) {
+                val snap = _telemetry.value
+                val stability = hyperPerfEngine.snapshotFrameStability(
+                    targetFps = curSettings.frameRateTarget.coerceAtLeast(60),
+                    tempCelsius = snap.batteryTempCelsius,
+                    ramUsedPercent = snap.ramUsedPercent
+                )
                 _hyperPerfState.value = _hyperPerfState.value.copy(frameStability = stability)
             }
         }
@@ -443,7 +475,9 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
     fun refreshInstalledApps() {
         viewModelScope.launch {
             _appsLoading.value = true
-            _installedApps.value = hardware.loadLaunchableApps()
+            val loaded = hardware.loadLaunchableApps()
+            cachedKnownPackageNames = loaded.map { it.packageName }
+            _installedApps.value = loaded
             _appsLoading.value = false
         }
     }
@@ -466,11 +500,14 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
     private fun startTelemetryLoop() {
         viewModelScope.launch {
             delay(250L)
+            var lastRefreshLockConfig: Boolean? = null
+            val maxHistorySamples = if (hardware.isLowRamDevice) 20 else 36
             while (true) {
                 if (!_isUiActive.value) {
                     _isUiActive.first { it }
                 }
-                val mode = settings.value.cpuMode
+                val currentSettings = settings.value
+                val mode = currentSettings.cpuMode
                 val ping = lastPingMs
                 val jitter = lastJitterMs
                 val fps = measuredFps
@@ -491,11 +528,16 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
                     actualFps = snapshot.actualFps,
                     frameTimeMs = snapshot.frameTimeMs
                 )
-                _telemetryHistory.value = (_telemetryHistory.value + sample).takeLast(36)
+                val prevHistory = _telemetryHistory.value
+                val trimmedPrev = if (prevHistory.size >= maxHistorySamples) {
+                    prevHistory.subList(prevHistory.size - (maxHistorySamples - 1), prevHistory.size)
+                } else {
+                    prevHistory
+                }
+                _telemetryHistory.value = trimmedPrev + sample
                 _volumeFraction.value = hardware.getVolumeFraction()
                 _isOverlayServiceRunning.value = GameOverlayService.isRunning
 
-                val currentSettings = settings.value
                 if (currentSettings.autoPerformanceOptimization) {
                     val decision = hardware.performanceEngine.evaluateAutoPerformance(
                         batteryPercent = snapshot.batteryPercent,
@@ -513,28 +555,29 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
                         }
                     }
                 }
+                val installedSnapshot = _installedApps.value
                 if (extremeManager.isSessionActive || extremeManager.selectedGameMonitor.hasUsageAccess()) {
-                    val fg = hardware.getForegroundPackageName()
+                    val fg = withContext(Dispatchers.IO) { hardware.getForegroundPackageName() }
                     if (fg != null && (extremeManager.isSessionActive || currentSettings.superPerfAutoStartOnLaunch)) {
                         extremeManager.evaluateForegroundApp(
                             foregroundPackage = fg,
                             settings = currentSettings,
-                            installedApps = _installedApps.value,
+                            installedApps = installedSnapshot,
                             telemetry = snapshot,
                             permissions = _permissions.value,
-                            knownNonEssentialPackages = _installedApps.value.map { it.packageName }
+                            knownNonEssentialPackages = cachedKnownPackageNames
                         )
                     }
                     extremeManager.evaluateThermalTick(
                         settings = currentSettings,
-                        installedApps = _installedApps.value,
+                        installedApps = installedSnapshot,
                         telemetry = snapshot,
                         permissions = _permissions.value
                     )
                 } else {
                     extremeManager.syncState(
                         settings = currentSettings,
-                        installedApps = _installedApps.value,
+                        installedApps = installedSnapshot,
                         telemetry = snapshot,
                         permissions = _permissions.value
                     )
@@ -554,18 +597,28 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
                     headroomSeconds = hardware.performanceEngine.status.value.thermalHeadroomSeconds,
                     requestedTargetFps = maxOf(currentSettings.frameRateTarget, currentSettings.fpsGameTarget)
                 )
-                _hyperPerfState.value = _hyperPerfState.value.copy(
-                    bandwidthReport = bwReport,
-                    chargeHeatAdvice = chAdvice,
-                    refreshLockState = hardware.refreshRateGuard.inspectSystemRefreshState(
+                val curHyper = _hyperPerfState.value
+                val nextRefreshLock = if (currentSettings.systemRefreshLockEnabled ||
+                    lastRefreshLockConfig != currentSettings.systemRefreshLockEnabled
+                ) {
+                    lastRefreshLockConfig = currentSettings.systemRefreshLockEnabled
+                    hardware.refreshRateGuard.inspectSystemRefreshState(
                         lockEnabled = currentSettings.systemRefreshLockEnabled,
                         targetHz = currentSettings.systemRefreshTargetHz
                     )
+                } else {
+                    curHyper.refreshLockState
+                }
+                _hyperPerfState.value = curHyper.copy(
+                    bandwidthReport = bwReport,
+                    chargeHeatAdvice = chAdvice,
+                    refreshLockState = nextRefreshLock
                 )
                 evaluateThermalAutoFlushIfNeeded(snapshot.batteryTempCelsius)
                 val intervalMs = when {
                     _hyperPerfState.value.selfThrottleYieldActive && currentSettings.selfThrottleInGameEnabled -> 5500L
                     extremeManager.backgroundOptimizer.turboWorkloadsThrottled.value -> 4000L
+                    hardware.isLowRamDevice -> 2200L
                     else -> 1200L
                 }
                 delay(intervalMs)
@@ -3461,6 +3514,7 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
 
     override fun onCleared() {
         super.onCleared()
+        (getApplication<Application>() as? TurboGameApplication)?.unregisterMemoryTrimListener(memoryTrimCallback)
         PerformanceSessionService.onExternalStopRequested = null
         hyperPerfEngine.setWifiLowLatencyLock(false)
         extremeManager.resetSessionWithoutPersistedChanges()

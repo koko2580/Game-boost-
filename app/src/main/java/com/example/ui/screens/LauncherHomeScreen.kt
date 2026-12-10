@@ -213,7 +213,8 @@ fun LauncherHomeScreen(
     showSpotlightCoachmarks: Boolean = false,
     onCompleteSpotlightCoachmarks: () -> Unit = {},
     onSelectTutorialLanguage: (TutorialLanguage) -> Unit = {},
-    onNavigatePlugins: () -> Unit = {}
+    onNavigatePlugins: () -> Unit = {},
+    lowRamMode: Boolean = settings.lowRamOverlayMode
 ) {
     val palette = LocalTurboAccent.current
     var selectedBottomTab by remember { mutableIntStateOf(0) } // 0 = Cockpit, 1 = Telemetry
@@ -263,8 +264,17 @@ fun LauncherHomeScreen(
         }
     }
 
-    val selectedGameAccent = remember(selectedGame?.packageName, selectedGameIcon, palette.accent) {
-        deriveGameAccentColor(selectedGame?.packageName, selectedGameIcon, palette.accent)
+    val selectedGameAccent = remember(
+        selectedGame?.packageName,
+        if (lowRamMode) null else selectedGameIcon,
+        palette.accent,
+        lowRamMode
+    ) {
+        deriveGameAccentColor(
+            selectedGame?.packageName,
+            if (lowRamMode) null else selectedGameIcon,
+            palette.accent
+        )
     }
     val modeGlowColor = cpuModeColor(settings.cpuMode, selectedGameAccent)
     val thermalAmbient = remember(
@@ -281,7 +291,7 @@ fun LauncherHomeScreen(
         )
     }
     val gyroParallax = rememberGyroParallaxOffset(
-        enabled = settings.gyroParallaxEnabled && !settings.lowRamOverlayMode
+        enabled = settings.gyroParallaxEnabled && !lowRamMode
     )
 
     val context = LocalContext.current
@@ -336,7 +346,7 @@ fun LauncherHomeScreen(
         MechaParallaxHudBackground(
             ambient = thermalAmbient,
             parallaxOffset = gyroParallax,
-            animateVisuals = settings.homeAnimation && !settings.lowRamOverlayMode
+            animateVisuals = settings.homeAnimation && !lowRamMode
         )
 
         customWallpaperBitmap?.let { wallpaper ->
@@ -586,6 +596,7 @@ fun LauncherHomeScreen(
                                             selectedPackage = selectedGame?.packageName,
                                             accentColor = palette.accent,
                                             compact = isCompactHeight,
+                                            lowRamMode = lowRamMode,
                                             peekAppIcon = peekAppIcon,
                                             loadAppIconAsync = loadAppIconAsync,
                                             onSelectGame = onSelectGame,
@@ -757,6 +768,7 @@ fun LauncherHomeScreen(
                                                 peekAppIcon = peekAppIcon,
                                                 loadAppIconAsync = loadAppIconAsync,
                                                 onSelectGame = onSelectGame,
+                                                lowRamMode = lowRamMode,
                                                 modifier = Modifier.weight(1f)
                                             )
                                         }
@@ -1662,6 +1674,7 @@ private fun GameDockList(
     selectedPackage: String?,
     accentColor: Color,
     compact: Boolean = false,
+    lowRamMode: Boolean = false,
     peekAppIcon: (String) -> ImageBitmap?,
     loadAppIconAsync: suspend (String) -> ImageBitmap?,
     onSelectGame: (String) -> Unit,
@@ -1702,6 +1715,11 @@ private fun GameDockList(
             }
         }
     } else {
+        val dockRowShape = remember(compact) { RoundedCornerShape(if (compact) 10.dp else 14.dp) }
+        val dockIconShape = remember(compact) { RoundedCornerShape(if (compact) 7.dp else 10.dp) }
+        val selectedBg = remember(accentColor) { accentColor.copy(alpha = 0.16f) }
+        val idleBg = remember { MidnightSurface.copy(alpha = 0.82f) }
+        val idleBorder = remember { CyberBorder.copy(alpha = 0.55f) }
         LazyColumn(
             modifier = modifier
                 .testTag("game_dock_list")
@@ -1713,7 +1731,11 @@ private fun GameDockList(
             flingBehavior = rememberTurboFlingBehavior(),
             contentPadding = PaddingValues(if (compact) 5.dp else 6.dp)
         ) {
-            items(games, key = { it.packageName }) { game ->
+            items(
+                items = games,
+                key = { it.packageName },
+                contentType = { "dock_game" }
+            ) { game ->
                 val isSelected = game.packageName == selectedPackage
                 val iconBitmap by produceState<ImageBitmap?>(
                     initialValue = peekAppIcon(game.packageName),
@@ -1723,26 +1745,35 @@ private fun GameDockList(
                         value = loadAppIconAsync(game.packageName)
                     }
                 }
-                val bgColor by animateColorAsState(
-                    targetValue = if (isSelected) accentColor.copy(alpha = 0.16f) else MidnightSurface.copy(alpha = 0.82f),
-                    animationSpec = tween(200),
-                    label = "dock_bg"
-                )
-                val borderColor by animateColorAsState(
-                    targetValue = if (isSelected) accentColor else CyberBorder.copy(alpha = 0.55f),
-                    animationSpec = tween(200),
-                    label = "dock_border"
-                )
+                val bgColor: Color
+                val borderColor: Color
+                if (lowRamMode) {
+                    bgColor = if (isSelected) selectedBg else idleBg
+                    borderColor = if (isSelected) accentColor else idleBorder
+                } else {
+                    val animBg by animateColorAsState(
+                        targetValue = if (isSelected) selectedBg else idleBg,
+                        animationSpec = tween(200),
+                        label = "dock_bg"
+                    )
+                    val animBorder by animateColorAsState(
+                        targetValue = if (isSelected) accentColor else idleBorder,
+                        animationSpec = tween(200),
+                        label = "dock_border"
+                    )
+                    bgColor = animBg
+                    borderColor = animBorder
+                }
 
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(if (compact) 10.dp else 14.dp))
+                        .clip(dockRowShape)
                         .background(bgColor)
                         .border(
                             if (isSelected) 1.5.dp else 1.dp,
                             borderColor,
-                            RoundedCornerShape(if (compact) 10.dp else 14.dp)
+                            dockRowShape
                         )
                         .clickable { onSelectGame(game.packageName) }
                         .padding(horizontal = if (compact) 8.dp else 10.dp, vertical = if (compact) 5.dp else 10.dp),
@@ -1757,13 +1788,13 @@ private fun GameDockList(
                             contentDescription = game.appName,
                             modifier = Modifier
                                 .size(iconSize)
-                                .clip(RoundedCornerShape(if (compact) 7.dp else 10.dp))
+                                .clip(dockIconShape)
                         )
                     } else {
                         Box(
                             modifier = Modifier
                                 .size(iconSize)
-                                .clip(RoundedCornerShape(if (compact) 7.dp else 10.dp))
+                                .clip(dockIconShape)
                                 .background(CyberElevated),
                             contentAlignment = Alignment.Center
                         ) {

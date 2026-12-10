@@ -450,7 +450,8 @@ class MainActivity : ComponentActivity() {
                                 onSelectTutorialLanguage = viewModel::setTutorialLanguage,
                                 onNavigatePlugins = {
                                     navController.navigate(ROUTE_PLUGINS) { launchSingleTop = true }
-                                }
+                                },
+                                lowRamMode = settings.lowRamOverlayMode || viewModel.isLowRamDevice
                             )
                         }
 
@@ -1146,7 +1147,11 @@ class MainActivity : ComponentActivity() {
                         enter = fadeIn(tween(100)),
                         exit = fadeOut(tween(380)) + scaleOut(targetScale = 1.06f, animationSpec = tween(380))
                     ) {
-                        TurboSplashScreen(onFinished = viewModel::markSplashComplete)
+                        TurboSplashScreen(
+                            onFinished = viewModel::markSplashComplete,
+                            prefsLoaded = prefsLoaded,
+                            isLowRamDevice = viewModel.isLowRamDevice
+                        )
                     }
                     }
                 }

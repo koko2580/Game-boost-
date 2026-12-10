@@ -1,5 +1,7 @@
 package com.example.data
 
+import androidx.compose.runtime.Immutable
+
 enum class CpuMode(val label: String, val description: String) {
     ENERGY_SAVING(
         label = "Energy saving mode",
@@ -43,6 +45,7 @@ enum class FloatingPillStyle(val label: String, val tagline: String) {
     DOT_RING("Minimal Reactor Ring", "Ultra-clean breathing reactor dot")
 }
 
+@Immutable
 data class TelemetryHistorySample(
     val cpuFreqMHz: Int,
     val batteryTempCelsius: Float,
@@ -93,6 +96,7 @@ enum class CrosshairColorOption(val label: String, val hexArgb: Long) {
     PURE_WHITE("White", 0xFFFFFFFFL)
 }
 
+@Immutable
 data class AudioFxEngineStatus(
     val engineType: String = "Standby",
     val activePreset: EqPreset = EqPreset.FPS_FOOTSTEPS,
@@ -109,6 +113,7 @@ enum class StoragePressureLevel(val label: String) {
     THROTTLE_RISK("THROTTLE RISK")
 }
 
+@Immutable
 data class StorageRamHealthSnapshot(
     val storageTotalGb: Float = 0f,
     val storageFreeGb: Float = 0f,
@@ -132,6 +137,7 @@ enum class StorageCleanPhase(val label: String) {
     COMPLETED("Pre-Launch Cleanup Complete")
 }
 
+@Immutable
 data class StorageCleanUiState(
     val isVisible: Boolean = false,
     val phase: StorageCleanPhase = StorageCleanPhase.IDLE,
@@ -143,6 +149,7 @@ data class StorageCleanUiState(
     val trimmedApps: Int = 0
 )
 
+@Immutable
 data class InstalledAppInfo(
     val packageName: String,
     val appName: String,
@@ -150,6 +157,7 @@ data class InstalledAppInfo(
     val isSystemApp: Boolean
 )
 
+@Immutable
 data class GameSessionRecord(
     val packageName: String,
     val appName: String,
@@ -157,6 +165,7 @@ data class GameSessionRecord(
     val cpuMode: CpuMode
 )
 
+@Immutable
 data class HardwareTelemetry(
     val cpuFreqMHz: Int = 1334,
     val cpuCoreCount: Int = Runtime.getRuntime().availableProcessors(),
@@ -182,6 +191,7 @@ data class HardwareTelemetry(
     val wifiRssiDbm: Int? = null
 )
 
+@Immutable
 data class PermissionStatus(
     val dndGranted: Boolean = false,
     val overlayGranted: Boolean = false,
@@ -206,12 +216,14 @@ data class PermissionStatus(
         get() = grantedCount == totalCount
 }
 
+@Immutable
 data class BoostResult(
     val freedMb: Int,
     val trimmedPackages: Int,
     val clearedCacheKb: Long
 )
 
+@Immutable
 data class GameTurboSettings(
     // Disturbance Settings
     val autoDndOnEnter: Boolean = true,

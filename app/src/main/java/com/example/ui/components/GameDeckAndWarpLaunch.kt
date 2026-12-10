@@ -304,9 +304,17 @@ fun PerspectiveGameDeck(
     peekAppIcon: (String) -> ImageBitmap?,
     loadAppIconAsync: suspend (String) -> ImageBitmap?,
     onSelectGame: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    lowRamMode: Boolean = false
 ) {
     val selectedIdx = games.indexOfFirst { it.packageName == selectedPackage }.coerceAtLeast(0)
+    val cardShape = remember { CutCornerShape(topStart = 12.dp, bottomEnd = 12.dp, topEnd = 4.dp, bottomStart = 4.dp) }
+    val iconShape = remember { RoundedCornerShape(8.dp) }
+    val idleBrush = remember {
+        Brush.horizontalGradient(
+            listOf(CyberSlate.copy(alpha = 0.88f), MidnightSurface.copy(alpha = 0.88f))
+        )
+    }
 
     LazyRow(
         modifier = modifier
@@ -316,7 +324,11 @@ fun PerspectiveGameDeck(
         contentPadding = PaddingValues(horizontal = 2.dp, vertical = 2.dp),
         flingBehavior = rememberTurboFlingBehavior()
     ) {
-        itemsIndexed(games, key = { _, item -> item.packageName }) { idx, game ->
+        itemsIndexed(
+            items = games,
+            key = { _, item -> item.packageName },
+            contentType = { _, _ -> "deck_card" }
+        ) { idx, game ->
             val selected = game.packageName == selectedPackage
             val icon by produceState<ImageBitmap?>(
                 initialValue = peekAppIcon(game.packageName),
@@ -326,50 +338,71 @@ fun PerspectiveGameDeck(
                     value = loadAppIconAsync(game.packageName)
                 }
             }
-            val cardAccent = remember(game.packageName, icon, accentColor) {
-                deriveGameAccentColor(game.packageName, icon, accentColor)
+            val cardAccent = remember(game.packageName, if (lowRamMode) null else icon, accentColor, lowRamMode) {
+                if (lowRamMode) {
+                    deriveGameAccentColor(game.packageName, null, accentColor)
+                } else {
+                    deriveGameAccentColor(game.packageName, icon, accentColor)
+                }
             }
-            val dist = (idx - selectedIdx).coerceIn(-2, 2)
-            val rotY by animateFloatAsState(
-                targetValue = when {
-                    games.size <= 1 || selected -> 0f
-                    dist < 0 -> 10f
-                    else -> -10f
-                },
-                animationSpec = spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessMediumLow),
-                label = "deck_rot_${game.packageName}"
-            )
-            val cardScale by animateFloatAsState(
-                targetValue = if (selected || games.size <= 1) 1.0f else 0.94f,
-                animationSpec = spring(dampingRatio = 0.72f),
-                label = "deck_scale_${game.packageName}"
-            )
-            val borderCol by animateColorAsState(
-                targetValue = if (selected) cardAccent else CyberBorder,
-                animationSpec = tween(220),
-                label = "deck_border_${game.packageName}"
-            )
+            val rotY: Float
+            val cardScale: Float
+            val borderCol: Color
+            if (lowRamMode) {
+                rotY = 0f
+                cardScale = 1.0f
+                borderCol = if (selected) cardAccent else CyberBorder
+            } else {
+                val dist = (idx - selectedIdx).coerceIn(-2, 2)
+                val animatedRotY by animateFloatAsState(
+                    targetValue = when {
+                        games.size <= 1 || selected -> 0f
+                        dist < 0 -> 10f
+                        else -> -10f
+                    },
+                    animationSpec = spring(dampingRatio = 0.75f, stiffness = Spring.StiffnessMediumLow),
+                    label = "deck_rot_${game.packageName}"
+                )
+                val animatedScale by animateFloatAsState(
+                    targetValue = if (selected || games.size <= 1) 1.0f else 0.94f,
+                    animationSpec = spring(dampingRatio = 0.72f),
+                    label = "deck_scale_${game.packageName}"
+                )
+                val animatedBorder by animateColorAsState(
+                    targetValue = if (selected) cardAccent else CyberBorder,
+                    animationSpec = tween(220),
+                    label = "deck_border_${game.packageName}"
+                )
+                rotY = animatedRotY
+                cardScale = animatedScale
+                borderCol = animatedBorder
+            }
 
-            val shape = CutCornerShape(topStart = 12.dp, bottomEnd = 12.dp, topEnd = 4.dp, bottomStart = 4.dp)
-            Row(
-                modifier = Modifier
-                    .testTag("deck_card_${game.packageName}")
-                    .graphicsLayer {
-                        rotationY = rotY
-                        scaleX = cardScale
-                        scaleY = cardScale
-                        cameraDistance = 12f * density
+            val baseModifier = Modifier
+                .testTag("deck_card_${game.packageName}")
+                .let { mod ->
+                    if (lowRamMode) {
+                        mod
+                    } else {
+                        mod.graphicsLayer {
+                            rotationY = rotY
+                            scaleX = cardScale
+                            scaleY = cardScale
+                            cameraDistance = 12f * density
+                        }
                     }
+                }
+
+            Row(
+                modifier = baseModifier
                     .height(52.dp)
-                    .clip(shape)
+                    .clip(cardShape)
                     .background(
                         if (selected) Brush.horizontalGradient(
                             listOf(cardAccent.copy(alpha = 0.26f), MidnightSurface.copy(alpha = 0.94f))
-                        ) else Brush.horizontalGradient(
-                            listOf(CyberSlate.copy(alpha = 0.88f), MidnightSurface.copy(alpha = 0.88f))
-                        )
+                        ) else idleBrush
                     )
-                    .border(if (selected) 1.5.dp else 1.dp, borderCol, shape)
+                    .border(if (selected) 1.5.dp else 1.dp, borderCol, cardShape)
                     .clickable { onSelectGame(game.packageName) }
                     .padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -381,13 +414,13 @@ fun PerspectiveGameDeck(
                         contentDescription = game.appName,
                         modifier = Modifier
                             .size(32.dp)
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(iconShape)
                     )
                 } else {
                     Box(
                         modifier = Modifier
                             .size(32.dp)
-                            .clip(RoundedCornerShape(8.dp))
+                            .clip(iconShape)
                             .background(CyberElevated),
                         contentAlignment = Alignment.Center
                     ) {

@@ -273,7 +273,11 @@ fun PluginsHubScreen(
                                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
-                                    items(PluginCatalog.quickPacks, key = { it.id }) { pack ->
+                                    items(
+                                        items = PluginCatalog.quickPacks,
+                                        key = { it.id },
+                                        contentType = { "quick_pack" }
+                                    ) { pack ->
                                         QuickPackCard(
                                             pack = pack,
                                             isActive = settings.enabledPluginIds == pack.pluginIds,
@@ -316,7 +320,11 @@ fun PluginsHubScreen(
                     }
 
                     val deepRows = if (isWide) deepPlugins.chunked(2) else deepPlugins.map { listOf(it) }
-                    items(deepRows, key = { row -> "deep_" + row.joinToString("_") { it.id } }) { rowItems ->
+                    items(
+                        items = deepRows,
+                        key = { row -> "deep_" + row.joinToString("_") { it.id } },
+                        contentType = { "deep_booster_row" }
+                    ) { rowItems ->
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
@@ -361,7 +369,11 @@ fun PluginsHubScreen(
                     }
 
                     val pluginRows = if (isWide) gameplayPlugins.chunked(2) else gameplayPlugins.map { listOf(it) }
-                    items(pluginRows, key = { row -> row.joinToString("_") { it.id } }) { rowItems ->
+                    items(
+                        items = pluginRows,
+                        key = { row -> row.joinToString("_") { it.id } },
+                        contentType = { "addon_row" }
+                    ) { rowItems ->
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(10.dp)

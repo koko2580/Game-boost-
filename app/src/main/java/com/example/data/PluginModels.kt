@@ -1,6 +1,7 @@
 package com.example.data
 
 import android.util.Base64
+import androidx.compose.runtime.Immutable
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -41,6 +42,7 @@ enum class TurboPluginId(val id: String) {
     }
 }
 
+@Immutable
 data class TurboPluginSpec(
     val pluginId: TurboPluginId,
     val title: TutorialBilingualText,
@@ -52,6 +54,7 @@ data class TurboPluginSpec(
     val id: String get() = pluginId.id
 }
 
+@Immutable
 data class PluginQuickPack(
     val id: String,
     val title: TutorialBilingualText,
@@ -60,6 +63,7 @@ data class PluginQuickPack(
     val accentHex: Long
 )
 
+@Immutable
 data class ImportedPluginSetup(
     val enabledPlugins: Set<String>,
     val cpuMode: CpuMode?,

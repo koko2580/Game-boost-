@@ -1,6 +1,7 @@
 package com.example.data
 
 import android.Manifest
+import androidx.compose.runtime.Immutable
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -59,6 +60,7 @@ data class SystemRefreshSnapshot(
     }
 }
 
+@Immutable
 data class SystemRefreshLockState(
     val isLocked: Boolean = false,
     val targetHz: Int = 120,

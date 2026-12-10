@@ -228,9 +228,13 @@ fun SettingsScreen(
                             .background(Color(0xFF0B101D))
                             .border(1.dp, CyberBorder.copy(alpha = 0.72f), RoundedCornerShape(14.dp))
                     ) {
-                        itemsIndexed(SettingsCategory.entries) { _, category ->
+                        itemsIndexed(
+                            items = SettingsCategory.entries,
+                            key = { _, cat -> cat.name },
+                            contentType = { _, _ -> "settings_category" }
+                        ) { _, category ->
                             val isSelected = category == selectedCategory
-                            val itemShape = RoundedCornerShape(10.dp)
+                            val itemShape = remember { RoundedCornerShape(10.dp) }
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()

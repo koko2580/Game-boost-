@@ -84,92 +84,116 @@ private val SplashNavyCore = Color(0xFF041022)
 @Composable
 fun TurboSplashScreen(
     onFinished: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    prefsLoaded: Boolean = true,
+    isLowRamDevice: Boolean = false
 ) {
     val accent = LocalTurboAccent.current.accent
     val secondary = LocalTurboAccent.current.secondaryGlow
 
     val ringReveal = remember { Animatable(0f) }
-    val logoScale = remember { Animatable(0.72f) }
+    val logoScale = remember { Animatable(0.76f) }
     val logoAlpha = remember { Animatable(0f) }
     val titleAlpha = remember { Animatable(0f) }
-    val titleOffsetY = remember { Animatable(24f) }
+    val titleOffsetY = remember { Animatable(20f) }
     val progress = remember { Animatable(0f) }
     val pulseWave = remember { Animatable(0f) }
     var canSkip by remember { mutableStateOf(false) }
 
-    val infiniteTransition = rememberInfiniteTransition(label = "splash_orbit")
-    val outerRotation by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 9000, easing = LinearEasing)
-        ),
-        label = "splash_outer_rot"
-    )
-    val innerRotation by infiniteTransition.animateFloat(
-        initialValue = 360f,
-        targetValue = 0f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 6500, easing = LinearEasing)
-        ),
-        label = "splash_inner_rot"
-    )
-    val glowBreath by infiniteTransition.animateFloat(
-        initialValue = 0.72f,
-        targetValue = 1.0f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1200, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "splash_glow"
-    )
+    val outerRotation: Float
+    val innerRotation: Float
+    val glowBreath: Float
+    if (isLowRamDevice) {
+        outerRotation = 0f
+        innerRotation = 0f
+        glowBreath = 0.88f
+    } else {
+        val infiniteTransition = rememberInfiniteTransition(label = "splash_orbit")
+        val rotOuter by infiniteTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 9000, easing = LinearEasing)
+            ),
+            label = "splash_outer_rot"
+        )
+        val rotInner by infiniteTransition.animateFloat(
+            initialValue = 360f,
+            targetValue = 0f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 6500, easing = LinearEasing)
+            ),
+            label = "splash_inner_rot"
+        )
+        val breath by infiniteTransition.animateFloat(
+            initialValue = 0.72f,
+            targetValue = 1.0f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1200, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "splash_glow"
+        )
+        outerRotation = rotOuter
+        innerRotation = rotInner
+        glowBreath = breath
+    }
 
-    LaunchedEffect(Unit) {
+    var minTimeElapsed by remember { mutableStateOf(false) }
+    LaunchedEffect(isLowRamDevice) {
+        val progressDuration = if (isLowRamDevice) 520 else 760
         launch {
             ringReveal.animateTo(
                 targetValue = 1f,
-                animationSpec = tween(durationMillis = 620, easing = FastOutSlowInEasing)
+                animationSpec = tween(durationMillis = if (isLowRamDevice) 340 else 480, easing = FastOutSlowInEasing)
             )
         }
         launch {
-            delay(80L)
+            delay(40L)
             launch {
-                logoAlpha.animateTo(1f, animationSpec = tween(380, easing = FastOutSlowInEasing))
+                logoAlpha.animateTo(1f, animationSpec = tween(if (isLowRamDevice) 220 else 300, easing = FastOutSlowInEasing))
             }
             launch {
                 logoScale.animateTo(
                     targetValue = 1f,
                     animationSpec = spring(
-                        dampingRatio = 0.62f,
-                        stiffness = Spring.StiffnessMediumLow
+                        dampingRatio = 0.68f,
+                        stiffness = Spring.StiffnessMedium
                     )
                 )
             }
-            launch {
-                pulseWave.animateTo(1f, animationSpec = tween(900, easing = FastOutSlowInEasing))
+            if (!isLowRamDevice) {
+                launch {
+                    pulseWave.animateTo(1f, animationSpec = tween(640, easing = FastOutSlowInEasing))
+                }
             }
         }
         launch {
-            delay(300L)
+            delay(140L)
             launch {
-                titleAlpha.animateTo(1f, animationSpec = tween(420, easing = FastOutSlowInEasing))
+                titleAlpha.animateTo(1f, animationSpec = tween(260, easing = FastOutSlowInEasing))
             }
             launch {
-                titleOffsetY.animateTo(0f, animationSpec = tween(460, easing = FastOutSlowInEasing))
+                titleOffsetY.animateTo(0f, animationSpec = tween(280, easing = FastOutSlowInEasing))
             }
         }
         launch {
-            delay(200L)
+            delay(90L)
             progress.animateTo(
                 targetValue = 1f,
-                animationSpec = tween(durationMillis = 1480, easing = FastOutSlowInEasing)
+                animationSpec = tween(durationMillis = progressDuration, easing = FastOutSlowInEasing)
             )
         }
-        delay(550L)
+        delay(220L)
         canSkip = true
-        delay(1300L)
-        onFinished()
+        delay(if (isLowRamDevice) 380L else 640L)
+        minTimeElapsed = true
+    }
+
+    LaunchedEffect(minTimeElapsed, prefsLoaded) {
+        if (minTimeElapsed && prefsLoaded) {
+            onFinished()
+        }
     }
 
     val statusText = when {

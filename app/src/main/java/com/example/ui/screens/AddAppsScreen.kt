@@ -151,6 +151,12 @@ fun AddAppsScreen(
                     )
                 }
             } else {
+                val rowShape = remember { RoundedCornerShape(14.dp) }
+                val iconShape = remember { RoundedCornerShape(11.dp) }
+                val addedBgColor = accent.copy(alpha = 0.12f)
+                val idleBgColor = MidnightSurface.copy(alpha = 0.90f)
+                val addedBorderColor = accent.copy(alpha = 0.65f)
+                val idleBorderColor = CyberBorder.copy(alpha = 0.55f)
                 LazyVerticalGrid(
                     columns = if (isWide) GridCells.Adaptive(minSize = 250.dp) else GridCells.Fixed(1),
                     flingBehavior = rememberTurboFlingBehavior(),
@@ -166,7 +172,11 @@ fun AddAppsScreen(
                         .weight(1f)
                         .fillMaxWidth()
                 ) {
-                    items(filteredApps, key = { it.packageName }) { app ->
+                    items(
+                        items = filteredApps,
+                        key = { it.packageName },
+                        contentType = { "app_item" }
+                    ) { app ->
                         val isAdded = app.packageName in addedPackages
                         val iconBitmap by produceState<ImageBitmap?>(
                             initialValue = peekAppIcon(app.packageName),
@@ -176,20 +186,21 @@ fun AddAppsScreen(
                                 value = loadAppIconAsync(app.packageName)
                             }
                         }
+                        val toggleCallback = remember(app.packageName, onToggleApp) {
+                            { onToggleApp(app.packageName) }
+                        }
 
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(
-                                    if (isAdded) accent.copy(alpha = 0.12f) else MidnightSurface.copy(alpha = 0.90f)
-                                )
+                                .clip(rowShape)
+                                .background(if (isAdded) addedBgColor else idleBgColor)
                                 .border(
                                     1.dp,
-                                    if (isAdded) accent.copy(alpha = 0.65f) else CyberBorder.copy(alpha = 0.55f),
-                                    RoundedCornerShape(14.dp)
+                                    if (isAdded) addedBorderColor else idleBorderColor,
+                                    rowShape
                                 )
-                                .clickable { onToggleApp(app.packageName) }
+                                .clickable(onClick = toggleCallback)
                                 .padding(horizontal = 12.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -200,13 +211,13 @@ fun AddAppsScreen(
                                     contentDescription = app.appName,
                                     modifier = Modifier
                                         .size(44.dp)
-                                        .clip(RoundedCornerShape(11.dp))
+                                        .clip(iconShape)
                                 )
                             } else {
                                 Box(
                                     modifier = Modifier
                                         .size(44.dp)
-                                        .clip(RoundedCornerShape(11.dp))
+                                        .clip(iconShape)
                                         .background(CyberElevated),
                                     contentAlignment = Alignment.Center
                                 ) {
@@ -242,7 +253,7 @@ fun AddAppsScreen(
 
                             CyberToggleSwitch(
                                 checked = isAdded,
-                                onCheckedChange = { onToggleApp(app.packageName) },
+                                onCheckedChange = { toggleCallback() },
                                 testTag = "toggle_app_${app.packageName}"
                             )
                         }

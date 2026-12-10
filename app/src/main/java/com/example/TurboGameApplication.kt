@@ -2,12 +2,16 @@ package com.example
 
 import android.app.Activity
 import android.app.Application
+import android.content.ComponentCallbacks2
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
 import com.example.ads.AdMobManager
 import com.example.ads.isRobolectricEnvironment
+import java.util.concurrent.CopyOnWriteArraySet
 
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -28,6 +32,15 @@ class TurboGameApplication :
     private var currentMainActivity: Activity? = null
     private var wentToBackground: Boolean = false
     private var activeResumedCount: Int = 0
+    private val memoryTrimListeners = CopyOnWriteArraySet<(Int) -> Unit>()
+
+    fun registerMemoryTrimListener(listener: (Int) -> Unit) {
+        memoryTrimListeners.add(listener)
+    }
+
+    fun unregisterMemoryTrimListener(listener: (Int) -> Unit) {
+        memoryTrimListeners.remove(listener)
+    }
 
     override fun onCreate() {
         super<Application>.onCreate()
@@ -35,8 +48,24 @@ class TurboGameApplication :
         if (!isRobolectricEnvironment()) {
             registerActivityLifecycleCallbacks(this)
             ProcessLifecycleOwner.get().lifecycle.addObserver(this)
-            adMobManager.initialize()
+            Handler(Looper.getMainLooper()).post {
+                adMobManager.initialize()
+            }
         }
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super<Application>.onTrimMemory(level)
+        memoryTrimListeners.forEach { listener ->
+            runCatching { listener(level) }
+        }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onLowMemory() {
+        @Suppress("DEPRECATION")
+        super<Application>.onLowMemory()
+        onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL)
     }
 
     override fun onStart(owner: LifecycleOwner) {

@@ -1,11 +1,13 @@
 package com.example.data
 
+import androidx.compose.runtime.Immutable
 import org.json.JSONArray
 import org.json.JSONObject
 
 /**
  * #1 Per-Game Custom Engine Profile
  */
+@Immutable
 data class PerGameEngineProfile(
     val packageName: String,
     val cpuMode: CpuMode = CpuMode.ACCELERATION,
@@ -65,6 +67,7 @@ data class PerGameEngineProfile(
 /**
  * #2 Gaming DNS Benchmark Entry
  */
+@Immutable
 data class DnsBenchmarkResult(
     val label: String,
     val ip: String,
@@ -75,6 +78,7 @@ data class DnsBenchmarkResult(
 /**
  * #3 Live Background Bandwidth Guard Report
  */
+@Immutable
 data class BandwidthSpikeReport(
     val rxKbPerSec: Int = 0,
     val txKbPerSec: Int = 0,
@@ -86,6 +90,7 @@ data class BandwidthSpikeReport(
 /**
  * #4 1% Low FPS & Micro-Stutter Jank Analyzer
  */
+@Immutable
 data class FrameStabilityMetrics(
     val avgFps: Int = 60,
     val onePercentLowFps: Int = 58,
@@ -98,6 +103,7 @@ data class FrameStabilityMetrics(
 /**
  * #5 Deep RAM Hog Inspector Item
  */
+@Immutable
 data class RamHogAppInfo(
     val packageName: String,
     val appName: String,
@@ -109,6 +115,7 @@ data class RamHogAppInfo(
 /**
  * #6 Smart Thermal-Aware FPS & Charge-Heat Advice
  */
+@Immutable
 data class ChargeHeatAdvice(
     val isCharging: Boolean = false,
     val tempCelsius: Float = 32.5f,
@@ -121,6 +128,7 @@ data class ChargeHeatAdvice(
 /**
  * #9 Touch Polling Rate Measurement
  */
+@Immutable
 data class TouchRateMeasurement(
     val measuredHz: Int = 0,
     val peakHz: Int = 0,
@@ -131,6 +139,7 @@ data class TouchRateMeasurement(
 /**
  * #10 Shader Pre-Warm & ART Profile Report
  */
+@Immutable
 data class ShaderWarmupReport(
     val targetPackage: String? = null,
     val eglWarmedUp: Boolean = false,
@@ -141,6 +150,7 @@ data class ShaderWarmupReport(
     val timestampLabel: String = "--:--:--"
 )
 
+@Immutable
 data class HyperPerfUiState(
     val perGameProfiles: Map<String, PerGameEngineProfile> = emptyMap(),
     val wifiLockActive: Boolean = false,

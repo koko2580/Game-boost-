@@ -1,5 +1,7 @@
 package com.example.data
 
+import androidx.compose.runtime.Immutable
+
 enum class TutorialLanguage(val code: String, val displayLabel: String) {
     MYANMAR("MY", "မြန်မာ"),
     ENGLISH("EN", "English")
@@ -15,6 +17,7 @@ enum class TutorialModalType {
     TUTORIAL_CENTER
 }
 
+@Immutable
 data class TutorialBilingualText(
     val my: String,
     val en: String
@@ -23,6 +26,7 @@ data class TutorialBilingualText(
         if (language == TutorialLanguage.MYANMAR) my else en
 }
 
+@Immutable
 data class OnboardingSlide(
     val id: String,
     val stepNumber: Int,
@@ -33,6 +37,7 @@ data class OnboardingSlide(
     val accentHex: Long
 )
 
+@Immutable
 data class XSpaceTourZone(
     val id: String,
     val zoneCode: String,
@@ -42,6 +47,7 @@ data class XSpaceTourZone(
     val accentHex: Long
 )
 
+@Immutable
 data class FloatingHudGuideStep(
     val id: String,
     val tag: TutorialBilingualText,
@@ -51,6 +57,7 @@ data class FloatingHudGuideStep(
     val accentHex: Long
 )
 
+@Immutable
 data class StarterMissionItem(
     val id: String,
     val title: TutorialBilingualText,
