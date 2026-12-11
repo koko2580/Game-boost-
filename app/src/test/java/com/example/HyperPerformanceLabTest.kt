@@ -283,7 +283,10 @@ class HyperPerformanceLabTest {
         val heroBounds = composeTestRule.onNodeWithTag("cockpit_hero_card")
             .assertIsDisplayed()
             .fetchSemanticsNode().boundsInRoot
-        val turboPillBounds = composeTestRule.onNodeWithText("TURBO")
+        val perfPillBounds = composeTestRule.onNodeWithTag("cpu_mode_pill_ACCELERATION")
+            .assertIsDisplayed()
+            .fetchSemanticsNode().boundsInRoot
+        val maxPerfPillBounds = composeTestRule.onNodeWithTag("cpu_mode_pill_MAX_PERFORMANCE")
             .assertIsDisplayed()
             .fetchSemanticsNode().boundsInRoot
         val launchBounds = composeTestRule.onNodeWithTag("start_play_button")
@@ -303,8 +306,12 @@ class HyperPerformanceLabTest {
             .fetchSemanticsNode().boundsInRoot
 
         assertTrue(
-            "TURBO pill (${turboPillBounds.bottom}) must stay completely inside CockpitHeroCard (${heroBounds.bottom})",
-            turboPillBounds.bottom <= heroBounds.bottom + 1f
+            "PERFORMANCE pill (${perfPillBounds.bottom}) must stay completely inside CockpitHeroCard (${heroBounds.bottom})",
+            perfPillBounds.bottom <= heroBounds.bottom + 1f
+        )
+        assertTrue(
+            "MAX PERFORMANCE pill (${maxPerfPillBounds.bottom}) must stay completely inside CockpitHeroCard (${heroBounds.bottom})",
+            maxPerfPillBounds.bottom <= heroBounds.bottom + 1f
         )
         assertTrue(
             "CockpitHeroCard (${heroBounds.bottom}) must not overlap or clip behind LAUNCH TURBO (${launchBounds.top})",

@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -38,10 +39,14 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -96,6 +101,7 @@ import com.example.ui.components.cpuModeColor
 import com.example.ui.components.rememberTurboFlingBehavior
 import kotlinx.coroutines.delay
 import com.example.ui.theme.CyberBorder
+import com.example.ui.theme.CyberAmber
 import com.example.ui.theme.CyberElevated
 import com.example.ui.theme.CyberSlate
 import com.example.ui.theme.ElectricCyan
@@ -153,7 +159,9 @@ fun SettingsScreen(
     onOpenXSpaceTour: () -> Unit = {},
     onOpenHudGuide: () -> Unit = {},
     onStarterMissionAction: (String) -> Unit = {},
-    onOpenPlugins: () -> Unit = {}
+    onOpenPlugins: () -> Unit = {},
+    remainingTurboSeconds: Long = 0L,
+    onSelectCpuMode: (CpuMode) -> Unit = { mode -> onUpdateSettings { it.copy(cpuMode = mode) } }
 ) {
     val accent = LocalTurboAccent.current.accent
     val turboFling = rememberTurboFlingBehavior()
@@ -346,7 +354,9 @@ fun SettingsScreen(
                                     onOpenXSpaceTour = onOpenXSpaceTour,
                                     onOpenHudGuide = onOpenHudGuide,
                                     onStarterMissionAction = onStarterMissionAction,
-                                    onOpenPlugins = onOpenPlugins
+                                    onOpenPlugins = onOpenPlugins,
+                                    remainingTurboSeconds = remainingTurboSeconds,
+                                    onSelectCpuMode = onSelectCpuMode
                                 )
                             }
                         }
@@ -439,7 +449,9 @@ fun SettingsScreen(
                                 onOpenXSpaceTour = onOpenXSpaceTour,
                                 onOpenHudGuide = onOpenHudGuide,
                                 onStarterMissionAction = onStarterMissionAction,
-                                onOpenPlugins = onOpenPlugins
+                                onOpenPlugins = onOpenPlugins,
+                                remainingTurboSeconds = remainingTurboSeconds,
+                                onSelectCpuMode = onSelectCpuMode
                             )
                         }
                     }
@@ -476,7 +488,9 @@ private fun SettingsCategoryDetail(
     onOpenXSpaceTour: () -> Unit,
     onOpenHudGuide: () -> Unit,
     onStarterMissionAction: (String) -> Unit,
-    onOpenPlugins: () -> Unit = {}
+    onOpenPlugins: () -> Unit = {},
+    remainingTurboSeconds: Long = 0L,
+    onSelectCpuMode: (CpuMode) -> Unit = { mode -> onUpdateSettings { it.copy(cpuMode = mode) } }
 ) {
     var activeTipId by remember { mutableStateOf<String?>(null) }
 
@@ -613,7 +627,9 @@ private fun SettingsCategoryDetail(
             CpuSettingsSection(
                 settings = settings,
                 telemetry = telemetry,
-                onUpdateSettings = onUpdateSettings
+                remainingTurboSeconds = remainingTurboSeconds,
+                onUpdateSettings = onUpdateSettings,
+                onSelectCpuMode = onSelectCpuMode
             )
         }
 
@@ -877,7 +893,9 @@ private fun SettingsCategoryDetail(
 private fun CpuSettingsSection(
     settings: GameTurboSettings,
     telemetry: HardwareTelemetry,
-    onUpdateSettings: ((GameTurboSettings) -> GameTurboSettings) -> Unit
+    remainingTurboSeconds: Long = 0L,
+    onUpdateSettings: ((GameTurboSettings) -> GameTurboSettings) -> Unit,
+    onSelectCpuMode: (CpuMode) -> Unit = { mode -> onUpdateSettings { it.copy(cpuMode = mode) } }
 ) {
     val accent = LocalTurboAccent.current.accent
     val ringColor = cpuModeColor(settings.cpuMode, accent)
@@ -927,33 +945,71 @@ private fun CpuSettingsSection(
             textAlign = TextAlign.Center
         )
 
-        Row(
+        Column(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            CpuMode.entries.forEach { mode ->
-                val isSelected = settings.cpuMode == mode
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("cpu_mode_${mode.name}")
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(if (isSelected) accent else Color.Transparent)
-                        .border(
-                            width = 1.dp,
-                            color = if (isSelected) accent else CyberBorder,
-                            shape = RoundedCornerShape(10.dp)
-                        )
-                        .clickable { onUpdateSettings { it.copy(cpuMode = mode) } }
-                        .padding(horizontal = 8.dp, vertical = 14.dp),
-                    contentAlignment = Alignment.Center
+            CpuMode.entries.chunked(2).forEach { rowModes ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Text(
-                        text = mode.label,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = if (isSelected) Color.White else TextPrimary,
-                        maxLines = 1
-                    )
+                    rowModes.forEach { mode ->
+                        val isSelected = settings.cpuMode == mode
+                        val isLocked = mode.requiresTurboTime && remainingTurboSeconds <= 0L
+                        val modeColor = cpuModeColor(mode, accent)
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("cpu_mode_${mode.name}")
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (isSelected) modeColor.copy(alpha = 0.24f) else Color.Transparent)
+                                .border(
+                                    width = if (isSelected) 1.5.dp else 1.dp,
+                                    color = if (isSelected) modeColor else CyberBorder,
+                                    shape = RoundedCornerShape(10.dp)
+                                )
+                                .clickable { onSelectCpuMode(mode) }
+                                .padding(horizontal = 10.dp, vertical = 12.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    if (mode.requiresTurboTime) {
+                                        Icon(
+                                            imageVector = if (isLocked) Icons.Rounded.Lock else Icons.Rounded.Bolt,
+                                            contentDescription = if (isLocked) "Unlock with Turbo Time" else "Turbo Time Active",
+                                            tint = if (isSelected) modeColor else if (isLocked) CyberAmber else modeColor,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                    }
+                                    Text(
+                                        text = mode.label,
+                                        style = MaterialTheme.typography.bodyMedium.copy(
+                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
+                                        ),
+                                        color = if (isSelected) Color.White else TextPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                                if (mode.requiresTurboTime) {
+                                    Text(
+                                        text = if (isLocked) "Needs Turbo Time" else "Unlocked • SoC Max",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                        color = if (isLocked) CyberAmber else EmeraldBright,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }

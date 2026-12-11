@@ -259,11 +259,18 @@ fun RewardedAdDialog(
                         }
                     }
 
-                    val titleString = "Optional +1 Hour Boost"
-                    val bodyString = if (step.launchAfterReward && step.targetGameName != null) {
-                        "Ads are optional — tap Play Now to launch ${step.targetGameName} immediately, or watch 1 short ad for +1h Bonus Boost."
+                    val titleString = if (step.unlockMaxPerfAfterReward) {
+                        "Unlock Max Performance (+1h)"
                     } else {
-                        "Balance: ${formatCountdownClock(remainingTurboSeconds)}. Optionally watch 1 Rewarded Ad to add +1 hour (1:00:00) bonus Turbo Boost."
+                        "Optional +1 Hour Boost"
+                    }
+                    val bodyString = when {
+                        step.unlockMaxPerfAfterReward ->
+                            "Max Performance requires active Turbo Time. Watch 1 short Rewarded Ad to unlock +1h (1:00:00) and engage peak non-root CPU/GPU & Thermal Anti-Drop FPS."
+                        step.launchAfterReward && step.targetGameName != null ->
+                            "Ads are optional — tap Play Now to launch ${step.targetGameName} immediately, or watch 1 short ad for +1h Bonus Boost."
+                        else ->
+                            "Balance: ${formatCountdownClock(remainingTurboSeconds)}. Optionally watch 1 Rewarded Ad to add +1 hour (1:00:00) bonus Turbo Boost."
                     }
 
                     if (isLandscape) {

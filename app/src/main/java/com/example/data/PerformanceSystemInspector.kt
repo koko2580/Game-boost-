@@ -149,9 +149,9 @@ internal class PerformanceSystemInspector(private val context: Context) {
                 recommendedCpuMode = CpuMode.ENERGY_SAVING,
                 recommendSustained = false,
                 reasonLabel = if (batterySaverActive) {
-                    "Battery Saver Active -> Eco Guard"
+                    "Battery Saver Active -> Battery Save"
                 } else {
-                    "Low Battery ($batteryPercent%) -> Eco Guard"
+                    "Low Battery ($batteryPercent%) -> Battery Save"
                 }
             )
             thermalLabel == "HIGH" || thermalLabel == "THROTTLED" || thermalLabel == "MODERATE" -> AutoPerfDecision(
@@ -166,7 +166,7 @@ internal class PerformanceSystemInspector(private val context: Context) {
             else -> AutoPerfDecision(
                 recommendedCpuMode = CpuMode.ACCELERATION,
                 recommendSustained = false,
-                reasonLabel = "Optimal Thermals & Power -> Turbo Peak"
+                reasonLabel = "Optimal Thermals & Power -> Performance Peak"
             )
         }
     }

@@ -78,7 +78,8 @@ sealed interface RewardedAdStep {
     data class TimeGatePrompt(
         val targetGameName: String?,
         val launchAfterReward: Boolean,
-        val waitingForLoad: Boolean = false
+        val waitingForLoad: Boolean = false,
+        val unlockMaxPerfAfterReward: Boolean = false
     ) : RewardedAdStep
 }
 
@@ -651,15 +652,29 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
         viewModelScope.launch {
             while (true) {
                 val now = System.currentTimeMillis()
-                if (now + 60_000L < maxObservedWallMs) {
+                val rem: Long = if (now + 60_000L < maxObservedWallMs) {
                     // System clock jumped backward during active session: re-verify against sealed vault
-                    _remainingTurboSeconds.value = repo.getRemainingTurboSecondsChecked()
+                    val checked = repo.getRemainingTurboSecondsChecked()
+                    _remainingTurboSeconds.value = checked
                     refreshSecurityAudit()
                     showStatus("Clock tamper detected — using verified Turbo timer")
+                    checked
                 } else {
                     if (now > maxObservedWallMs) maxObservedWallMs = now
-                    val rem = computeRemainingSeconds(settings.value.turboTimeExpiresAtMs)
-                    _remainingTurboSeconds.value = rem
+                    val computed = computeRemainingSeconds(settings.value.turboTimeExpiresAtMs)
+                    _remainingTurboSeconds.value = computed
+                    computed
+                }
+                if (rem <= 0L && _prefsLoaded.value && settings.value.cpuMode == CpuMode.MAX_PERFORMANCE) {
+                    hardware.performanceEngine.setClockGuardWakeLock(false)
+                    updateSettings { s ->
+                        if (s.cpuMode == CpuMode.MAX_PERFORMANCE) {
+                            s.copy(cpuMode = CpuMode.ACCELERATION)
+                        } else {
+                            s
+                        }
+                    }
+                    showStatus("Turbo Time ended — switched to Performance mode")
                 }
                 delay(1000L)
             }
@@ -672,7 +687,11 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
         return if (diffMs <= 0L) 0L else (diffMs + 999L) / 1000L
     }
 
-    fun openWatchAdPrompt(targetGameName: String? = null, launchAfterReward: Boolean = false) {
+    fun openWatchAdPrompt(
+        targetGameName: String? = null,
+        launchAfterReward: Boolean = false,
+        unlockMaxPerfAfterReward: Boolean = false
+    ) {
         hardware.audioEnhancer.pulseHaptic(false)
         if (unityAdsManager != null &&
             !unityAdsManager.rewardedAdReady.value &&
@@ -683,7 +702,8 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
         _adStep.value = RewardedAdStep.TimeGatePrompt(
             targetGameName = targetGameName,
             launchAfterReward = launchAfterReward,
-            waitingForLoad = false
+            waitingForLoad = false,
+            unlockMaxPerfAfterReward = unlockMaxPerfAfterReward
         )
     }
 
@@ -701,7 +721,7 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
         hardware.audioEnhancer.pulseHaptic(false)
 
         if (unityAdsManager.rewardedAdReady.value) {
-            showLoadedRewardedAd(activity, currentStep.launchAfterReward)
+            showLoadedRewardedAd(activity, currentStep.launchAfterReward, currentStep.unlockMaxPerfAfterReward)
         } else {
             _adStep.value = currentStep.copy(waitingForLoad = true)
             unityAdsManager.forceReloadRewardedAd()
@@ -712,7 +732,7 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
                 val activeStep = _adStep.value as? RewardedAdStep.TimeGatePrompt
                 if (activeStep != null && activeStep.waitingForLoad) {
                     if (unityAdsManager.rewardedAdReady.value && !activity.isFinishing && !activity.isDestroyed) {
-                        showLoadedRewardedAd(activity, activeStep.launchAfterReward)
+                        showLoadedRewardedAd(activity, activeStep.launchAfterReward, activeStep.unlockMaxPerfAfterReward)
                     } else {
                         _adStep.value = activeStep.copy(waitingForLoad = false)
                         if (activeStep.launchAfterReward) {
@@ -729,29 +749,37 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
         launchSelectedGame()
     }
 
-    private fun showLoadedRewardedAd(activity: Activity, launchAfterReward: Boolean) {
+    private fun showLoadedRewardedAd(
+        activity: Activity,
+        launchAfterReward: Boolean,
+        unlockMaxPerfAfterReward: Boolean = false
+    ) {
         val manager = unityAdsManager ?: return
         _adStep.value = RewardedAdStep.Hidden
         manager.showRewardedAd(
             activity = activity,
             onRewardEarned = {
-                grantOneHourReward(launchAfterReward)
+                grantOneHourReward(launchAfterReward, unlockMaxPerfAfterReward)
             },
             onClosedWithoutReward = {
                 showStatus("Watch the full ad to earn +1h:00m Turbo Time")
             },
             onNotReady = {
                 _adStep.value = RewardedAdStep.TimeGatePrompt(
-                    targetGameName = null,
+                    targetGameName = if (unlockMaxPerfAfterReward) "Max Performance" else null,
                     launchAfterReward = launchAfterReward,
-                    waitingForLoad = false
+                    waitingForLoad = false,
+                    unlockMaxPerfAfterReward = unlockMaxPerfAfterReward
                 )
                 showStatus("Loading Unity Rewarded Ad, please try again")
             }
         )
     }
 
-    private fun grantOneHourReward(launchAfterReward: Boolean) {
+    private fun grantOneHourReward(
+        launchAfterReward: Boolean,
+        unlockMaxPerfAfterReward: Boolean = false
+    ) {
         val audit = refreshSecurityAudit()
         if (!audit.isSafeForGameplay) {
             showStatus("Security check failed: ${audit.reasons.firstOrNull() ?: "Tampered environment"}")
@@ -771,7 +799,11 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
                 )
             }
             _remainingTurboSeconds.value = computeRemainingSeconds(newExpiresAt)
-            showStatus("+1h:00m Turbo Time unlocked!")
+            if (unlockMaxPerfAfterReward) {
+                activateMaxPerformanceMode(announceUnlocked = true)
+            } else {
+                showStatus("+1h:00m Turbo Time unlocked!")
+            }
             if (launchAfterReward) {
                 val s = settings.value
                 val pkg = s.selectedGamePackage ?: addedGames.value.firstOrNull()?.packageName
@@ -1351,9 +1383,74 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun setCpuMode(mode: CpuMode) {
+        if (mode == CpuMode.MAX_PERFORMANCE) {
+            val remaining = maxOf(_remainingTurboSeconds.value, computeRemainingSeconds(settings.value.turboTimeExpiresAtMs))
+            _remainingTurboSeconds.value = remaining
+            if (remaining <= 0L) {
+                hardware.audioEnhancer.pulseHaptic(false)
+                openWatchAdPrompt(
+                    targetGameName = "Max Performance",
+                    launchAfterReward = false,
+                    unlockMaxPerfAfterReward = true
+                )
+                showStatus("Max Performance requires Turbo Time — watch 1 ad to unlock (+1h)")
+                return
+            }
+            activateMaxPerformanceMode(announceUnlocked = false)
+            return
+        }
         hardware.audioEnhancer.pulseHaptic(false)
+        if (mode == CpuMode.ENERGY_SAVING && settings.value.cpuMode == CpuMode.MAX_PERFORMANCE) {
+            hardware.performanceEngine.setClockGuardWakeLock(false)
+            val (held, label) = hyperPerfEngine.setWifiLowLatencyLock(false)
+            _hyperPerfState.value = _hyperPerfState.value.copy(wifiLockActive = held, wifiLockModeLabel = label)
+        }
         updateSettings { it.copy(cpuMode = mode) }
         showStatus("Switched to ${mode.label}")
+    }
+
+    private fun activateMaxPerformanceMode(announceUnlocked: Boolean) {
+        hardware.audioEnhancer.pulseHaptic(true)
+        val maxSupportedHz = (_telemetry.value.supportedRefreshRates.maxOrNull() ?: 60).coerceIn(60, 144)
+        hardware.performanceEngine.setClockGuardWakeLock(true)
+        val (wifiHeld, wifiLabel) = hyperPerfEngine.setWifiLowLatencyLock(true)
+        _hyperPerfState.value = _hyperPerfState.value.copy(wifiLockActive = wifiHeld, wifiLockModeLabel = wifiLabel)
+
+        updateSettings { cur ->
+            cur.copy(
+                cpuMode = CpuMode.MAX_PERFORMANCE,
+                increaseCpuPerformance = true,
+                increaseGpuPerformance = true,
+                optimizeFramePacing = true,
+                enableAdpfHints = true,
+                adpfContinuousGuardEnabled = true,
+                highPerfFpsControl = true,
+                reduceTouchLatency = true,
+                enhanceTouchSensitivity = true,
+                disablePowerSavingInGame = true,
+                smartBackgroundControl = true,
+                frameRateTarget = maxOf(cur.frameRateTarget, maxSupportedHz),
+                lowRamOverlayMode = hardware.isLowRamDevice || cur.lowRamOverlayMode
+            )
+        }
+        viewModelScope.launch(Dispatchers.IO) {
+            val cur = settings.value
+            val boost = hardware.performRealMemoryBoost(
+                protectedPackages = cur.addedGamePackages,
+                allKnownPackages = _installedApps.value.map { it.packageName },
+                backgroundLimitIndex = 2,
+                cacheLimitIndex = 2
+            )
+            hardware.performanceEngine.applyProfile(
+                settings = cur.copy(cpuMode = CpuMode.MAX_PERFORMANCE),
+                supportedRates = _telemetry.value.supportedRefreshRates,
+                isInGameLaunch = true,
+                batteryPercent = _telemetry.value.batteryPercent,
+                isCharging = _telemetry.value.isCharging
+            )
+            val prefix = if (announceUnlocked) "+1h Unlocked • " else ""
+            showStatus("${prefix}Max Performance ACTIVE (${maxSupportedHz}Hz ADPF + ${boost.freedMb}MB freed)")
+        }
     }
 
     fun setWallpaperTheme(theme: WallpaperTheme, customUri: String? = null) {
@@ -2428,8 +2525,14 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
     private suspend fun launchGamePackage(pkg: String, s: GameTurboSettings) {
         val profile = _hyperPerfState.value.perGameProfiles[pkg]
         val effectiveSettings = if (profile != null) {
+            val hasTurboTime = computeRemainingSeconds(s.turboTimeExpiresAtMs) > 0L
+            val resolvedCpuMode = if (profile.cpuMode == CpuMode.MAX_PERFORMANCE && !hasTurboTime) {
+                CpuMode.ACCELERATION
+            } else {
+                profile.cpuMode
+            }
             s.copy(
-                cpuMode = profile.cpuMode,
+                cpuMode = resolvedCpuMode,
                 frameRateTarget = profile.targetFps,
                 eqPreset = profile.eqPreset,
                 reduceTouchLatency = profile.reduceTouchLatency,

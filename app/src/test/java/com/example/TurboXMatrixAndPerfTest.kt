@@ -379,7 +379,8 @@ class TurboXMatrixAndPerfTest {
         composeTestRule.onNodeWithTag("overlay_rog_root").assertIsDisplayed()
         composeTestRule.onNodeWithTag("overlay_ram_boost_pill").assertIsDisplayed().performClick()
         composeTestRule.onNodeWithTag("overlay_g_handle").assertIsDisplayed().performClick()
-        composeTestRule.onNodeWithText("X-MODE").assertIsDisplayed()
+        composeTestRule.onNodeWithText("PERF").assertIsDisplayed()
+        composeTestRule.onNodeWithText("MAX").assertIsDisplayed()
         composeTestRule.onAllNodesWithText("TURBO X", substring = true).onFirst().assertIsDisplayed()
         composeTestRule.onNodeWithText("Quick Control").assertIsDisplayed().performClick()
         composeTestRule.mainClock.advanceTimeBy(250L)
@@ -443,7 +444,7 @@ class TurboXMatrixAndPerfTest {
                     autoRotate = true,
                     stopwatchSeconds = 12L,
                     isStopwatchRunning = true,
-                    statusMessage = "DIABLO TURBO ENGAGED",
+                    statusMessage = "PERFORMANCE ENGAGED",
                     callbacks = testOverlayCallbacks(onBoostRam = { boosted = true })
                 )
             }
@@ -451,7 +452,7 @@ class TurboXMatrixAndPerfTest {
         composeTestRule.mainClock.advanceTimeBy(250L)
         composeTestRule.onNodeWithTag("overlay_redmagic_root").assertIsDisplayed()
         composeTestRule.onNodeWithText("GAMESPACE").assertIsDisplayed()
-        composeTestRule.onNodeWithText("DIABLO TURBO").assertIsDisplayed()
+        composeTestRule.onNodeWithText("PERFORMANCE").assertIsDisplayed()
         composeTestRule.onNodeWithText("ENERGY FADER").assertIsDisplayed()
         composeTestRule.onNodeWithTag("overlay_ram_boost_pill").assertIsDisplayed().performClick()
         assertTrue(boosted)
@@ -499,7 +500,7 @@ class TurboXMatrixAndPerfTest {
         composeTestRule.onNodeWithText("Apex Legends").assertIsDisplayed()
         composeTestRule.onNodeWithTag("apex_holo_quick_pins").assertIsDisplayed()
         composeTestRule.onNodeWithTag("overlay_ram_boost_pill").assertIsDisplayed().performClick()
-        composeTestRule.onNodeWithTag("apex_mode_TURBO").assertIsDisplayed().performClick()
+        composeTestRule.onNodeWithTag("apex_mode_PERF").assertIsDisplayed().performClick()
         assertTrue(boosted)
         assertEquals(CpuMode.ACCELERATION, selectedMode)
 
@@ -654,7 +655,8 @@ class TurboXMatrixAndPerfTest {
         composeTestRule.waitForIdle()
         composeTestRule.mainClock.advanceTimeBy(250L)
         composeTestRule.onNodeWithTag("overlay_rog_root").assertIsDisplayed()
-        composeTestRule.onNodeWithText("X-MODE").assertIsDisplayed()
+        composeTestRule.onNodeWithText("PERF").assertIsDisplayed()
+        composeTestRule.onNodeWithText("MAX").assertIsDisplayed()
         composeTestRule.onAllNodesWithText("TURBO X", substring = true).onFirst().assertIsDisplayed()
 
         composeTestRule.runOnUiThread { activeStyle.value = GamePanelStyle.XIAOMI_STYLE }
@@ -1349,9 +1351,10 @@ class TurboXMatrixAndPerfTest {
         composeTestRule.mainClock.advanceTimeBy(300L)
         composeTestRule.onNodeWithTag("tab_lobby").assertIsDisplayed()
         composeTestRule.onNodeWithTag("tab_database").assertIsDisplayed()
-        composeTestRule.onNodeWithText("ECO").assertIsDisplayed()
+        composeTestRule.onNodeWithText("BATTERY SAVE").assertIsDisplayed()
         composeTestRule.onNodeWithText("BALANCED").assertIsDisplayed()
-        composeTestRule.onNodeWithText("TURBO").assertIsDisplayed()
+        composeTestRule.onNodeWithText("PERFORMANCE").assertIsDisplayed()
+        composeTestRule.onNodeWithText("MAX PERFORMANCE").assertIsDisplayed()
         composeTestRule.onNodeWithTag("start_play_button").assertIsDisplayed()
 
         // 2. Compact landscape Settings: LazyColumn rail + 2-column engine status + FPS Game slider visible
@@ -1674,7 +1677,7 @@ class TurboXMatrixAndPerfTest {
         composeTestRule.onNodeWithTag("xgame_hud_toggle_btn").assertIsDisplayed().performClick()
         composeTestRule.onNodeWithTag("xgame_back_btn").assertIsDisplayed().performClick()
         composeTestRule.onNodeWithTag("xgame_ping_tile").assertIsDisplayed().performClick()
-        composeTestRule.onNodeWithText("TURBO").performClick()
+        composeTestRule.onNodeWithTag("xgame_mode_PERF").assertIsDisplayed().performClick()
         composeTestRule.onNodeWithTag("xgame_controls_page_btn").assertIsDisplayed().performClick()
         composeTestRule.mainClock.advanceTimeBy(100L)
         composeTestRule.waitForIdle()
@@ -1876,7 +1879,7 @@ class TurboXMatrixAndPerfTest {
         val superPerfBounds = composeTestRule.onNodeWithTag("open_super_perf_btn")
             .assertIsDisplayed()
             .fetchSemanticsNode().boundsInRoot
-        val turboModeBounds = composeTestRule.onNodeWithText("TURBO")
+        val maxPerfModeBounds = composeTestRule.onNodeWithTag("cpu_mode_pill_MAX_PERFORMANCE")
             .assertIsDisplayed()
             .fetchSemanticsNode().boundsInRoot
 
@@ -1885,8 +1888,8 @@ class TurboXMatrixAndPerfTest {
             heroBounds.bottom <= bannerBounds.top + 1f
         )
         assertTrue(
-            "TURBO pill bottom (${turboModeBounds.bottom}) clipped below banner top (${bannerBounds.top})",
-            turboModeBounds.bottom <= bannerBounds.top + 1f
+            "MAX PERFORMANCE pill bottom (${maxPerfModeBounds.bottom}) clipped below banner top (${bannerBounds.top})",
+            maxPerfModeBounds.bottom <= bannerBounds.top + 1f
         )
         assertTrue(
             "GameDockList (${dockBounds.bottom}) overlapped Add Games (${addBtnBounds.top})",

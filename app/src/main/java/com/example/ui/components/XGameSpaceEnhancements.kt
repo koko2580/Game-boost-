@@ -107,6 +107,7 @@ fun computeAdaptiveAuraColor(
         CpuMode.ENERGY_SAVING -> EmeraldBright
         CpuMode.BALANCED -> ElectricCyan
         CpuMode.ACCELERATION -> XGameNeonRed
+        CpuMode.MAX_PERFORMANCE -> Color(0xFFFFD54F)
     }
     if (icon == null) return modeFallback
 
@@ -182,11 +183,12 @@ fun rememberXGameAdaptiveAura(
 // =============================================================================
 
 fun detectActiveXSpacePreset(settings: GameTurboSettings): XSpacePreset? {
+    val perfOrMax = settings.cpuMode == CpuMode.ACCELERATION || settings.cpuMode == CpuMode.MAX_PERFORMANCE
     return when {
         settings.systemRefreshLockEnabled &&
             settings.adpfContinuousGuardEnabled &&
-            settings.cpuMode == CpuMode.ACCELERATION -> XSpacePreset.MAX_120
-        settings.cpuMode == CpuMode.ACCELERATION &&
+            perfOrMax -> XSpacePreset.MAX_120
+        perfOrMax &&
             settings.increaseGpuPerformance &&
             settings.notificationMuteMode &&
             settings.reduceTouchLatency &&
@@ -446,7 +448,8 @@ internal fun XGameCyberCoolingFanDial(
 ) {
     val speedMs = remember(cpuMode, tempCelsius) {
         when {
-            tempCelsius >= 41f -> 720
+            tempCelsius >= 41f -> 680
+            cpuMode == CpuMode.MAX_PERFORMANCE -> 620
             cpuMode == CpuMode.ACCELERATION -> 950
             cpuMode == CpuMode.BALANCED -> 1600
             else -> 2500
@@ -455,6 +458,7 @@ internal fun XGameCyberCoolingFanDial(
     val rpmLabel = remember(cpuMode, tempCelsius) {
         when {
             tempCelsius >= 41f -> "MAX"
+            cpuMode == CpuMode.MAX_PERFORMANCE -> "7200"
             cpuMode == CpuMode.ACCELERATION -> "6200"
             cpuMode == CpuMode.BALANCED -> "4100"
             else -> "2400"

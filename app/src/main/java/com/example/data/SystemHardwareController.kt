@@ -353,6 +353,7 @@ class SystemHardwareController(private val context: Context) {
             CpuMode.ENERGY_SAVING -> 550
             CpuMode.BALANCED -> 1150
             CpuMode.ACCELERATION -> 1850
+            CpuMode.MAX_PERFORMANCE -> 2400
         }
 
         val memInfo = ActivityManager.MemoryInfo()

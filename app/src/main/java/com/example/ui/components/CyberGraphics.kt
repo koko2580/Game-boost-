@@ -105,6 +105,7 @@ fun cpuModeColor(mode: CpuMode, defaultAccent: Color): Color = when (mode) {
     CpuMode.ENERGY_SAVING -> ElectricCyan
     CpuMode.BALANCED -> CyberAmber
     CpuMode.ACCELERATION -> defaultAccent
+    CpuMode.MAX_PERFORMANCE -> Color(0xFFFFD54F)
 }
 
 /**

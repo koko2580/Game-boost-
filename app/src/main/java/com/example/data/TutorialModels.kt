@@ -448,25 +448,25 @@ object TutorialCatalog {
         WhatsNewEntry(
             version = "v1.2",
             title = TutorialBilingualText(
-                "Plugins Hub, Deep Boosters, Apex Holo 2.0 & Low-RAM Optimization",
-                "Plugins Hub, Deep Boosters, Apex Holo 2.0 & Low-RAM Optimization"
+                "Max Performance Mode, Plugins Hub & Low-RAM Optimization",
+                "Max Performance Mode, Plugins Hub & Low-RAM Optimization"
             ),
             highlights = listOf(
                 TutorialBilingualText(
-                    "Plugins Hub & Deep Boosters ၅ မျိုး (Deep RAM Sweeper, Cache & Storage Cleaner, Auto Pre-Game Flush, Ping & Thermal Load Flush) + 1-Tap Game Packs",
-                    "New 1-Tap Plugins Hub with 5 Deep Boosters (RAM Sweeper, Cache/Storage Cleaner, Auto Pre-Game Flush, Ping & Thermal Flush) & Game Packs"
+                    "Performance Modes အသစ် ၄ မျိုး — Battery Save, Balanced, Performance နှင့် Turbo Time ဖြင့်ဖွင့်နိုင်သော Max Performance (NO Root / NO Shizuku)",
+                    "4 Performance Modes: Battery Save, Balanced, Performance & Time-Unlocked Max Performance (No Root / No Shizuku)"
                 ),
                 TutorialBilingualText(
-                    "Hyper-Performance Lab Tool ၁၀ မျိုး (Per-Game 120Hz Profile, Wi-Fi Low-Latency Lock, DNS Test, Bandwidth Guard, 1% Low FPS & Shader Warmup)",
-                    "10 Hyper-Performance Lab Tools: Per-Game Profiles, Wi-Fi Lock & DNS Benchmark, Bandwidth Guard, 1% Low FPS & Shader Pre-Warm"
+                    "Max Performance SoC Engine — ADPF CPU/GPU WorkDuration Hints, Max Hz Refresh Lock, Unbuffered Touch နှင့် Thermal Anti-Drop FPS Guard",
+                    "Max Performance Engine: ADPF CPU/GPU WorkDuration Hints, Max Panel Hz, Unbuffered Touch & Thermal Anti-Drop FPS Guard"
                 ),
                 TutorialBilingualText(
-                    "Apex Holo 2.0 Overlay UI အသစ် — Live FPS Curve, Quick Boss/Buff Timers နှင့် Customizable Floating Pill Style များ",
-                    "New Apex Holo 2.0 Glass Overlay with live FPS curve, 1-tap Boss/Buff timers & floating telemetry pills"
+                    "Plugins Hub, Deep Boosters ၅ မျိုး & Hyper-Performance Lab Tool ၁၀ မျိုး (RAM Sweeper, Shader Pre-Warm, 1% Low FPS & Wi-Fi Low-Latency)",
+                    "Plugins Hub (5 Deep Boosters) & 10 Hyper-Performance Lab Tools including Per-Game Profiles, DNS Benchmark & Shader Warmup"
                 ),
                 TutorialBilingualText(
-                    "App Optimization — App ဖွင့်ချိန်ပိုမြန်ပြီး RAM နည်းဖုန်းများ (2GB–3GB) တွင် Scroll ဆွဲရာ၌ ထစ်ခြင်းမရှိဘဲ ချောမွေ့စွာ Run နိုင်ခြင်း",
-                    "App Optimization: Faster cold startup, O(1) VSync sampling, memory-trim caching & silky-smooth scrolling on low-RAM devices"
+                    "App Optimization — Low-RAM ဖုန်းများတွင်ပါ App ဖွင့်ချိန်ပိုမြန်ပြီး Scroll နှင့် Gameplay ပိုမို Smooth ဖြစ်စေခြင်း",
+                    "App Optimization: Faster cold startup, O(1) VSync sampling, memory-trim caching & smoother gameplay on low-RAM devices"
                 )
             )
         ),

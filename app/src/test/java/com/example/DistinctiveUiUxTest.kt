@@ -98,6 +98,9 @@ class DistinctiveUiUxTest {
         assertEquals(CpuMode.ACCELERATION, mode)
 
         composeTestRule.onNodeWithTag("spin_reactor_dial").performClick()
+        assertEquals(CpuMode.MAX_PERFORMANCE, mode)
+
+        composeTestRule.onNodeWithTag("spin_reactor_dial").performClick()
         assertEquals(CpuMode.ENERGY_SAVING, mode)
     }
 

@@ -185,21 +185,27 @@ fun PerGameProfileCard(
                 style = MaterialTheme.typography.labelLarge,
                 color = TextPrimary
             )
-            // CPU Mode selector
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                listOf(
-                    CpuMode.ENERGY_SAVING to "ECO",
-                    CpuMode.BALANCED to "BALANCED",
-                    CpuMode.ACCELERATION to "TURBO"
-                ).forEach { (mode, label) ->
-                    val sel = draftCpu == mode
-                    ChoiceChip(
-                        label = label,
-                        selected = sel,
-                        accent = accentColor,
-                        onClick = { draftCpu = mode },
-                        modifier = Modifier.weight(1f)
-                    )
+            // CPU Mode selector (2x2 clean grid)
+            val cpuOptions = listOf(
+                CpuMode.ENERGY_SAVING to "Battery Save",
+                CpuMode.BALANCED to "Balanced",
+                CpuMode.ACCELERATION to "Performance",
+                CpuMode.MAX_PERFORMANCE to "Max Perf"
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                cpuOptions.chunked(2).forEach { rowItems ->
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        rowItems.forEach { (mode, label) ->
+                            val sel = draftCpu == mode
+                            ChoiceChip(
+                                label = label,
+                                selected = sel,
+                                accent = accentColor,
+                                onClick = { draftCpu = mode },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
                 }
             }
             // Target FPS selector

@@ -395,7 +395,7 @@ fun PerformanceSettingsSection(
         )
         SettingToggleRow(
             title = "Increase CPU performance",
-            subtitle = "Engages ADPF PerformanceHintManager, Android GameState, Acceleration mode & trims background RAM.",
+            subtitle = "Engages ADPF PerformanceHintManager, Android GameState, Performance mode & trims background RAM.",
             checked = settings.increaseCpuPerformance,
             onCheckedChange = actions.onSetIncreaseCpuPerformance,
             testTag = "perf_cpu_boost"

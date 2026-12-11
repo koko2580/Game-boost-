@@ -858,6 +858,7 @@ private fun RogCenterXModePod(
         CpuMode.ENERGY_SAVING -> ElectricCyan
         CpuMode.BALANCED -> CyberAmber
         CpuMode.ACCELERATION -> accent
+        CpuMode.MAX_PERFORMANCE -> Color(0xFFFFD54F)
     }
     val podShape = CutCornerShape(topStart = 12.dp, topEnd = 12.dp, bottomStart = 8.dp, bottomEnd = 8.dp)
     val mins = stopwatchSeconds / 60L
@@ -891,7 +892,7 @@ private fun RogCenterXModePod(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.SpaceBetween
     ) {
-        // Prominent X-MODE Selector Strip (ECO | BAL | X-MODE)
+        // Prominent Performance Mode Selector Strip (SAVE | BAL | PERF | MAX)
         Row(
             modifier = Modifier
                 .testTag("overlay_cpu_mode_pill")
@@ -903,15 +904,17 @@ private fun RogCenterXModePod(
             horizontalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             listOf(
-                CpuMode.ENERGY_SAVING to "ECO",
+                CpuMode.ENERGY_SAVING to "SAVE",
                 CpuMode.BALANCED to "BAL",
-                CpuMode.ACCELERATION to "X-MODE"
+                CpuMode.ACCELERATION to "PERF",
+                CpuMode.MAX_PERFORMANCE to "MAX"
             ).forEach { (mode, label) ->
                 val isSelected = selectedMode == mode
                 val mColor = when (mode) {
                     CpuMode.ENERGY_SAVING -> ElectricCyan
                     CpuMode.BALANCED -> CyberAmber
                     CpuMode.ACCELERATION -> accent
+                    CpuMode.MAX_PERFORMANCE -> Color(0xFFFFD54F)
                 }
                 val bg by animateColorAsState(
                     targetValue = if (isSelected) mColor.copy(alpha = 0.30f) else Color.Transparent,

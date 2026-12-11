@@ -803,6 +803,7 @@ internal fun SpinningCoolingFanGlyph(
         CpuMode.ENERGY_SAVING -> 2800
         CpuMode.BALANCED -> 1600
         CpuMode.ACCELERATION -> 850
+        CpuMode.MAX_PERFORMANCE -> 560
     }
     val angle: Float
     val pulse: Float

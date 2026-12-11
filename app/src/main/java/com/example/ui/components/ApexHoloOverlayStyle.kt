@@ -127,6 +127,7 @@ internal fun ApexHoloOverlayContent(
             CpuMode.ENERGY_SAVING -> Color(0xFF38BDF8)
             CpuMode.BALANCED -> holoEmerald
             CpuMode.ACCELERATION -> holoCyan
+            CpuMode.MAX_PERFORMANCE -> Color(0xFFFFD54F)
         },
         animationSpec = tween(240),
         label = "apex_holo_mode_accent"
@@ -353,9 +354,10 @@ internal fun ApexHoloOverlayContent(
                             Spacer(modifier = Modifier.width(2.dp))
                             Text(
                                 text = when (settings.cpuMode) {
-                                    CpuMode.ENERGY_SAVING -> "ECO"
+                                    CpuMode.ENERGY_SAVING -> "SAVE"
                                     CpuMode.BALANCED -> "BAL"
-                                    CpuMode.ACCELERATION -> "TURBO"
+                                    CpuMode.ACCELERATION -> "PERF"
+                                    CpuMode.MAX_PERFORMANCE -> "MAX"
                                 },
                                 style = MaterialTheme.typography.labelSmall.copy(
                                     fontFamily = RajdhaniFontFamily,
@@ -431,14 +433,17 @@ internal fun ApexHoloOverlayContent(
                         horizontalArrangement = Arrangement.spacedBy(2.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        ApexModeChip("ECO", settings.cpuMode == CpuMode.ENERGY_SAVING, Color(0xFF38BDF8), "apex_mode_ECO", Modifier.weight(1f)) {
+                        ApexModeChip("SAVE", settings.cpuMode == CpuMode.ENERGY_SAVING, Color(0xFF38BDF8), "apex_mode_SAVE", Modifier.weight(1f)) {
                             callbacks.onSelectCpuMode(CpuMode.ENERGY_SAVING)
                         }
                         ApexModeChip("BAL", settings.cpuMode == CpuMode.BALANCED, holoEmerald, "apex_mode_BAL", Modifier.weight(1f)) {
                             callbacks.onSelectCpuMode(CpuMode.BALANCED)
                         }
-                        ApexModeChip("TURBO", settings.cpuMode == CpuMode.ACCELERATION, holoCyan, "apex_mode_TURBO", Modifier.weight(1f)) {
+                        ApexModeChip("PERF", settings.cpuMode == CpuMode.ACCELERATION, holoCyan, "apex_mode_PERF", Modifier.weight(1f)) {
                             callbacks.onSelectCpuMode(CpuMode.ACCELERATION)
+                        }
+                        ApexModeChip("MAX", settings.cpuMode == CpuMode.MAX_PERFORMANCE, Color(0xFFFFD54F), "apex_mode_MAX", Modifier.weight(1f)) {
+                            callbacks.onSelectCpuMode(CpuMode.MAX_PERFORMANCE)
                         }
                     }
 

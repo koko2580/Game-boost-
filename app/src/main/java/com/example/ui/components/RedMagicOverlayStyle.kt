@@ -115,6 +115,7 @@ internal fun RedMagicCyberOverlayContent(
             CpuMode.ENERGY_SAVING -> neonCyan
             CpuMode.BALANCED -> Color(0xFFFFB300)
             CpuMode.ACCELERATION -> neonRed
+            CpuMode.MAX_PERFORMANCE -> Color(0xFFFFD54F)
         },
         animationSpec = tween(250),
         label = "rm_cpu_mode_color"
@@ -272,9 +273,10 @@ internal fun RedMagicCyberOverlayContent(
                             ) {
                                 Text(
                                     text = when (settings.cpuMode) {
-                                        CpuMode.ENERGY_SAVING -> "ECO SHIELD"
-                                        CpuMode.BALANCED -> "RISE MODE"
-                                        CpuMode.ACCELERATION -> "DIABLO TURBO"
+                                        CpuMode.ENERGY_SAVING -> "BATTERY SAVE"
+                                        CpuMode.BALANCED -> "BALANCED"
+                                        CpuMode.ACCELERATION -> "PERFORMANCE"
+                                        CpuMode.MAX_PERFORMANCE -> "MAX PERF"
                                     },
                                     style = MaterialTheme.typography.labelSmall.copy(
                                         fontFamily = RajdhaniFontFamily,

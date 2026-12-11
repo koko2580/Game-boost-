@@ -81,7 +81,9 @@ data class PerformanceEngineStatus(
     val adpfReportCadenceMs: Long = 350L,
     val adpfReportsPerSec: Int = 0,
     val adpfThermalAdaptiveBudget: Boolean = false,
-    val clockGuardWakeLockHeld: Boolean = false
+    val clockGuardWakeLockHeld: Boolean = false,
+    val maxPerformanceActive: Boolean = false,
+    val thermalAntiDropActive: Boolean = false
 )
 
 data class SurfaceVoteResult(
@@ -239,7 +241,8 @@ class PerformanceTuningEngine(private val context: Context) {
     ): Int {
         val maxPanelHz = supportedRates.maxOrNull() ?: 60
         return when {
-            settings.highPerfFpsControl -> maxOf(settings.frameRateTarget, settings.fpsGameTarget, maxPanelHz)
+            settings.cpuMode == CpuMode.MAX_PERFORMANCE || settings.highPerfFpsControl ->
+                maxOf(settings.frameRateTarget, settings.fpsGameTarget, maxPanelHz)
             settings.fpsGameTarget > 0 -> maxOf(settings.frameRateTarget, settings.fpsGameTarget)
             else -> settings.frameRateTarget
         }.coerceIn(60, 144)
@@ -295,34 +298,37 @@ class PerformanceTuningEngine(private val context: Context) {
         batteryPercent: Int = 80,
         isCharging: Boolean = false
     ): PerformanceEngineStatus {
+        val isMaxPerf = settings.cpuMode == CpuMode.MAX_PERFORMANCE
         val gpuInfo = queryGpuPipelineInfo()
         val effectiveTargetFps = computeEffectiveTargetFps(settings, supportedRates)
         val scrollMult = computeScrollMultiplier(settings)
         val frictionFactor = computeFrictionFactor(settings)
-        val unbuffered = settings.enhanceTouchSensitivity || settings.reduceTouchLatency
+        val unbuffered = settings.enhanceTouchSensitivity || settings.reduceTouchLatency || isMaxPerf
         unbufferedTouchEnabled = unbuffered
         threeFingerGuardEnabled = settings.disableThreeFingerScreenshot
 
         // 1. Apply System Pointer Speed when WRITE_SETTINGS is granted
-        val targetPointerSpeed = (settings.scrollingSensitivity + if (settings.enhanceTouchSensitivity) 2 else 0)
+        val targetPointerSpeed = (settings.scrollingSensitivity + if (settings.enhanceTouchSensitivity || isMaxPerf) 2 else 0)
             .coerceIn(-7, 7)
         val pointerApplied = applySystemPointerSpeed(targetPointerSpeed)
 
-        // 2. Boost calling thread priority for low touch latency / CPU perf / high FPS / Frame pacing
+        // 2. Boost calling thread priority for low touch latency / CPU perf / high FPS / Frame pacing / Max Performance
         val priorityBoosted = applyThreadPriority(
             urgent = settings.reduceTouchLatency ||
                 settings.increaseCpuPerformance ||
                 settings.highPerfFpsControl ||
-                settings.optimizeFramePacing
+                settings.optimizeFramePacing ||
+                isMaxPerf
         )
 
-        // 3. Configure ADPF PerformanceHintManager session (API 31+, respects explicit enableAdpfHints toggle)
+        // 3. Configure ADPF PerformanceHintManager session (API 31+, automatic in Max Performance)
         val adpfSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !isRobolectric()
         val (adpfActive, targetDurationMs) = updateAdpfHintSession(settings, effectiveTargetFps)
 
         // 4. Signal Android GameManager / GameState (API 33+)
         val gameStateActive = updateSystemGameState(
             boostActive = isInGameLaunch ||
+                isMaxPerf ||
                 settings.increaseCpuPerformance ||
                 settings.increaseGpuPerformance ||
                 settings.highPerfFpsControl ||
@@ -332,13 +338,19 @@ class PerformanceTuningEngine(private val context: Context) {
         // 5. Inspect Power, Background Activity, Display Modes & Sustained Support
         val (batterySaverActive, ignoringBatteryOpt) = inspector.detectBatterySaverState()
         val sustainedSupported = inspector.isSustainedPerformanceSupported()
-        val (bgCount, bgSamples) = if (settings.smartBackgroundControl) {
+        val (bgCount, bgSamples) = if (settings.smartBackgroundControl || isMaxPerf) {
             inspector.detectBackgroundActivitySummary(settings.addedGamePackages)
         } else {
             0 to emptyList()
         }
         val (resolutionLabel, supportedModes, densityDpi) = inspector.detectDisplayResolutionInfo(activity)
         val thermalLabel = readThermalStatusLabel()
+        val thermalCode = readThermalStatusCode()
+        val thermalHeadroom = readThermalHeadroomSeconds()
+        val thermalAntiDropActive = (isMaxPerf || settings.adpfContinuousGuardEnabled) &&
+            (adpfThermalAdapted ||
+                (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && thermalCode >= PowerManager.THERMAL_STATUS_MODERATE) ||
+                (thermalHeadroom != null && thermalHeadroom < 1.25f))
         val autoDecision = if (settings.autoPerformanceOptimization) {
             inspector.evaluateAutoPerformance(
                 thermalLabel = thermalLabel,
@@ -347,17 +359,25 @@ class PerformanceTuningEngine(private val context: Context) {
                 isCharging = isCharging,
                 sustainedSupported = sustainedSupported
             ).reasonLabel
+        } else if (isMaxPerf) {
+            if (thermalAntiDropActive) "Max Perf • Thermal Anti-Drop Lock" else "Max Performance Peak"
         } else {
             "Manual Control"
         }
 
         // 6. Apply Activity Window flags, Display Mode / Resolution Optimizer, Frame Pacing, Sustained Mode & Unbuffered Touch
         var appliedHz = effectiveTargetFps
-        var sustainedActive = settings.sustainedPerformanceMode && sustainedSupported
+        var sustainedActive = (settings.sustainedPerformanceMode || thermalAntiDropActive) && sustainedSupported
         var minimalPostProc = false
         var appliedModeId = settings.preferredDisplayModeId
         if (activity != null) {
-            val windowResult = applyToActivityWindow(activity, settings, effectiveTargetFps, gpuInfo)
+            val windowResult = applyToActivityWindow(
+                activity = activity,
+                settings = settings,
+                targetHz = effectiveTargetFps,
+                gpuInfo = gpuInfo,
+                thermalAntiDropActive = thermalAntiDropActive
+            )
             appliedHz = windowResult.appliedHz
             sustainedActive = windowResult.sustainedActive
             minimalPostProc = windowResult.minimalPostProcessing
@@ -367,8 +387,15 @@ class PerformanceTuningEngine(private val context: Context) {
         val gpuLabel = when {
             settings.enableSkiaVulkan && gpuInfo.vulkanSupported -> "Skia Vulkan (${gpuInfo.vulkanVersionLabel})"
             settings.forceGpuOpenGl -> "OpenGL ES ${gpuInfo.glEsVersion} Hardware"
+            isMaxPerf -> "Max SoC GPU + ADPF (${gpuInfo.glEsVersion})"
             settings.increaseGpuPerformance -> "GPU Boost (${gpuInfo.glEsVersion})"
             else -> "System Auto (${gpuInfo.systemHwuiRenderer})"
+        }
+
+        val cadenceMs = when {
+            isMaxPerf -> 55L
+            settings.adpfContinuousGuardEnabled -> 85L
+            else -> 350L
         }
 
         val nextStatus = PerformanceEngineStatus(
@@ -377,13 +404,13 @@ class PerformanceTuningEngine(private val context: Context) {
             adpfSupported = adpfSupported,
             adpfHintActive = adpfActive,
             adpfTargetDurationMs = targetDurationMs,
-            framePacingActive = settings.optimizeFramePacing,
+            framePacingActive = settings.optimizeFramePacing || isMaxPerf,
             framePacingJitterMs = smoothedJitterMs,
             minimalPostProcessingActive = minimalPostProc,
-            disablePowerSavingActive = settings.disablePowerSavingInGame,
+            disablePowerSavingActive = settings.disablePowerSavingInGame || isMaxPerf,
             batterySaverActive = batterySaverActive,
             ignoringBatteryOptimizations = ignoringBatteryOpt,
-            smartBackgroundActive = settings.smartBackgroundControl,
+            smartBackgroundActive = settings.smartBackgroundControl || isMaxPerf,
             backgroundProcessCount = bgCount,
             backgroundProcessSampleNames = bgSamples,
             displayResolutionOptActive = settings.displayResolutionOpt,
@@ -403,18 +430,20 @@ class PerformanceTuningEngine(private val context: Context) {
             frictionFactor = frictionFactor,
             activeGpuPipelineLabel = gpuLabel,
             thermalStatusLabel = thermalLabel,
-            thermalStatusCode = readThermalStatusCode(),
-            thermalHeadroomSeconds = readThermalHeadroomSeconds(),
+            thermalStatusCode = thermalCode,
+            thermalHeadroomSeconds = thermalHeadroom,
             threadPriorityBoosted = priorityBoosted,
             gpuInfo = gpuInfo,
             surfaceVoteActive = _status.value.surfaceVoteActive,
             surfaceVoteHz = _status.value.surfaceVoteHz,
             surfaceVoteMethod = _status.value.surfaceVoteMethod,
-            adpfContinuousGuardActive = adpfActive && settings.adpfContinuousGuardEnabled,
-            adpfReportCadenceMs = if (settings.adpfContinuousGuardEnabled) 85L else 350L,
+            adpfContinuousGuardActive = adpfActive && (settings.adpfContinuousGuardEnabled || isMaxPerf),
+            adpfReportCadenceMs = cadenceMs,
             adpfReportsPerSec = adpfReportsPerSecMeasured,
             adpfThermalAdaptiveBudget = adpfThermalAdapted,
-            clockGuardWakeLockHeld = isClockGuardWakeLockHeld()
+            clockGuardWakeLockHeld = isClockGuardWakeLockHeld(),
+            maxPerformanceActive = isMaxPerf,
+            thermalAntiDropActive = thermalAntiDropActive
         )
         _status.value = nextStatus
         return nextStatus
@@ -480,18 +509,30 @@ class PerformanceTuningEngine(private val context: Context) {
         effectiveTargetFps: Int
     ): Pair<Boolean, Float> {
         val baseBudgetNs = (1_000_000_000L / effectiveTargetFps.coerceIn(60, 144))
-        val perfBoosted = settings.increaseCpuPerformance ||
+        val isMaxPerf = settings.cpuMode == CpuMode.MAX_PERFORMANCE
+        val perfBoosted = isMaxPerf ||
+            settings.increaseCpuPerformance ||
             settings.increaseGpuPerformance ||
             settings.highPerfFpsControl ||
             settings.adpfContinuousGuardEnabled ||
             settings.cpuMode == CpuMode.ACCELERATION
 
         val thermalCode = readThermalStatusCode()
+        val thermalHeadroom = readThermalHeadroomSeconds()
+        val thermalWarmOrHot = (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+            thermalCode >= PowerManager.THERMAL_STATUS_MODERATE) ||
+            (thermalHeadroom != null && thermalHeadroom < 1.25f)
         val thermalSevere = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
             thermalCode >= PowerManager.THERMAL_STATUS_SEVERE
-        adpfThermalAdapted = settings.adpfContinuousGuardEnabled && thermalSevere
+        adpfThermalAdapted = when {
+            isMaxPerf -> thermalWarmOrHot
+            settings.adpfContinuousGuardEnabled -> thermalSevere
+            else -> false
+        }
 
         val targetNs = when {
+            isMaxPerf && adpfThermalAdapted -> (baseBudgetNs * 0.88f).toLong().coerceAtLeast(3_200_000L)
+            isMaxPerf -> (baseBudgetNs * 0.72f).toLong().coerceAtLeast(2_500_000L)
             adpfThermalAdapted -> (baseBudgetNs * 0.96f).toLong().coerceAtLeast(4_000_000L)
             settings.adpfContinuousGuardEnabled && perfBoosted -> (baseBudgetNs * 0.78f).toLong().coerceAtLeast(3_000_000L)
             perfBoosted -> (baseBudgetNs * 0.80f).toLong().coerceAtLeast(3_000_000L)
@@ -500,7 +541,7 @@ class PerformanceTuningEngine(private val context: Context) {
         }
         val targetMs = targetNs / 1_000_000f
 
-        if (!settings.enableAdpfHints && !settings.adpfContinuousGuardEnabled) {
+        if (!settings.enableAdpfHints && !settings.adpfContinuousGuardEnabled && !isMaxPerf) {
             closeSession()
             return false to targetMs
         }
@@ -567,14 +608,19 @@ class PerformanceTuningEngine(private val context: Context) {
         }
         previousDeltaNs = workDurationNanos
 
-        if ((!settings.enableAdpfHints && !settings.adpfContinuousGuardEnabled) ||
+        val isMaxPerf = settings.cpuMode == CpuMode.MAX_PERFORMANCE
+        if ((!settings.enableAdpfHints && !settings.adpfContinuousGuardEnabled && !isMaxPerf) ||
             Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
             isRobolectric()
         ) return
 
         val session = adpfSession as? PerformanceHintManager.Session ?: return
         val nowMs = android.os.SystemClock.elapsedRealtime()
-        val cadenceMs = if (settings.adpfContinuousGuardEnabled) 85L else 350L
+        val cadenceMs = when {
+            isMaxPerf -> 55L
+            settings.adpfContinuousGuardEnabled -> 85L
+            else -> 350L
+        }
         if (nowMs - lastAdpfReportMs < cadenceMs) return
         lastAdpfReportMs = nowMs
 
@@ -586,19 +632,38 @@ class PerformanceTuningEngine(private val context: Context) {
             adpfWindowStartMs = nowMs
         }
 
-        val boostActive = settings.adpfContinuousGuardEnabled ||
+        val boostActive = isMaxPerf ||
+            settings.adpfContinuousGuardEnabled ||
             settings.increaseCpuPerformance ||
             settings.increaseGpuPerformance ||
             settings.highPerfFpsControl ||
             settings.optimizeFramePacing
+        val demandMult = when {
+            isMaxPerf && adpfThermalAdapted -> 1.04f
+            isMaxPerf -> 1.14f
+            adpfThermalAdapted -> 1.01f
+            else -> 1.08f
+        }
         val reportedNs = if (boostActive) {
-            // Keep PowerHAL CPU floor engaged by reporting work near/slightly above budget
-            val demandMult = if (adpfThermalAdapted) 1.01f else 1.08f
+            // Keep PowerHAL CPU & GPU floor engaged by reporting work near/slightly above budget
             maxOf(workDurationNanos, (lastAdpfTargetNs * demandMult).toLong()).coerceIn(1_000_000L, 50_000_000L)
         } else {
             workDurationNanos.coerceIn(1_000_000L, 50_000_000L)
         }
-        runCatching { session.reportActualWorkDuration(reportedNs) }
+
+        if (Build.VERSION.SDK_INT >= 35 && (isMaxPerf || settings.increaseGpuPerformance)) {
+            val gpuPortionNs = (reportedNs * (if (isMaxPerf) 0.65f else 0.50f)).toLong().coerceAtLeast(500_000L)
+            val wd = android.os.WorkDuration().apply {
+                actualTotalDurationNanos = reportedNs
+                actualCpuDurationNanos = reportedNs
+                actualGpuDurationNanos = gpuPortionNs
+            }
+            runCatching { session.reportActualWorkDuration(wd) }.onFailure {
+                runCatching { session.reportActualWorkDuration(reportedNs) }
+            }
+        } else {
+            runCatching { session.reportActualWorkDuration(reportedNs) }
+        }
     }
 
     private fun updateSystemGameState(boostActive: Boolean): Boolean {
@@ -626,8 +691,10 @@ class PerformanceTuningEngine(private val context: Context) {
         activity: Activity,
         settings: GameTurboSettings,
         targetHz: Int,
-        gpuInfo: GpuPipelineInfo
+        gpuInfo: GpuPipelineInfo,
+        thermalAntiDropActive: Boolean = false
     ): WindowApplyResult {
+        val isMaxPerf = settings.cpuMode == CpuMode.MAX_PERFORMANCE
         var appliedHz = targetHz
         var sustainedApplied = false
         var minimalPostProc = false
@@ -636,7 +703,8 @@ class PerformanceTuningEngine(private val context: Context) {
         runCatching {
             val window = activity.window
             // 1. Hardware acceleration flag for OpenGL / Skia Vulkan GPU UI rendering
-            val forceHwAccel = settings.forceGpuOpenGl ||
+            val forceHwAccel = isMaxPerf ||
+                settings.forceGpuOpenGl ||
                 settings.enableSkiaVulkan ||
                 settings.increaseGpuPerformance ||
                 settings.highPerfFpsControl ||
@@ -685,21 +753,22 @@ class PerformanceTuningEngine(private val context: Context) {
 
             // 3. Minimal Post-Processing for low-jitter Frame Pacing (API 30+)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                if (lastMinimalPostProc != settings.optimizeFramePacing &&
-                    (lastMinimalPostProc != null || settings.optimizeFramePacing)
+                val wantMinPostProc = settings.optimizeFramePacing || isMaxPerf
+                if (lastMinimalPostProc != wantMinPostProc &&
+                    (lastMinimalPostProc != null || wantMinPostProc)
                 ) {
                     runCatching {
-                        window.setPreferMinimalPostProcessing(settings.optimizeFramePacing)
-                        lastMinimalPostProc = settings.optimizeFramePacing
+                        window.setPreferMinimalPostProcessing(wantMinPostProc)
+                        lastMinimalPostProc = wantMinPostProc
                     }
                 }
-                minimalPostProc = settings.optimizeFramePacing
+                minimalPostProc = wantMinPostProc
             }
 
             // 4. Wide Color Gamut when GPU performance boost is enabled (API 26+)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 val wideGamutSupported = activity.resources.configuration.isScreenWideColorGamut
-                val desiredColorMode = if (settings.increaseGpuPerformance && wideGamutSupported) {
+                val desiredColorMode = if ((settings.increaseGpuPerformance || isMaxPerf) && wideGamutSupported) {
                     ActivityInfo.COLOR_MODE_WIDE_COLOR_GAMUT
                 } else {
                     ActivityInfo.COLOR_MODE_DEFAULT
@@ -709,10 +778,10 @@ class PerformanceTuningEngine(private val context: Context) {
                 }
             }
 
-            // 5. Dedicated Android Sustained Performance Mode (API 24+)
+            // 5. Dedicated Android Sustained Performance Mode (API 24+) when enabled or thermal anti-drop engages
             val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
             if (pm != null && pm.isSustainedPerformanceModeSupported) {
-                val useSustained = settings.sustainedPerformanceMode
+                val useSustained = settings.sustainedPerformanceMode || thermalAntiDropActive
                 if (lastSustainedActive != useSustained && (lastSustainedActive != null || useSustained)) {
                     window.setSustainedPerformanceMode(useSustained)
                     lastSustainedActive = useSustained
@@ -724,7 +793,7 @@ class PerformanceTuningEngine(private val context: Context) {
             installOrUpdateTouchInterceptor(activity, unbufferedTouchEnabled)
 
             // 7. Layer acceleration hint for Skia OpenGL / Vulkan UI pipeline
-            val targetLayer = if (settings.forceGpuOpenGl || (settings.enableSkiaVulkan && gpuInfo.vulkanSupported)) {
+            val targetLayer = if (isMaxPerf || settings.forceGpuOpenGl || (settings.enableSkiaVulkan && gpuInfo.vulkanSupported)) {
                 View.LAYER_TYPE_NONE // Window already FLAG_HARDWARE_ACCELERATED -> full GPU HWUI display list
             } else {
                 View.LAYER_TYPE_NONE
@@ -767,9 +836,11 @@ class PerformanceTuningEngine(private val context: Context) {
         supportedRates: List<Int>,
         targetView: View? = null
     ) {
+        val isMaxPerf = settings.cpuMode == CpuMode.MAX_PERFORMANCE
         val targetHz = computeEffectiveTargetFps(settings, supportedRates)
         params.preferredRefreshRate = targetHz.toFloat()
-        if (settings.forceGpuOpenGl ||
+        if (isMaxPerf ||
+            settings.forceGpuOpenGl ||
             settings.enableSkiaVulkan ||
             settings.increaseGpuPerformance ||
             settings.highPerfFpsControl ||
@@ -793,13 +864,13 @@ class PerformanceTuningEngine(private val context: Context) {
             params.preferredRefreshRate = bestMode.refreshRate
         }
         if (targetView != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
-            (settings.enhanceTouchSensitivity || settings.reduceTouchLatency)
+            (settings.enhanceTouchSensitivity || settings.reduceTouchLatency || isMaxPerf)
         ) {
             runCatching {
                 targetView.requestUnbufferedDispatch(InputDevice.SOURCE_ANY)
             }
         }
-        if (targetView != null && settings.overlaySurfaceVoteEnabled && targetHz > 60) {
+        if (targetView != null && (settings.overlaySurfaceVoteEnabled || isMaxPerf) && targetHz > 60) {
             applyViewFrameRateVote(targetView, targetHz, enabled = true)
         }
     }

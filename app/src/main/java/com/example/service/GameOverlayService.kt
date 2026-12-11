@@ -350,6 +350,16 @@ class GameOverlayService : Service() {
                     perfStatus = hardware.performanceEngine.status.value
                 )
 
+                if (settings.cpuMode == CpuMode.MAX_PERFORMANCE &&
+                    System.currentTimeMillis() > settings.turboTimeExpiresAtMs
+                ) {
+                    hardware.performanceEngine.setClockGuardWakeLock(false)
+                    repo.updateSettings { cur ->
+                        if (cur.cpuMode == CpuMode.MAX_PERFORMANCE) cur.copy(cpuMode = CpuMode.ACCELERATION) else cur
+                    }
+                    showTransientStatus("Turbo Time ended — switched to Performance")
+                }
+
                 if (settings.autoPerformanceOptimization) {
                     val decision = hardware.performanceEngine.evaluateAutoPerformance(
                         batteryPercent = snapshot.batteryPercent,
@@ -789,9 +799,37 @@ class GameOverlayService : Service() {
         onPowerExitClick = { stopSelf() },
         onMinimizeClick = { toggleExpanded(false, settings.controlPanelLayout) },
         onSelectCpuMode = { mode ->
-            hardware.audioEnhancer.pulseHaptic(false)
-            serviceScope.launch { repo.updateSettings { it.copy(cpuMode = mode) } }
-            showTransientStatus("CPU: ${mode.label}")
+            if (mode == CpuMode.MAX_PERFORMANCE &&
+                System.currentTimeMillis() >= latestSettings.turboTimeExpiresAtMs
+            ) {
+                hardware.audioEnhancer.pulseHaptic(false)
+                showTransientStatus("Max Performance needs Turbo Time — watch Ad in Turbo X")
+            } else if (mode == CpuMode.MAX_PERFORMANCE) {
+                hardware.audioEnhancer.pulseHaptic(true)
+                hardware.performanceEngine.setClockGuardWakeLock(true)
+                serviceScope.launch {
+                    val maxHz = (telemetryFlow.value.supportedRefreshRates.maxOrNull() ?: 60).coerceIn(60, 144)
+                    repo.updateSettings {
+                        it.copy(
+                            cpuMode = CpuMode.MAX_PERFORMANCE,
+                            increaseCpuPerformance = true,
+                            increaseGpuPerformance = true,
+                            optimizeFramePacing = true,
+                            enableAdpfHints = true,
+                            adpfContinuousGuardEnabled = true,
+                            highPerfFpsControl = true,
+                            reduceTouchLatency = true,
+                            enhanceTouchSensitivity = true,
+                            frameRateTarget = maxOf(it.frameRateTarget, maxHz)
+                        )
+                    }
+                }
+                showTransientStatus("Max Performance ACTIVE")
+            } else {
+                hardware.audioEnhancer.pulseHaptic(false)
+                serviceScope.launch { repo.updateSettings { it.copy(cpuMode = mode) } }
+                showTransientStatus("CPU: ${mode.label}")
+            }
         },
         onCycleFrameRate = {
             hardware.audioEnhancer.pulseHaptic(true)

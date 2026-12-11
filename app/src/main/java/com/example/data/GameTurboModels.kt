@@ -2,18 +2,40 @@ package com.example.data
 
 import androidx.compose.runtime.Immutable
 
-enum class CpuMode(val label: String, val description: String) {
+enum class CpuMode(
+    val label: String,
+    val description: String,
+    val shortLabel: String = label,
+    val compactChipLabel: String = label,
+    val requiresTurboTime: Boolean = false
+) {
     ENERGY_SAVING(
-        label = "Energy saving mode",
-        description = "Entering energy saving mode to extend battery endurance."
+        label = "Battery Save",
+        description = "Battery Save mode: lowers frame target and scheduler demand for cooler, longer play.",
+        shortLabel = "Battery Save",
+        compactChipLabel = "SAVE",
+        requiresTurboTime = false
     ),
     BALANCED(
-        label = "Balanced mode",
-        description = "Entering balanced mode by optimizing performance."
+        label = "Balanced",
+        description = "Balanced mode: smooth adaptive frame pacing with steady thermal headroom.",
+        shortLabel = "Balanced",
+        compactChipLabel = "BAL",
+        requiresTurboTime = false
     ),
     ACCELERATION(
-        label = "Acceleration mode",
-        description = "Entering performance mode to improve overall performance."
+        label = "Performance",
+        description = "Performance mode: engages ADPF CPU/GPU boost, unbuffered touch & high refresh pacing.",
+        shortLabel = "Performance",
+        compactChipLabel = "PERF",
+        requiresTurboTime = false
+    ),
+    MAX_PERFORMANCE(
+        label = "Max Performance",
+        description = "Max Performance (Turbo Time): unlocks peak non-root SoC CPU/GPU ADPF priority, max panel Hz & thermal anti-drop FPS guard.",
+        shortLabel = "Max Perf",
+        compactChipLabel = "MAX",
+        requiresTurboTime = true
     )
 }
 

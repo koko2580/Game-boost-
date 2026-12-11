@@ -50,6 +50,7 @@ import androidx.compose.material.icons.rounded.ColorLens
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.MonitorHeart
 import androidx.compose.material.icons.rounded.MyLocation
@@ -411,6 +412,7 @@ internal fun XGamePerformanceLeftPanel(
     auraAccent: Color = XGameNeonRed,
     telemetryHistory: List<TelemetryHistorySample> = emptyList(),
     animateVisuals: Boolean = true,
+    remainingTurboSeconds: Long = 0L,
     onUiSfx: (Boolean) -> Unit = {},
     onSelectCpuMode: (CpuMode) -> Unit,
     onRunPingTest: () -> Unit,
@@ -566,13 +568,11 @@ internal fun XGamePerformanceLeftPanel(
                 .padding(2.dp),
             horizontalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            listOf(
-                CpuMode.ENERGY_SAVING to "ECO",
-                CpuMode.BALANCED to "BAL",
-                CpuMode.ACCELERATION to "TURBO"
-            ).forEach { (mode, label) ->
+            CpuMode.entries.forEach { mode ->
                 val selected = settings.cpuMode == mode
+                val isLocked = mode.requiresTurboTime && remainingTurboSeconds <= 0L
                 val mColor = cpuModeColor(mode, auraAccent)
+                val label = mode.compactChipLabel
                 val bg by animateColorAsState(
                     targetValue = if (selected) mColor.copy(alpha = 0.28f) else Color.Transparent,
                     animationSpec = tween(200),
@@ -582,6 +582,7 @@ internal fun XGamePerformanceLeftPanel(
                     modifier = Modifier
                         .weight(1f)
                         .height(if (compactHeight) 22.dp else 26.dp)
+                        .testTag("xgame_mode_$label")
                         .clip(chipShape)
                         .background(bg)
                         .border(1.dp, if (selected) mColor else Color.Transparent, chipShape)
@@ -591,17 +592,30 @@ internal fun XGamePerformanceLeftPanel(
                         },
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontFamily = RajdhaniFontFamily,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 10.sp,
-                            letterSpacing = 0.5.sp
-                        ),
-                        color = if (selected) Color.White else TextMuted,
-                        maxLines = 1
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        if (isLocked) {
+                            Icon(
+                                imageVector = Icons.Rounded.Lock,
+                                contentDescription = "Requires Turbo Time",
+                                tint = TextMuted,
+                                modifier = Modifier.size(9.dp)
+                            )
+                        }
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontFamily = RajdhaniFontFamily,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 9.5.sp,
+                                letterSpacing = 0.4.sp
+                            ),
+                            color = if (selected) Color.White else if (isLocked) TextMuted.copy(alpha = 0.8f) else TextMuted,
+                            maxLines = 1
+                        )
+                    }
                 }
             }
         }

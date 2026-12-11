@@ -65,6 +65,7 @@ import androidx.compose.material.icons.rounded.Brush
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.Extension
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.NetworkCheck
 import androidx.compose.material.icons.rounded.PhotoLibrary
@@ -642,6 +643,7 @@ fun LauncherHomeScreen(
                                                 glowColor = modeGlowColor,
                                                 secondaryColor = palette.secondaryGlow,
                                                 compact = isCompactHeight,
+                                                remainingTurboSeconds = remainingTurboSeconds,
                                                 onSelectCpuMode = onSelectCpuMode,
                                                 onBoostRam = onBoostRam,
                                                 onRunPingTest = onRunPingTest,
@@ -692,6 +694,7 @@ fun LauncherHomeScreen(
                                         glowColor = modeGlowColor,
                                         secondaryColor = palette.secondaryGlow,
                                         narrowPortrait = isNarrowPortrait,
+                                        remainingTurboSeconds = remainingTurboSeconds,
                                         onSelectCpuMode = onSelectCpuMode,
                                         onBoostRam = onBoostRam,
                                         onRunPingTest = onRunPingTest,
@@ -1091,6 +1094,7 @@ private fun CockpitHeroCard(
     secondaryColor: Color,
     compact: Boolean = false,
     narrowPortrait: Boolean = false,
+    remainingTurboSeconds: Long = 0L,
     onSelectCpuMode: (CpuMode) -> Unit,
     onBoostRam: () -> Unit,
     onRunPingTest: () -> Unit,
@@ -1127,10 +1131,10 @@ private fun CockpitHeroCard(
             .testTag("cockpit_hero_card")
             .glassmorphicHoloCard(accentColor = animatedAccent, shape = heroShape)
             .padding(
-                horizontal = if (compact) 12.dp else 14.dp,
-                vertical = if (compact) 5.dp else 10.dp
+                horizontal = if (compact) 10.dp else 14.dp,
+                vertical = if (compact) 3.dp else 9.dp
             ),
-        verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 6.dp)
+        verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 5.dp)
     ) {
         // 1. Selected Game Profile Header + Quick Boost Chip
         Row(
@@ -1180,8 +1184,8 @@ private fun CockpitHeroCard(
                         style = MaterialTheme.typography.titleMedium.copy(
                             fontFamily = RajdhaniFontFamily,
                             fontWeight = FontWeight.Bold,
-                            fontSize = if (compact) 14.sp else 18.sp,
-                            lineHeight = if (compact) 16.sp else 22.sp
+                            fontSize = if (compact) 13.sp else 18.sp,
+                            lineHeight = if (compact) 14.sp else 22.sp
                         ),
                         color = TextPrimary,
                         maxLines = 1,
@@ -1194,8 +1198,8 @@ private fun CockpitHeroCard(
                             "Tap + to add a game"
                         },
                         style = MaterialTheme.typography.labelSmall.copy(
-                            fontSize = if (compact) 10.sp else 11.sp,
-                            lineHeight = if (compact) 12.sp else 14.sp
+                            fontSize = if (compact) 9.5.sp else 11.sp,
+                            lineHeight = if (compact) 11.sp else 14.sp
                         ),
                         color = TextSecondary,
                         maxLines = 1,
@@ -1213,7 +1217,7 @@ private fun CockpitHeroCard(
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
                 modifier = oneTapButtonModifier
                     .testTag("hero_quick_boost_btn")
-                    .height(if (compact) 30.dp else 48.dp)
+                    .height(if (compact) 26.dp else 48.dp)
                     .clip(oneTapShape)
                     .background(
                         Brush.horizontalGradient(
@@ -1268,7 +1272,7 @@ private fun CockpitHeroCard(
                 ) {
                     EsportsTurbineRotor(
                         accentColor = animatedAccent,
-                        isTurboOrCooling = settings.cpuMode == CpuMode.ACCELERATION || settings.turboXMode,
+                        isTurboOrCooling = settings.cpuMode == CpuMode.ACCELERATION || settings.cpuMode == CpuMode.MAX_PERFORMANCE || settings.turboXMode,
                         animateVisuals = settings.homeAnimation && !settings.lowRamOverlayMode,
                         modifier = Modifier.size(20.dp)
                     )
@@ -1302,16 +1306,16 @@ private fun CockpitHeroCard(
                 onSelectCpuMode = onSelectCpuMode,
                 modifier = Modifier.size(
                     when {
-                        compact -> 70.dp
-                        narrowPortrait -> 102.dp
-                        else -> 114.dp
+                        compact -> 54.dp
+                        narrowPortrait -> 96.dp
+                        else -> 110.dp
                     }
                 )
             )
 
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(if (compact) 3.dp else 6.dp)
+                verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 6.dp)
             ) {
                 HeroTelemetryBarRow(
                     label = "CPU CLOCK",
@@ -1350,8 +1354,9 @@ private fun CockpitHeroCard(
             }
         }
 
-        // 3. Interactive Engine Mode Selector (Eco | Balanced | Turbo)
-        Row(
+        // 3. Interactive Engine Mode Selector (2x2 Grid: Battery Save, Balanced | Performance, Max Performance)
+        val modeRows = remember { CpuMode.entries.chunked(2) }
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(if (compact) 10.dp else 14.dp))
@@ -1362,47 +1367,67 @@ private fun CockpitHeroCard(
                     RoundedCornerShape(if (compact) 10.dp else 14.dp)
                 )
                 .padding(if (compact) 2.dp else 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+            verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 4.dp)
         ) {
-            listOf(
-                CpuMode.ENERGY_SAVING to "Eco",
-                CpuMode.BALANCED to "Balanced",
-                CpuMode.ACCELERATION to "Turbo"
-            ).forEach { (mode, shortLabel) ->
-                val selected = settings.cpuMode == mode
-                val pillColor = cpuModeColor(mode, themeAccent)
-                val bg by animateColorAsState(
-                    targetValue = if (selected) pillColor.copy(alpha = 0.22f) else Color.Transparent,
-                    animationSpec = tween(220),
-                    label = "mode_pill_bg"
-                )
-                val border by animateColorAsState(
-                    targetValue = if (selected) pillColor.copy(alpha = 0.85f) else Color.Transparent,
-                    animationSpec = tween(220),
-                    label = "mode_pill_border"
-                )
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(if (compact) 28.dp else 36.dp)
-                        .clip(RoundedCornerShape(if (compact) 8.dp else 10.dp))
-                        .background(bg)
-                        .border(1.dp, border, RoundedCornerShape(if (compact) 8.dp else 10.dp))
-                        .clickable { onSelectCpuMode(mode) },
-                    contentAlignment = Alignment.Center
+            modeRows.forEach { rowModes ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Text(
-                        text = shortLabel.uppercase(),
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontFamily = RajdhaniFontFamily,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.9.sp,
-                            fontSize = if (compact) 11.sp else 12.sp,
-                            lineHeight = if (compact) 12.sp else 15.sp
-                        ),
-                        color = if (selected) pillColor else TextMuted,
-                        maxLines = 1
-                    )
+                    rowModes.forEach { mode ->
+                        val selected = settings.cpuMode == mode
+                        val isLocked = mode.requiresTurboTime && remainingTurboSeconds <= 0L
+                        val pillColor = cpuModeColor(mode, themeAccent)
+                        val bg by animateColorAsState(
+                            targetValue = if (selected) pillColor.copy(alpha = 0.22f) else Color.Transparent,
+                            animationSpec = tween(220),
+                            label = "mode_pill_bg_${mode.name}"
+                        )
+                        val border by animateColorAsState(
+                            targetValue = if (selected) pillColor.copy(alpha = 0.85f) else Color.Transparent,
+                            animationSpec = tween(220),
+                            label = "mode_pill_border_${mode.name}"
+                        )
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(if (compact) 20.dp else 30.dp)
+                                .testTag("cpu_mode_pill_${mode.name}")
+                                .clip(RoundedCornerShape(if (compact) 7.dp else 9.dp))
+                                .background(bg)
+                                .border(1.dp, border, RoundedCornerShape(if (compact) 7.dp else 9.dp))
+                                .clickable { onSelectCpuMode(mode) }
+                                .padding(horizontal = 6.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                if (mode.requiresTurboTime) {
+                                    Icon(
+                                        imageVector = if (isLocked) Icons.Rounded.Lock else Icons.Rounded.Bolt,
+                                        contentDescription = if (isLocked) "Unlock with Turbo Time" else "Turbo Time Active",
+                                        tint = if (selected) pillColor else if (isLocked) CyberAmber.copy(alpha = 0.85f) else pillColor.copy(alpha = 0.8f),
+                                        modifier = Modifier.size(if (compact) 11.dp else 13.dp)
+                                    )
+                                }
+                                Text(
+                                    text = mode.label.uppercase(),
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        fontFamily = RajdhaniFontFamily,
+                                        fontWeight = FontWeight.Bold,
+                                        letterSpacing = 0.7.sp,
+                                        fontSize = if (compact) 10.sp else 11.sp,
+                                        lineHeight = if (compact) 12.sp else 14.sp
+                                    ),
+                                    color = if (selected) pillColor else TextMuted,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -1417,7 +1442,7 @@ private fun HeroTelemetryBarRow(
     barColor: Color,
     compact: Boolean = false
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(if (compact) 1.5.dp else 4.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(if (compact) 1.dp else 4.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -1428,8 +1453,8 @@ private fun HeroTelemetryBarRow(
                 style = MaterialTheme.typography.labelSmall.copy(
                     fontFamily = RajdhaniFontFamily,
                     letterSpacing = 0.8.sp,
-                    fontSize = if (compact) 9.sp else 10.sp,
-                    lineHeight = if (compact) 11.sp else 13.sp
+                    fontSize = if (compact) 8.5.sp else 10.sp,
+                    lineHeight = if (compact) 10.sp else 13.sp
                 ),
                 color = TextMuted
             )
@@ -1438,8 +1463,8 @@ private fun HeroTelemetryBarRow(
                 style = MaterialTheme.typography.labelMedium.copy(
                     fontFamily = RajdhaniFontFamily,
                     fontWeight = FontWeight.Bold,
-                    fontSize = if (compact) 11.sp else 12.sp,
-                    lineHeight = if (compact) 13.sp else 15.sp
+                    fontSize = if (compact) 10.sp else 12.sp,
+                    lineHeight = if (compact) 11.sp else 15.sp
                 ),
                 color = TextPrimary
             )
@@ -1450,7 +1475,7 @@ private fun HeroTelemetryBarRow(
             trackColor = CyberSlate,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(if (compact) 4.dp else 6.dp)
+                .height(if (compact) 3.dp else 6.dp)
                 .clip(RoundedCornerShape(3.dp))
         )
     }
@@ -1473,7 +1498,7 @@ private fun HeroMiniBadge(
             .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier)
             .padding(
                 horizontal = if (compact) 6.dp else 8.dp,
-                vertical = if (compact) 2.5.dp else 6.dp
+                vertical = if (compact) 1.5.dp else 6.dp
             ),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center
@@ -1482,7 +1507,7 @@ private fun HeroMiniBadge(
             imageVector = icon,
             contentDescription = null,
             tint = tint,
-            modifier = Modifier.size(if (compact) 12.dp else 14.dp)
+            modifier = Modifier.size(if (compact) 11.dp else 14.dp)
         )
         Spacer(modifier = Modifier.width(4.dp))
         Text(
@@ -1490,7 +1515,8 @@ private fun HeroMiniBadge(
             style = MaterialTheme.typography.labelSmall.copy(
                 fontFamily = RajdhaniFontFamily,
                 fontWeight = FontWeight.Bold,
-                lineHeight = if (compact) 12.sp else 15.sp
+                fontSize = if (compact) 10.sp else 11.sp,
+                lineHeight = if (compact) 11.sp else 15.sp
             ),
             color = TextPrimary,
             maxLines = 1
@@ -2245,7 +2271,7 @@ private fun TelemetryPageContent(
                         samples = telemetryHistory,
                         currentTelemetry = telemetry,
                         accentColor = palette.accent,
-                        isTurboOrCooling = settings.cpuMode == CpuMode.ACCELERATION || settings.turboXMode,
+                        isTurboOrCooling = settings.cpuMode == CpuMode.ACCELERATION || settings.cpuMode == CpuMode.MAX_PERFORMANCE || settings.turboXMode,
                         animateVisuals = settings.homeAnimation && !settings.lowRamOverlayMode,
                         compact = isCompactHeight,
                         modifier = Modifier.fillMaxWidth()
@@ -2287,7 +2313,7 @@ private fun TelemetryPageContent(
                 samples = telemetryHistory,
                 currentTelemetry = telemetry,
                 accentColor = palette.accent,
-                isTurboOrCooling = settings.cpuMode == CpuMode.ACCELERATION || settings.turboXMode,
+                isTurboOrCooling = settings.cpuMode == CpuMode.ACCELERATION || settings.cpuMode == CpuMode.MAX_PERFORMANCE || settings.turboXMode,
                 animateVisuals = settings.homeAnimation && !settings.lowRamOverlayMode,
                 compact = false,
                 modifier = Modifier.fillMaxWidth()

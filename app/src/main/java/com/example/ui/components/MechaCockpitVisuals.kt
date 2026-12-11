@@ -361,9 +361,10 @@ fun InteractiveSpinReactorDial(
     var lastSpunMode by remember(cpuMode) { mutableStateOf(cpuMode) }
 
     val targetModeAngle = when (cpuMode) {
-        CpuMode.ENERGY_SAVING -> 215f
-        CpuMode.BALANCED -> 325f
-        CpuMode.ACCELERATION -> 90f
+        CpuMode.ENERGY_SAVING -> 205f
+        CpuMode.BALANCED -> 270f
+        CpuMode.ACCELERATION -> 335f
+        CpuMode.MAX_PERFORMANCE -> 90f
     }
     val smoothAngle by animateFloatAsState(
         targetValue = targetModeAngle,
@@ -374,9 +375,10 @@ fun InteractiveSpinReactorDial(
     fun angleToCpuMode(angleDeg: Float): CpuMode {
         val norm = ((angleDeg % 360f) + 360f) % 360f
         return when {
-            norm in 30f..150f -> CpuMode.ACCELERATION
-            norm in 150f..270f -> CpuMode.ENERGY_SAVING
-            else -> CpuMode.BALANCED
+            norm in 30f..150f -> CpuMode.MAX_PERFORMANCE
+            norm in 150f..238f -> CpuMode.ENERGY_SAVING
+            norm in 238f..302f -> CpuMode.BALANCED
+            else -> CpuMode.ACCELERATION
         }
     }
 
@@ -404,7 +406,8 @@ fun InteractiveSpinReactorDial(
                 val next = when (cpuMode) {
                     CpuMode.ENERGY_SAVING -> CpuMode.BALANCED
                     CpuMode.BALANCED -> CpuMode.ACCELERATION
-                    CpuMode.ACCELERATION -> CpuMode.ENERGY_SAVING
+                    CpuMode.ACCELERATION -> CpuMode.MAX_PERFORMANCE
+                    CpuMode.MAX_PERFORMANCE -> CpuMode.ENERGY_SAVING
                 }
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onSelectCpuMode(next)
@@ -428,9 +431,10 @@ fun InteractiveSpinReactorDial(
             val orbitRadius = radius - 4.dp.toPx()
 
             val stops = listOf(
-                215f to EmeraldBright,
-                325f to ElectricCyan,
-                90f to CrimsonTurbo
+                205f to EmeraldBright,
+                270f to ElectricCyan,
+                335f to CrimsonTurbo,
+                90f to Color(0xFFFFD54F)
             )
             stops.forEach { (deg, color) ->
                 val rad = Math.toRadians(deg.toDouble())

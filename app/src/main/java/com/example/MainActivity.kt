@@ -627,6 +627,8 @@ class MainActivity : ComponentActivity() {
                                 statusMessage = statusMessage,
                                 performanceActions = perfActions,
                                 onUpdateSettings = viewModel::updateSettings,
+                                onSelectCpuMode = viewModel::setCpuMode,
+                                remainingTurboSeconds = remainingTurboSeconds,
                                 onBoostRam = viewModel::performBoost,
                                 onClearCache = viewModel::clearCache,
                                 onSelectWallpaperTheme = viewModel::setWallpaperTheme,

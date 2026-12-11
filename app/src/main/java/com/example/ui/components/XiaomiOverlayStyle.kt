@@ -113,6 +113,7 @@ internal fun XiaomiHyperOverlayContent(
             CpuMode.ENERGY_SAVING -> Color(0xFF38BDF8)
             CpuMode.BALANCED -> miGold
             CpuMode.ACCELERATION -> miOrange
+            CpuMode.MAX_PERFORMANCE -> Color(0xFFFF3D5A)
         },
         animationSpec = tween(260),
         label = "xiaomi_mode_accent"
@@ -302,9 +303,10 @@ internal fun XiaomiHyperOverlayContent(
                         ) {
                             Text(
                                 text = when (settings.cpuMode) {
-                                    CpuMode.ENERGY_SAVING -> "Balanced"
-                                    CpuMode.BALANCED -> "Performance"
-                                    CpuMode.ACCELERATION -> "Wild Boost"
+                                    CpuMode.ENERGY_SAVING -> "Battery Save"
+                                    CpuMode.BALANCED -> "Balanced"
+                                    CpuMode.ACCELERATION -> "Performance"
+                                    CpuMode.MAX_PERFORMANCE -> "Max Perf"
                                 },
                                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold, fontSize = 10.sp),
                                 color = accent
