@@ -254,4 +254,150 @@ class XSpaceUiUpgradeTest {
         assertTrue(tappedLaunch)
         assertTrue(holdBoostLaunched)
     }
+
+    @Test
+    @Config(sdk = [36], qualifiers = "w780dp-h360dp")
+    fun `X-Game Space does not recompose panel tree on animation ticks when lowRamOverlayMode is false`() {
+        var topLevelCompositions = 0
+        val games = listOf(
+            InstalledAppInfo("com.mobile.legends", "Mobile Legends", "1.9", false)
+        )
+
+        composeTestRule.mainClock.autoAdvance = false
+        composeTestRule.setContent {
+            TurboGameXTheme {
+                androidx.compose.runtime.SideEffect {
+                    topLevelCompositions++
+                }
+                TurboXGamingPanel(
+                    settings = GameTurboSettings(
+                        lowRamOverlayMode = false,
+                        homeAnimation = true,
+                        selectedGamePackage = "com.mobile.legends",
+                        frameRateTarget = 120
+                    ),
+                    telemetry = HardwareTelemetry(
+                        cpuFreqMHz = 2600,
+                        actualFps = 120,
+                        ramUsedPercent = 42,
+                        batteryTempCelsius = 36.2f
+                    ),
+                    performanceStatus = PerformanceEngineStatus(),
+                    permissions = PermissionStatus(),
+                    addedGames = games,
+                    remainingTurboSeconds = 1800L,
+                    brightnessFraction = 0.8f,
+                    volumeFraction = 0.6f,
+                    autoBrightness = false,
+                    autoRotate = true,
+                    isOverlayServiceRunning = false,
+                    statusMessage = null,
+                    peekAppIcon = { null },
+                    loadAppIconAsync = { null },
+                    onBack = {},
+                    onSelectGame = {},
+                    onStartPlay = {},
+                    onBoostRam = {},
+                    onClearCache = {},
+                    onRunPingTest = {},
+                    onSelectCpuMode = {},
+                    onToggleTurboX = {},
+                    onToggleGpuBoost = {},
+                    onCycleFrameRate = {},
+                    onCycleCrosshair = {},
+                    onCycleScreenColor = {},
+                    onCycleEqPreset = {},
+                    onToggleDnd = {},
+                    onToggleNoNotif = {},
+                    onToggleAutoRotate = {},
+                    onToggleAutoBrightness = {},
+                    onToggleActiveInfo = {},
+                    onBrightnessChange = {},
+                    onVolumeChange = {},
+                    onToggleOverlayService = {},
+                    onOpenInAppOverlay = {},
+                    onAddTurboTime = {},
+                    onNavigateAddApps = {},
+                    onNavigatePermissions = {},
+                    onNavigateSettings = {},
+                    onDismissStatus = {},
+                    isLowRamDevice = false
+                )
+            }
+        }
+
+        composeTestRule.mainClock.advanceTimeBy(100L)
+        val baseline = topLevelCompositions
+        repeat(20) {
+            composeTestRule.mainClock.advanceTimeBy(16L)
+        }
+        assertEquals(baseline, topLevelCompositions)
+        composeTestRule.onNodeWithTag("xgame_launch_btn").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("xgame_cooling_fan_dial").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(sdk = [36], qualifiers = "w780dp-h360dp")
+    fun `X-Game Space renders cleanly on low-end devices even when lowRamOverlayMode is false`() {
+        val games = listOf(
+            InstalledAppInfo("com.tencent.ig", "PUBG Mobile", "3.5", false)
+        )
+        composeTestRule.mainClock.autoAdvance = false
+        composeTestRule.setContent {
+            TurboGameXTheme {
+                TurboXGamingPanel(
+                    settings = GameTurboSettings(
+                        lowRamOverlayMode = false,
+                        homeAnimation = true,
+                        selectedGamePackage = "com.tencent.ig"
+                    ),
+                    telemetry = HardwareTelemetry(cpuFreqMHz = 1800, actualFps = 60),
+                    performanceStatus = PerformanceEngineStatus(),
+                    permissions = PermissionStatus(),
+                    addedGames = games,
+                    remainingTurboSeconds = 600L,
+                    brightnessFraction = 0.7f,
+                    volumeFraction = 0.5f,
+                    autoBrightness = false,
+                    autoRotate = true,
+                    isOverlayServiceRunning = false,
+                    statusMessage = null,
+                    peekAppIcon = { null },
+                    loadAppIconAsync = { null },
+                    onBack = {},
+                    onSelectGame = {},
+                    onStartPlay = {},
+                    onBoostRam = {},
+                    onClearCache = {},
+                    onRunPingTest = {},
+                    onSelectCpuMode = {},
+                    onToggleTurboX = {},
+                    onToggleGpuBoost = {},
+                    onCycleFrameRate = {},
+                    onCycleCrosshair = {},
+                    onCycleScreenColor = {},
+                    onCycleEqPreset = {},
+                    onToggleDnd = {},
+                    onToggleNoNotif = {},
+                    onToggleAutoRotate = {},
+                    onToggleAutoBrightness = {},
+                    onToggleActiveInfo = {},
+                    onBrightnessChange = {},
+                    onVolumeChange = {},
+                    onToggleOverlayService = {},
+                    onOpenInAppOverlay = {},
+                    onAddTurboTime = {},
+                    onNavigateAddApps = {},
+                    onNavigatePermissions = {},
+                    onNavigateSettings = {},
+                    onDismissStatus = {},
+                    isLowRamDevice = true
+                )
+            }
+        }
+        composeTestRule.mainClock.advanceTimeBy(150L)
+        composeTestRule.onNodeWithTag("turbo_x_gaming_panel_root").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("xgame_launch_btn").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("xgame_fps_sparkline").assertIsDisplayed()
+    }
 }

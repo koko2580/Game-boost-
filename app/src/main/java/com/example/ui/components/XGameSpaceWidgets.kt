@@ -80,7 +80,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -91,6 +91,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -141,40 +142,58 @@ internal val XGameSteelBorder = Color(0xFF2B2F3D)
  */
 @Composable
 internal fun XGameSpaceBackdropCanvas(
-    pulseAlpha: Float,
+    pulseAlphaProvider: () -> Float,
     modifier: Modifier = Modifier
 ) {
-    Canvas(modifier = modifier.fillMaxSize()) {
-        drawRect(
-            brush = Brush.verticalGradient(
-                colors = listOf(XGameDeepBlack, Color(0xFF09070C), XGameDeepBlack)
-            )
+    Box(modifier = modifier.fillMaxSize()) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .drawWithCache {
+                    val bgBrush = Brush.verticalGradient(
+                        colors = listOf(XGameDeepBlack, Color(0xFF09070C), XGameDeepBlack)
+                    )
+                    val step = 30.dp.toPx().coerceAtLeast(12f)
+                    val vGrid = Path().apply {
+                        var gx = step
+                        while (gx < size.width) {
+                            moveTo(gx, 0f); lineTo(gx, size.height); gx += step
+                        }
+                    }
+                    val hGrid = Path().apply {
+                        var gy = step
+                        while (gy < size.height) {
+                            moveTo(0f, gy); lineTo(size.width, gy); gy += step
+                        }
+                    }
+                    val vColor = XGameNeonRed.copy(alpha = 0.035f)
+                    val hColor = ElectricCyan.copy(alpha = 0.03f)
+                    val stroke = Stroke(width = 1f)
+                    onDrawBehind {
+                        drawRect(brush = bgBrush)
+                        drawPath(vGrid, vColor, style = stroke)
+                        drawPath(hGrid, hColor, style = stroke)
+                    }
+                }
         )
-        val step = 30.dp.toPx()
-        var gx = step
-        while (gx < size.width) {
-            drawLine(XGameNeonRed.copy(alpha = 0.035f), Offset(gx, 0f), Offset(gx, size.height), strokeWidth = 1f)
-            gx += step
-        }
-        var gy = step
-        while (gy < size.height) {
-            drawLine(ElectricCyan.copy(alpha = 0.03f), Offset(0f, gy), Offset(size.width, gy), strokeWidth = 1f)
-            gy += step
-        }
-        val railW = 3.dp.toPx()
-        drawRect(
-            brush = Brush.verticalGradient(
-                colors = listOf(Color.Transparent, XGameNeonRed.copy(alpha = 0.65f * pulseAlpha), Color.Transparent)
-            ),
-            topLeft = Offset(0f, size.height * 0.14f),
-            size = Size(railW, size.height * 0.72f)
-        )
-        drawRect(
-            brush = Brush.verticalGradient(
-                colors = listOf(Color.Transparent, XGameNeonRed.copy(alpha = 0.65f * pulseAlpha), Color.Transparent)
-            ),
-            topLeft = Offset(size.width - railW, size.height * 0.14f),
-            size = Size(railW, size.height * 0.72f)
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer { alpha = pulseAlphaProvider() }
+                .drawWithCache {
+                    val railW = 3.dp.toPx()
+                    val railTop = size.height * 0.14f
+                    val railH = size.height * 0.72f
+                    val railBrush = Brush.verticalGradient(
+                        colors = listOf(Color.Transparent, XGameNeonRed.copy(alpha = 0.65f), Color.Transparent),
+                        startY = railTop,
+                        endY = railTop + railH
+                    )
+                    onDrawBehind {
+                        drawRect(brush = railBrush, topLeft = Offset(0f, railTop), size = Size(railW, railH))
+                        drawRect(brush = railBrush, topLeft = Offset(size.width - railW, railTop), size = Size(railW, railH))
+                    }
+                }
         )
     }
 }
@@ -407,7 +426,7 @@ internal fun XGamePerformanceLeftPanel(
     settings: GameTurboSettings,
     telemetry: HardwareTelemetry,
     performanceStatus: PerformanceEngineStatus,
-    pulseAlpha: Float,
+    pulseAlphaProvider: () -> Float,
     compactHeight: Boolean,
     auraAccent: Color = XGameNeonRed,
     telemetryHistory: List<TelemetryHistorySample> = emptyList(),
@@ -418,8 +437,8 @@ internal fun XGamePerformanceLeftPanel(
     onRunPingTest: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val panelShape = CutCornerShape(topStart = 14.dp, bottomEnd = 14.dp, topEnd = 4.dp, bottomStart = 4.dp)
-    val chipShape = CutCornerShape(6.dp)
+    val panelShape = remember { CutCornerShape(topStart = 14.dp, bottomEnd = 14.dp, topEnd = 4.dp, bottomStart = 4.dp) }
+    val chipShape = remember { CutCornerShape(6.dp) }
     val cpuFormatted = if (settings.cpuUnitFormat == CpuUnitFormat.GHZ) {
         String.format(Locale.US, "%.2f", telemetry.cpuFreqMHz / 1000f)
     } else {
@@ -434,7 +453,7 @@ internal fun XGamePerformanceLeftPanel(
             .border(
                 width = 1.3.dp,
                 brush = Brush.verticalGradient(
-                    listOf(auraAccent.copy(alpha = 0.88f * pulseAlpha), auraAccent.copy(alpha = 0.25f), XGameSteelBorder)
+                    listOf(auraAccent.copy(alpha = 0.76f), auraAccent.copy(alpha = 0.25f), XGameSteelBorder)
                 ),
                 shape = panelShape
             )
@@ -482,7 +501,7 @@ internal fun XGamePerformanceLeftPanel(
                 titleText = "CPU CLOCK",
                 progress = (telemetry.cpuFreqMHz / 3200f).coerceIn(0.18f, 1f),
                 arcColor = auraAccent,
-                pulseAlpha = pulseAlpha,
+                pulseAlphaProvider = pulseAlphaProvider,
                 compact = compactHeight,
                 modifier = Modifier.weight(1f)
             )
@@ -500,7 +519,7 @@ internal fun XGamePerformanceLeftPanel(
                 titleText = "FRAME RATE",
                 progress = (telemetry.actualFps / fpsCap).coerceIn(0.15f, 1f),
                 arcColor = ElectricCyan,
-                pulseAlpha = pulseAlpha,
+                pulseAlphaProvider = pulseAlphaProvider,
                 compact = compactHeight,
                 modifier = Modifier.weight(1f)
             )
@@ -629,7 +648,7 @@ private fun XGameArcDialGauge(
     titleText: String,
     progress: Float,
     arcColor: Color,
-    pulseAlpha: Float,
+    pulseAlphaProvider: () -> Float,
     compact: Boolean,
     modifier: Modifier = Modifier
 ) {
@@ -640,40 +659,66 @@ private fun XGameArcDialGauge(
         verticalArrangement = Arrangement.spacedBy(1.dp)
     ) {
         Box(modifier = Modifier.size(dialSize), contentAlignment = Alignment.Center) {
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val strokeW = (if (compact) 4.2.dp else 5.dp).toPx()
-                val pad = strokeW * 0.9f
-                val arcSize = Size(size.width - pad * 2f, size.height - pad * 2f)
-                val topLeft = Offset(pad, pad)
-
-                drawArc(
-                    color = XGameSteelBorder.copy(alpha = 0.7f),
-                    startAngle = 140f,
-                    sweepAngle = 260f,
-                    useCenter = false,
-                    topLeft = topLeft,
-                    size = arcSize,
-                    style = Stroke(width = strokeW, cap = StrokeCap.Round)
-                )
-                drawArc(
-                    color = arcColor.copy(alpha = 0.25f * pulseAlpha),
-                    startAngle = 140f,
-                    sweepAngle = 260f * progress,
-                    useCenter = false,
-                    topLeft = topLeft,
-                    size = arcSize,
-                    style = Stroke(width = strokeW * 1.9f, cap = StrokeCap.Round)
-                )
-                drawArc(
-                    brush = Brush.sweepGradient(listOf(arcColor.copy(alpha = 0.75f), arcColor, Color.White)),
-                    startAngle = 140f,
-                    sweepAngle = 260f * progress,
-                    useCenter = false,
-                    topLeft = topLeft,
-                    size = arcSize,
-                    style = Stroke(width = strokeW, cap = StrokeCap.Round)
-                )
-            }
+            // Static background track + foreground sweep arc cached once per (size, arcColor, compact)
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .drawWithCache {
+                        val strokeW = (if (compact) 4.2.dp else 5.dp).toPx()
+                        val pad = strokeW * 0.9f
+                        val arcSize = Size((size.width - pad * 2f).coerceAtLeast(1f), (size.height - pad * 2f).coerceAtLeast(1f))
+                        val topLeft = Offset(pad, pad)
+                        val trackStroke = Stroke(width = strokeW, cap = StrokeCap.Round)
+                        val trackColor = XGameSteelBorder.copy(alpha = 0.7f)
+                        val sweepBrush = Brush.sweepGradient(listOf(arcColor.copy(alpha = 0.75f), arcColor, Color.White))
+                        onDrawBehind {
+                            val sweep = 260f * progress
+                            drawArc(
+                                color = trackColor,
+                                startAngle = 140f,
+                                sweepAngle = 260f,
+                                useCenter = false,
+                                topLeft = topLeft,
+                                size = arcSize,
+                                style = trackStroke
+                            )
+                            drawArc(
+                                brush = sweepBrush,
+                                startAngle = 140f,
+                                sweepAngle = sweep,
+                                useCenter = false,
+                                topLeft = topLeft,
+                                size = arcSize,
+                                style = trackStroke
+                            )
+                        }
+                    }
+            )
+            // Outer glow arc animated purely on GPU alpha layer
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { alpha = pulseAlphaProvider() }
+                    .drawWithCache {
+                        val strokeW = (if (compact) 4.2.dp else 5.dp).toPx()
+                        val pad = strokeW * 0.9f
+                        val arcSize = Size((size.width - pad * 2f).coerceAtLeast(1f), (size.height - pad * 2f).coerceAtLeast(1f))
+                        val topLeft = Offset(pad, pad)
+                        val glowStroke = Stroke(width = strokeW * 1.9f, cap = StrokeCap.Round)
+                        val glowColor = arcColor.copy(alpha = 0.25f)
+                        onDrawBehind {
+                            drawArc(
+                                color = glowColor,
+                                startAngle = 140f,
+                                sweepAngle = 260f * progress,
+                                useCenter = false,
+                                topLeft = topLeft,
+                                size = arcSize,
+                                style = glowStroke
+                            )
+                        }
+                    }
+            )
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
                     text = valueText,
@@ -753,7 +798,7 @@ internal fun XGameCenterGameplayFrame(
     addedGames: List<InstalledAppInfo>,
     settings: GameTurboSettings,
     telemetry: HardwareTelemetry,
-    pulseAlpha: Float,
+    pulseAlphaProvider: () -> Float,
     compactHeight: Boolean,
     peekAppIcon: (String) -> ImageBitmap?,
     loadAppIconAsync: suspend (String) -> ImageBitmap?,
@@ -769,8 +814,8 @@ internal fun XGameCenterGameplayFrame(
     onUiSfx: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    val frameShape = CutCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = 12.dp, bottomEnd = 12.dp)
-    val badgeShape = CutCornerShape(5.dp)
+    val frameShape = remember { CutCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = 12.dp, bottomEnd = 12.dp) }
+    val badgeShape = remember { CutCornerShape(5.dp) }
     val targetHz = maxOf(settings.frameRateTarget, settings.fpsGameTarget)
     val hasPerGameProfile = selectedGame?.packageName?.let { hyperPerfState.perGameProfiles.containsKey(it) } == true
     val refreshLocked = settings.systemRefreshLockEnabled && hyperPerfState.refreshLockState.isLocked
@@ -789,31 +834,55 @@ internal fun XGameCenterGameplayFrame(
             )
             .mechaCornerBrackets(auraAccent, strokeWidth = 1.6.dp, bracketLength = 12.dp)
     ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val w = size.width
-            val h = size.height
-            val cut = 18.dp.toPx()
-            val outerPath = Path().apply {
-                moveTo(cut, 0f); lineTo(w - cut, 0f); lineTo(w, cut)
-                lineTo(w, h - cut * 0.7f); lineTo(w - cut * 0.7f, h)
-                lineTo(cut * 0.7f, h); lineTo(0f, h - cut * 0.7f); lineTo(0f, cut); close()
-            }
-            drawPath(outerPath, auraAccent.copy(alpha = 0.28f * pulseAlpha), style = Stroke(width = 5.dp.toPx()))
-            drawPath(
-                path = outerPath,
-                brush = Brush.horizontalGradient(listOf(auraAccent, ElectricCyan.copy(alpha = 0.85f), auraAccent)),
-                style = Stroke(width = 1.6.dp.toPx())
-            )
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(auraAccent.copy(alpha = 0.22f * pulseAlpha), Color.Transparent),
-                    center = Offset(w * 0.5f, h * 0.44f),
-                    radius = minOf(w, h) * 0.48f
-                ),
-                radius = minOf(w, h) * 0.48f,
-                center = Offset(w * 0.5f, h * 0.44f)
-            )
-        }
+        // Static crisp border path cached once per (size, auraAccent)
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .drawWithCache {
+                    val w = size.width
+                    val h = size.height
+                    val cut = 18.dp.toPx()
+                    val outerPath = Path().apply {
+                        moveTo(cut, 0f); lineTo(w - cut, 0f); lineTo(w, cut)
+                        lineTo(w, h - cut * 0.7f); lineTo(w - cut * 0.7f, h)
+                        lineTo(cut * 0.7f, h); lineTo(0f, h - cut * 0.7f); lineTo(0f, cut); close()
+                    }
+                    val borderBrush = Brush.horizontalGradient(listOf(auraAccent, ElectricCyan.copy(alpha = 0.85f), auraAccent))
+                    val borderStroke = Stroke(width = 1.6.dp.toPx())
+                    onDrawBehind {
+                        drawPath(path = outerPath, brush = borderBrush, style = borderStroke)
+                    }
+                }
+        )
+        // Pulsing aura stroke + center plasma wash animated purely via GPU graphicsLayer alpha
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer { alpha = pulseAlphaProvider() }
+                .drawWithCache {
+                    val w = size.width
+                    val h = size.height
+                    val cut = 18.dp.toPx()
+                    val outerPath = Path().apply {
+                        moveTo(cut, 0f); lineTo(w - cut, 0f); lineTo(w, cut)
+                        lineTo(w, h - cut * 0.7f); lineTo(w - cut * 0.7f, h)
+                        lineTo(cut * 0.7f, h); lineTo(0f, h - cut * 0.7f); lineTo(0f, cut); close()
+                    }
+                    val haloStroke = Stroke(width = 5.dp.toPx())
+                    val haloColor = auraAccent.copy(alpha = 0.28f)
+                    val plasmaCenter = Offset(w * 0.5f, h * 0.44f)
+                    val plasmaRadius = (minOf(w, h) * 0.48f).coerceAtLeast(1f)
+                    val plasmaBrush = Brush.radialGradient(
+                        colors = listOf(auraAccent.copy(alpha = 0.22f), Color.Transparent),
+                        center = plasmaCenter,
+                        radius = plasmaRadius
+                    )
+                    onDrawBehind {
+                        drawPath(outerPath, haloColor, style = haloStroke)
+                        drawCircle(brush = plasmaBrush, radius = plasmaRadius, center = plasmaCenter)
+                    }
+                }
+        )
 
         Column(
             modifier = Modifier
@@ -1050,7 +1119,7 @@ internal fun XGameControlsRightPanel(
     settings: GameTurboSettings,
     autoBrightness: Boolean,
     autoRotate: Boolean,
-    pulseAlpha: Float,
+    pulseAlphaProvider: () -> Float,
     onCycleFrameRate: () -> Unit,
     onToggleTurboX: () -> Unit,
     onToggleGpuBoost: () -> Unit,
@@ -1069,7 +1138,7 @@ internal fun XGameControlsRightPanel(
     onUiSfx: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    val panelShape = CutCornerShape(topEnd = 14.dp, bottomStart = 14.dp, topStart = 4.dp, bottomEnd = 4.dp)
+    val panelShape = remember { CutCornerShape(topEnd = 14.dp, bottomStart = 14.dp, topStart = 4.dp, bottomEnd = 4.dp) }
     val controls = remember(
         settings.frameRateTarget,
         settings.turboXMode,
@@ -1100,7 +1169,7 @@ internal fun XGameControlsRightPanel(
     }
 
     var currentPage by remember { mutableIntStateOf(0) }
-    val pagePillShape = CutCornerShape(5.dp)
+    val pagePillShape = remember { CutCornerShape(5.dp) }
     val activePreset = remember(
         settings.cpuMode,
         settings.frameRateTarget,
@@ -1119,7 +1188,7 @@ internal fun XGameControlsRightPanel(
             .border(
                 width = 1.3.dp,
                 brush = Brush.verticalGradient(
-                    listOf(auraAccent.copy(alpha = 0.88f * pulseAlpha), auraAccent.copy(alpha = 0.25f), XGameSteelBorder)
+                    listOf(auraAccent.copy(alpha = 0.76f), auraAccent.copy(alpha = 0.25f), XGameSteelBorder)
                 ),
                 shape = panelShape
             )
@@ -1347,12 +1416,13 @@ private fun XGameControlTile(
             .border(if (spec.active) 1.3.dp else 1.dp, border, tileShape)
             .then(
                 if (spec.active) {
-                    Modifier.drawBehind {
-                        drawRect(
-                            brush = Brush.radialGradient(
-                                listOf(auraAccent.copy(alpha = 0.22f), Color.Transparent)
-                            )
+                    Modifier.drawWithCache {
+                        val tileGlow = Brush.radialGradient(
+                            listOf(auraAccent.copy(alpha = 0.22f), Color.Transparent)
                         )
+                        onDrawBehind {
+                            drawRect(brush = tileGlow)
+                        }
                     }
                 } else {
                     Modifier

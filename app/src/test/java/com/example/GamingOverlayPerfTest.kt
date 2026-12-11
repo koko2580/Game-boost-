@@ -301,7 +301,7 @@ class GamingOverlayPerfTest {
     fun `landscape overlay executes all 1-tap performance features directly without modal popup`() {
         var currentSettings by mutableStateOf(
             GameTurboSettings(
-                gamePanelStyle = GamePanelStyle.ROG_STYLE,
+                gamePanelStyle = GamePanelStyle.X_MODE_DOCK,
                 lowRamOverlayMode = true,
                 frameRateTarget = 60
             )
@@ -395,46 +395,44 @@ class GamingOverlayPerfTest {
         composeTestRule.waitForIdle()
         assertFalse(currentPerfState.frameDropRisk.bannerVisible)
 
-        // Left Wing Page 1: 1-tap Cooling, Esports, 60 FPS, Perf Boost, Drop Guard
+        // Direct Wing Controls in X-Mode Dock: Drop Guard, High FPS cycle, Crosshair, Edge Guard
+        composeTestRule.onNodeWithTag("overlay_tool_drop_guard").performClick()
+        assertFalse(currentSettings.frameDropProtectionEnabled)
+        composeTestRule.onNodeWithTag("overlay_tool_drop_guard").performClick()
+        assertTrue(currentSettings.frameDropProtectionEnabled)
+
+        composeTestRule.onNodeWithTag("overlay_tile_frame_rate").performClick()
+        assertEquals(90, currentSettings.frameRateTarget)
+        composeTestRule.onNodeWithTag("overlay_tool_crosshair").performClick()
+        assertEquals(CrosshairStyle.RETICLE, currentSettings.crosshairStyle)
+        composeTestRule.onNodeWithTag("overlay_tool_edge_guard").performClick()
+        assertTrue(currentSettings.edgeMistouchGuard)
+
+        // Open Edge Tool Drawer for Cooling, Esports, 60 FPS, Deep Clean & AFK Dim
+        composeTestRule.onNodeWithTag("overlay_xmode_edge_tool").performClick()
+        composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("overlay_tool_cooling").performClick()
         assertTrue(currentPerfState.xCoolingEngineActive)
         composeTestRule.onNodeWithTag("overlay_tool_esports").performClick()
         assertTrue(currentSettings.esportsModeEnabled)
         composeTestRule.onNodeWithTag("overlay_tool_fps60").performClick()
         assertTrue(currentSettings.fps60StableEnabled)
-        composeTestRule.onNodeWithTag("overlay_tool_perf_boost").performClick()
-        assertTrue(currentSettings.performanceBoostActive)
-        composeTestRule.onNodeWithTag("overlay_tool_drop_guard").performClick()
-        assertFalse(currentSettings.frameDropProtectionEnabled)
-        composeTestRule.onNodeWithTag("overlay_tool_drop_guard").performClick()
-        assertTrue(currentSettings.frameDropProtectionEnabled)
-
-        // Left Wing Page 2: 1-tap Crosshair, Edge Guard, Audio Pro
-        composeTestRule.onNodeWithTag("rog_left_wing_next").performClick()
-        composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("overlay_tool_crosshair").performClick()
-        assertEquals(CrosshairStyle.RETICLE, currentSettings.crosshairStyle)
-        composeTestRule.onNodeWithTag("overlay_tool_edge_guard").performClick()
-        assertTrue(currentSettings.edgeMistouchGuard)
-        composeTestRule.onNodeWithTag("overlay_tool_audio_pro").performClick()
-        assertEquals(EqPreset.FPS_FOOTSTEPS, currentSettings.eqPreset)
-
-        // Right Wing Page 1: 1-tap High FPS cycle, Deep Clean, AFK Dim
-        composeTestRule.onNodeWithTag("overlay_tile_frame_rate").performClick()
-        assertEquals(90, currentSettings.frameRateTarget)
         composeTestRule.onNodeWithTag("overlay_tile_storage_clean").performClick()
         assertTrue(deepCleaned)
         composeTestRule.onNodeWithTag("overlay_tile_afk_dimmer").performClick()
         assertTrue(currentSettings.afkDimmerActive)
 
-        // Also works seamlessly in Xiaomi & RedMagic styles in 1 tap
-        composeTestRule.runOnUiThread { currentSettings = currentSettings.copy(gamePanelStyle = GamePanelStyle.XIAOMI_STYLE) }
+        // Open Quick Control Drawer for Audio Pro
+        composeTestRule.onNodeWithTag("overlay_xmode_quick_control").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("overlay_tool_audio_pro").performClick()
+        assertEquals(EqPreset.FPS_FOOTSTEPS, currentSettings.eqPreset)
+
+        // Also works seamlessly in GameSpace Cockpit style in 1 tap
+        composeTestRule.runOnUiThread { currentSettings = currentSettings.copy(gamePanelStyle = GamePanelStyle.GAMESPACE_COCKPIT) }
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("overlay_tool_cooling").performClick()
         assertFalse(currentPerfState.xCoolingEngineActive)
-
-        composeTestRule.runOnUiThread { currentSettings = currentSettings.copy(gamePanelStyle = GamePanelStyle.REDMAGIC_STYLE) }
-        composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("overlay_tool_esports").performClick()
         assertFalse(currentSettings.esportsModeEnabled)
     }

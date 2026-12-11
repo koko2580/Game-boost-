@@ -337,30 +337,31 @@ class TurboXMatrixAndPerfTest {
         composeTestRule.onNodeWithTag("settings_cat_GAME_PANEL").performClick()
         composeTestRule.waitForIdle()
 
-        composeTestRule.onNodeWithTag("panel_style_ROG_STYLE").assertIsDisplayed().performClick()
-        assertEquals(GamePanelStyle.ROG_STYLE, latestSettings.gamePanelStyle)
+        composeTestRule.onNodeWithTag("panel_style_X_MODE_DOCK").assertIsDisplayed().performClick()
+        assertEquals(GamePanelStyle.X_MODE_DOCK, latestSettings.gamePanelStyle)
 
-        composeTestRule.onNodeWithTag("panel_style_XIAOMI_STYLE").assertIsDisplayed().performClick()
-        assertEquals(GamePanelStyle.XIAOMI_STYLE, latestSettings.gamePanelStyle)
-
-        composeTestRule.onNodeWithTag("panel_style_REDMAGIC_STYLE").assertIsDisplayed().performClick()
-        assertEquals(GamePanelStyle.REDMAGIC_STYLE, latestSettings.gamePanelStyle)
-
-        composeTestRule.onNodeWithTag("panel_style_APEX_HOLO").performScrollTo().assertIsDisplayed().performClick()
-        assertEquals(GamePanelStyle.APEX_HOLO, latestSettings.gamePanelStyle)
+        composeTestRule.onNodeWithTag("panel_style_GAMESPACE_COCKPIT").assertIsDisplayed().performClick()
+        assertEquals(GamePanelStyle.GAMESPACE_COCKPIT, latestSettings.gamePanelStyle)
     }
 
     @Test
     @Config(sdk = [36], qualifiers = "w840dp-h360dp")
-    fun `landscape ROG overlay renders armoury HUD and dispatches boost and minimize callbacks`() {
+    fun `landscape X-Mode Dock overlay renders Turbo X HUD, telemetry strip, 12 circular wing controls and drawers`() {
         var boosted = false
         var minimized = false
+        var gpuBoosted = false
+        var selectedMode: CpuMode? = null
         composeTestRule.mainClock.autoAdvance = false
         composeTestRule.setContent {
             TurboGameXTheme {
                 GamePanelOverlayContent(
-                    settings = GameTurboSettings(gamePanelStyle = GamePanelStyle.ROG_STYLE),
-                    telemetry = HardwareTelemetry(actualFps = 120, cpuFreqMHz = 2800, ramUsedPercent = 44),
+                    settings = GameTurboSettings(
+                        gamePanelStyle = GamePanelStyle.X_MODE_DOCK,
+                        cpuMode = CpuMode.ACCELERATION,
+                        frameRateTarget = 120,
+                        lowRamOverlayMode = true
+                    ),
+                    telemetry = HardwareTelemetry(actualFps = 120, cpuFreqMHz = 2800, batteryTempCelsius = 34f, pingMs = 26, ramUsedPercent = 44),
                     brightnessFraction = 0.7f,
                     volumeFraction = 0.6f,
                     autoBrightness = false,
@@ -369,73 +370,60 @@ class TurboXMatrixAndPerfTest {
                     isStopwatchRunning = false,
                     statusMessage = null,
                     callbacks = testOverlayCallbacks(
+                        onSelectCpuMode = { selectedMode = it },
                         onBoostRam = { boosted = true },
                         onMinimizeClick = { minimized = true }
-                    )
+                    ).copy(onTogglePerformanceBoost = { gpuBoosted = it })
                 )
             }
         }
         composeTestRule.mainClock.advanceTimeBy(250L)
-        composeTestRule.onNodeWithTag("overlay_rog_root").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("overlay_ram_boost_pill").assertIsDisplayed().performClick()
-        composeTestRule.onNodeWithTag("overlay_g_handle").assertIsDisplayed().performClick()
-        composeTestRule.onNodeWithText("PERF").assertIsDisplayed()
-        composeTestRule.onNodeWithText("MAX").assertIsDisplayed()
-        composeTestRule.onAllNodesWithText("TURBO X", substring = true).onFirst().assertIsDisplayed()
-        composeTestRule.onNodeWithText("Quick Control").assertIsDisplayed().performClick()
-        composeTestRule.mainClock.advanceTimeBy(250L)
-        composeTestRule.onNodeWithText("QUICK DISPLAY & AUDIO").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("overlay_xmode_dock_root").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("overlay_telemetry_strip").assertIsDisplayed()
+        composeTestRule.onNodeWithText("TURBO X").assertIsDisplayed()
+        composeTestRule.onNodeWithText("GAME SPACE").assertIsDisplayed()
+        composeTestRule.onNodeWithText("X-MODE").assertIsDisplayed()
+        composeTestRule.onNodeWithText("TURBO X ENGINE").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Refresh rate").assertIsDisplayed()
+        composeTestRule.onNodeWithText("AirTriggers").assertIsDisplayed()
         composeTestRule.onNodeWithText("Crosshair").assertIsDisplayed()
-        composeTestRule.onNodeWithText("GPU 60Hz").assertIsDisplayed()
+
+        composeTestRule.onNodeWithTag("overlay_cpu_mode_pill").assertIsDisplayed().performClick()
+        assertEquals(CpuMode.MAX_PERFORMANCE, selectedMode)
+
+        composeTestRule.onNodeWithTag("overlay_tool_perf_boost").assertIsDisplayed().performClick()
+        assertTrue(gpuBoosted)
+
+        composeTestRule.onNodeWithTag("overlay_ram_boost_pill").assertIsDisplayed().performClick()
         assertTrue(boosted)
+
+        composeTestRule.onNodeWithTag("overlay_xmode_quick_control").assertIsDisplayed().performClick()
+        composeTestRule.mainClock.advanceTimeBy(250L)
+        composeTestRule.onNodeWithTag("xmode_quick_control_drawer").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("overlay_tool_active_info").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("overlay_tool_clear_cache").assertIsDisplayed()
+
+        composeTestRule.onNodeWithTag("overlay_xmode_edge_tool").assertIsDisplayed().performClick()
+        composeTestRule.mainClock.advanceTimeBy(250L)
+        composeTestRule.onNodeWithTag("xmode_edge_tool_drawer").assertIsDisplayed()
+
+        composeTestRule.onNodeWithTag("overlay_g_handle").assertIsDisplayed().performClick()
         assertTrue(minimized)
     }
 
     @Test
     @Config(sdk = [36], qualifiers = "w840dp-h360dp")
-    fun `landscape Xiaomi Hyper sidebar renders smoothly and cycles CPU mode`() {
+    fun `landscape GameSpace Cockpit overlay renders dual wings, CPU GPU reactors and cycles mode`() {
+        var boosted = false
         var selectedMode: CpuMode? = null
         composeTestRule.mainClock.autoAdvance = false
         composeTestRule.setContent {
             TurboGameXTheme {
                 GamePanelOverlayContent(
                     settings = GameTurboSettings(
-                        gamePanelStyle = GamePanelStyle.XIAOMI_STYLE,
-                        cpuMode = CpuMode.BALANCED
-                    ),
-                    telemetry = HardwareTelemetry(actualFps = 90, cpuFreqMHz = 2200, ramUsedPercent = 51),
-                    brightnessFraction = 0.6f,
-                    volumeFraction = 0.8f,
-                    autoBrightness = false,
-                    autoRotate = false,
-                    stopwatchSeconds = 0L,
-                    isStopwatchRunning = false,
-                    statusMessage = null,
-                    callbacks = testOverlayCallbacks(
-                        onSelectCpuMode = { selectedMode = it }
-                    )
-                )
-            }
-        }
-        composeTestRule.mainClock.advanceTimeBy(250L)
-        composeTestRule.onNodeWithTag("overlay_xiaomi_root").assertIsDisplayed()
-        composeTestRule.onNodeWithText("GAMETURBO").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("overlay_cpu_mode_pill").assertIsDisplayed().performClick()
-        composeTestRule.onNodeWithTag("overlay_ram_boost_pill").assertIsDisplayed()
-        assertEquals(CpuMode.ACCELERATION, selectedMode)
-    }
-
-    @Test
-    @Config(sdk = [36], qualifiers = "w840dp-h360dp")
-    fun `landscape RedMagic Cyber overlay renders dual arc dials and energy faders`() {
-        var boosted = false
-        composeTestRule.mainClock.autoAdvance = false
-        composeTestRule.setContent {
-            TurboGameXTheme {
-                GamePanelOverlayContent(
-                    settings = GameTurboSettings(
-                        gamePanelStyle = GamePanelStyle.REDMAGIC_STYLE,
-                        cpuMode = CpuMode.ACCELERATION
+                        gamePanelStyle = GamePanelStyle.GAMESPACE_COCKPIT,
+                        cpuMode = CpuMode.BALANCED,
+                        lowRamOverlayMode = true
                     ),
                     telemetry = HardwareTelemetry(actualFps = 144, cpuFreqMHz = 3100, ramUsedPercent = 39),
                     brightnessFraction = 0.8f,
@@ -445,78 +433,26 @@ class TurboXMatrixAndPerfTest {
                     stopwatchSeconds = 12L,
                     isStopwatchRunning = true,
                     statusMessage = "PERFORMANCE ENGAGED",
-                    callbacks = testOverlayCallbacks(onBoostRam = { boosted = true })
-                )
-            }
-        }
-        composeTestRule.mainClock.advanceTimeBy(250L)
-        composeTestRule.onNodeWithTag("overlay_redmagic_root").assertIsDisplayed()
-        composeTestRule.onNodeWithText("GAMESPACE").assertIsDisplayed()
-        composeTestRule.onNodeWithText("PERFORMANCE").assertIsDisplayed()
-        composeTestRule.onNodeWithText("ENERGY FADER").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("overlay_ram_boost_pill").assertIsDisplayed().performClick()
-        assertTrue(boosted)
-    }
-
-    @Test
-    @Config(sdk = [36], qualifiers = "w840dp-h360dp")
-    fun `landscape Apex Holo overlay renders glass dock quick pins mode switcher and tabs`() {
-        var boosted = false
-        var selectedMode: CpuMode? = null
-        var cleaned = false
-        var minimized = false
-        composeTestRule.mainClock.autoAdvance = false
-        composeTestRule.setContent {
-            TurboGameXTheme {
-                GamePanelOverlayContent(
-                    settings = GameTurboSettings(
-                        gamePanelStyle = GamePanelStyle.APEX_HOLO,
-                        cpuMode = CpuMode.BALANCED,
-                        frameRateTarget = 120,
-                        lowRamOverlayMode = true
-                    ),
-                    telemetry = HardwareTelemetry(actualFps = 120, cpuFreqMHz = 2950, ramUsedPercent = 41),
-                    brightnessFraction = 0.75f,
-                    volumeFraction = 0.65f,
-                    autoBrightness = false,
-                    autoRotate = true,
-                    stopwatchSeconds = 0L,
-                    isStopwatchRunning = false,
-                    statusMessage = null,
-                    activeGameLabel = "Apex Legends",
                     callbacks = testOverlayCallbacks(
                         onSelectCpuMode = { selectedMode = it },
-                        onBoostRam = { boosted = true },
-                        onMinimizeClick = { minimized = true }
-                    ).copy(onOneTapStorageClean = { cleaned = true })
+                        onBoostRam = { boosted = true }
+                    )
                 )
             }
         }
-        composeTestRule.waitForIdle()
         composeTestRule.mainClock.advanceTimeBy(250L)
-
-        composeTestRule.onNodeWithTag("overlay_apex_holo_root").assertIsDisplayed()
-        composeTestRule.onNodeWithText("APEX HOLO").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Apex Legends").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("apex_holo_quick_pins").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("overlay_gamespace_cockpit_root").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("gamespace_left_wing").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("gamespace_right_wing").assertIsDisplayed()
+        composeTestRule.onNodeWithText("GAMESPACE").assertIsDisplayed()
+        composeTestRule.onNodeWithText("CPU").assertIsDisplayed()
+        composeTestRule.onNodeWithText("GPU").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Boost").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Touch Lock").assertIsDisplayed()
         composeTestRule.onNodeWithTag("overlay_ram_boost_pill").assertIsDisplayed().performClick()
-        composeTestRule.onNodeWithTag("apex_mode_PERF").assertIsDisplayed().performClick()
         assertTrue(boosted)
+        composeTestRule.onNodeWithTag("overlay_cpu_mode_pill").assertIsDisplayed().performClick()
         assertEquals(CpuMode.ACCELERATION, selectedMode)
-
-        composeTestRule.onNodeWithText("Sliders & Apps").assertIsDisplayed().performClick()
-        composeTestRule.mainClock.advanceTimeBy(300L)
-        composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText("Browser").assertIsDisplayed()
-
-        composeTestRule.onNodeWithText("Status & Clean").assertIsDisplayed().performClick()
-        composeTestRule.mainClock.advanceTimeBy(300L)
-        composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("apex_holo_deep_clean_btn").assertIsDisplayed().performClick()
-        assertTrue(cleaned)
-
-        composeTestRule.onNodeWithTag("overlay_g_handle").assertIsDisplayed().performClick()
-        assertTrue(minimized)
     }
 
     @Test
@@ -630,8 +566,8 @@ class TurboXMatrixAndPerfTest {
 
     @Test
     @Config(sdk = [36], qualifiers = "w360dp-h800dp")
-    fun `portrait narrow overlays render all three Real esports styles cleanly`() {
-        val activeStyle = androidx.compose.runtime.mutableStateOf(GamePanelStyle.ROG_STYLE)
+    fun `portrait narrow overlays render both X-Mode Dock and GameSpace Cockpit cleanly`() {
+        val activeStyle = androidx.compose.runtime.mutableStateOf(GamePanelStyle.X_MODE_DOCK)
         composeTestRule.mainClock.autoAdvance = false
         composeTestRule.setContent {
             TurboGameXTheme {
@@ -654,30 +590,19 @@ class TurboXMatrixAndPerfTest {
         }
         composeTestRule.waitForIdle()
         composeTestRule.mainClock.advanceTimeBy(250L)
-        composeTestRule.onNodeWithTag("overlay_rog_root").assertIsDisplayed()
-        composeTestRule.onNodeWithText("PERF").assertIsDisplayed()
-        composeTestRule.onNodeWithText("MAX").assertIsDisplayed()
-        composeTestRule.onAllNodesWithText("TURBO X", substring = true).onFirst().assertIsDisplayed()
-
-        composeTestRule.runOnUiThread { activeStyle.value = GamePanelStyle.XIAOMI_STYLE }
-        composeTestRule.waitForIdle()
-        composeTestRule.mainClock.advanceTimeBy(250L)
-        composeTestRule.onNodeWithTag("overlay_xiaomi_root").assertIsDisplayed()
-        composeTestRule.onNodeWithText("GAMETURBO").assertIsDisplayed()
-
-        composeTestRule.runOnUiThread { activeStyle.value = GamePanelStyle.REDMAGIC_STYLE }
-        composeTestRule.waitForIdle()
-        composeTestRule.mainClock.advanceTimeBy(250L)
-        composeTestRule.onNodeWithTag("overlay_redmagic_root").assertIsDisplayed()
-        composeTestRule.onNodeWithText("GAMESPACE").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("overlay_xmode_dock_root").assertIsDisplayed()
+        composeTestRule.onNodeWithText("TURBO X").assertIsDisplayed()
+        composeTestRule.onNodeWithText("GAME SPACE").assertIsDisplayed()
+        composeTestRule.onNodeWithText("TURBO X ENGINE").assertIsDisplayed()
         composeTestRule.onNodeWithTag("overlay_ram_boost_pill").assertIsDisplayed()
 
-        composeTestRule.runOnUiThread { activeStyle.value = GamePanelStyle.APEX_HOLO }
+        composeTestRule.runOnUiThread { activeStyle.value = GamePanelStyle.GAMESPACE_COCKPIT }
         composeTestRule.waitForIdle()
         composeTestRule.mainClock.advanceTimeBy(250L)
-        composeTestRule.onNodeWithTag("overlay_apex_holo_root").assertIsDisplayed()
-        composeTestRule.onNodeWithText("APEX HOLO").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("apex_holo_quick_pins").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("overlay_gamespace_cockpit_root").assertIsDisplayed()
+        composeTestRule.onNodeWithText("GAMESPACE").assertIsDisplayed()
+        composeTestRule.onNodeWithText("CPU").assertIsDisplayed()
+        composeTestRule.onNodeWithText("GPU").assertIsDisplayed()
         composeTestRule.onNodeWithTag("overlay_ram_boost_pill").assertIsDisplayed()
     }
 
@@ -954,16 +879,16 @@ class TurboXMatrixAndPerfTest {
 
     @Test
     @Config(sdk = [36], qualifiers = "w840dp-h360dp")
-    fun `xiaomi and redmagic overlays render interactive stopwatch bar when active or paused`() {
+    fun `xmode and gamespace overlays render interactive stopwatch bar when active or paused`() {
         var toggledCount = 0
         var resetCount = 0
-        val activeStyle = androidx.compose.runtime.mutableStateOf(GamePanelStyle.XIAOMI_STYLE)
+        val activeStyle = androidx.compose.runtime.mutableStateOf(GamePanelStyle.X_MODE_DOCK)
         composeTestRule.mainClock.autoAdvance = false
 
         composeTestRule.setContent {
             TurboGameXTheme {
                 GamePanelOverlayContent(
-                    settings = GameTurboSettings(gamePanelStyle = activeStyle.value),
+                    settings = GameTurboSettings(gamePanelStyle = activeStyle.value, lowRamOverlayMode = true),
                     telemetry = HardwareTelemetry(actualFps = 120, cpuFreqMHz = 2800, ramUsedPercent = 40),
                     brightnessFraction = 0.7f,
                     volumeFraction = 0.7f,
@@ -987,7 +912,7 @@ class TurboXMatrixAndPerfTest {
         assertEquals(1, toggledCount)
         assertEquals(1, resetCount)
 
-        composeTestRule.runOnUiThread { activeStyle.value = GamePanelStyle.REDMAGIC_STYLE }
+        composeTestRule.runOnUiThread { activeStyle.value = GamePanelStyle.GAMESPACE_COCKPIT }
         composeTestRule.waitForIdle()
         composeTestRule.mainClock.advanceTimeBy(250L)
         composeTestRule.onNodeWithTag("overlay_stopwatch_pill").assertIsDisplayed()
@@ -1378,9 +1303,9 @@ class TurboXMatrixAndPerfTest {
 
     @Test
     @Config(sdk = [36], qualifiers = "w840dp-h360dp")
-    fun `all five overlay styles occupy compact half-screen width and dismiss on scrim tap`() {
+    fun `both overlay styles leave gameplay unobstructed and dismiss on scrim tap`() {
         var dismissCount = 0
-        val activeStyle = androidx.compose.runtime.mutableStateOf(GamePanelStyle.ROG_STYLE)
+        val activeStyle = androidx.compose.runtime.mutableStateOf(GamePanelStyle.X_MODE_DOCK)
         composeTestRule.mainClock.autoAdvance = false
 
         composeTestRule.setContent {
@@ -1413,31 +1338,36 @@ class TurboXMatrixAndPerfTest {
             val scrimBounds = composeTestRule.onNodeWithTag("overlay_backdrop_scrim")
                 .assertIsDisplayed()
                 .fetchSemanticsNode().boundsInRoot
-            val dockBounds = composeTestRule.onNodeWithTag("overlay_dock_panel")
-                .assertIsDisplayed()
-                .fetchSemanticsNode().boundsInRoot
 
-            // Unobstructed battlefield guarantee:
-            // - Bottom-docked ROG/NEW consoles stay <= 56% height so upper gameplay stays open
-            // - Side-docked CLASSIC/XIAOMI/REDMAGIC consoles stay <= 56% width
-            if (style == GamePanelStyle.ROG_STYLE || style == GamePanelStyle.NEW) {
+            if (style == GamePanelStyle.X_MODE_DOCK) {
+                val dockBounds = composeTestRule.onNodeWithTag("overlay_dock_panel")
+                    .assertIsDisplayed()
+                    .fetchSemanticsNode().boundsInRoot
                 assertTrue(
-                    "${style.name} too tall: ${dockBounds.height} vs screen ${scrimBounds.height}",
+                    "X_MODE_DOCK too tall: ${dockBounds.height} vs screen ${scrimBounds.height}",
                     dockBounds.height <= scrimBounds.height * 0.56f
                 )
             } else {
+                val leftWing = composeTestRule.onNodeWithTag("gamespace_left_wing")
+                    .assertIsDisplayed()
+                    .fetchSemanticsNode().boundsInRoot
+                val rightWing = composeTestRule.onNodeWithTag("gamespace_right_wing")
+                    .assertIsDisplayed()
+                    .fetchSemanticsNode().boundsInRoot
                 assertTrue(
-                    "${style.name} too wide: ${dockBounds.width} vs screen ${scrimBounds.width}",
-                    dockBounds.width <= scrimBounds.width * 0.56f
+                    "GAMESPACE_COCKPIT left wing too wide: ${leftWing.width} vs ${scrimBounds.width}",
+                    leftWing.width <= scrimBounds.width * 0.38f
+                )
+                assertTrue(
+                    "GAMESPACE_COCKPIT right wing too wide: ${rightWing.width} vs ${scrimBounds.width}",
+                    rightWing.width <= scrimBounds.width * 0.38f
                 )
             }
 
-            // Tap outside / header close handle collapses immediately
             composeTestRule.onNodeWithTag("overlay_g_handle").assertIsDisplayed().performClick()
             assertEquals(idx + 1, dismissCount)
         }
 
-        // Verify tapping the open outside scrim also collapses immediately
         composeTestRule.onNodeWithTag("overlay_backdrop_scrim").performClick()
         assertEquals(GamePanelStyle.entries.size + 1, dismissCount)
     }

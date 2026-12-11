@@ -23,9 +23,11 @@ import android.view.Surface
 import android.view.View
 import android.view.Window
 import android.view.WindowManager
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.withContext
 import kotlin.math.abs
 
 data class GpuPipelineInfo(
@@ -167,7 +169,7 @@ class PerformanceTuningEngine(private val context: Context) {
         val eglRenderer = if (isRobolectric()) {
             "${Build.HARDWARE.uppercase()} • Virtual GPU"
         } else {
-            queryEglRendererString() ?: "${Build.HARDWARE.uppercase()} GPU"
+            resolveGpuRendererLabel()
         }
 
         val info = GpuPipelineInfo(
@@ -192,47 +194,27 @@ class PerformanceTuningEngine(private val context: Context) {
         }.getOrDefault("")
     }
 
-    private fun queryEglRendererString(): String? {
-        return runCatching {
-            val display = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
-            if (display == EGL14.EGL_NO_DISPLAY) return null
-            val version = IntArray(2)
-            if (!EGL14.eglInitialize(display, version, 0, version, 1)) return null
-            try {
-                val attribList = intArrayOf(
-                    EGL14.EGL_RENDERABLE_TYPE, EGL14.EGL_OPENGL_ES2_BIT,
-                    EGL14.EGL_SURFACE_TYPE, EGL14.EGL_PBUFFER_BIT,
-                    EGL14.EGL_NONE
-                )
-                val configs = arrayOfNulls<EGLConfig>(1)
-                val numConfigs = IntArray(1)
-                if (!EGL14.eglChooseConfig(display, attribList, 0, configs, 0, 1, numConfigs, 0) ||
-                    numConfigs[0] <= 0 || configs[0] == null
-                ) {
-                    return null
-                }
-                val ctxAttribs = intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 2, EGL14.EGL_NONE)
-                val eglContext = EGL14.eglCreateContext(display, configs[0], EGL14.EGL_NO_CONTEXT, ctxAttribs, 0)
-                if (eglContext == null || eglContext == EGL14.EGL_NO_CONTEXT) return null
-                val surfAttribs = intArrayOf(EGL14.EGL_WIDTH, 1, EGL14.EGL_HEIGHT, 1, EGL14.EGL_NONE)
-                val eglSurface = EGL14.eglCreatePbufferSurface(display, configs[0], surfAttribs, 0)
-                if (eglSurface == null || eglSurface == EGL14.EGL_NO_SURFACE) {
-                    EGL14.eglDestroyContext(display, eglContext)
-                    return null
-                }
-                try {
-                    EGL14.eglMakeCurrent(display, eglSurface, eglSurface, eglContext)
-                    val renderer = GLES20.glGetString(GLES20.GL_RENDERER)?.trim().orEmpty()
-                    renderer.ifBlank { null }
-                } finally {
-                    EGL14.eglMakeCurrent(display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
-                    EGL14.eglDestroySurface(display, eglSurface)
-                    EGL14.eglDestroyContext(display, eglContext)
-                }
-            } finally {
-                EGL14.eglTerminate(display)
-            }
-        }.getOrNull()
+    private fun resolveGpuRendererLabel(): String {
+        // Read driver/SoC properties without touching EGL_DEFAULT_DISPLAY (avoids RenderThread/SurfaceSyncGroup stalls)
+        val gfxDriver = readSystemProperty("ro.gfx.driver.0")
+            .ifBlank { readSystemProperty("ro.hardware.egl") }
+            .trim()
+        val soc = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            Build.SOC_MODEL.takeIf { it.isNotBlank() && !it.equals("unknown", ignoreCase = true) }.orEmpty()
+        } else {
+            ""
+        }
+        val board = readSystemProperty("ro.board.platform")
+            .ifBlank { Build.HARDWARE }
+            .trim()
+            .uppercase()
+        return when {
+            soc.isNotBlank() && gfxDriver.isNotBlank() -> "$soc • ${gfxDriver.uppercase()}"
+            soc.isNotBlank() -> "$soc GPU"
+            gfxDriver.isNotBlank() && board.isNotBlank() -> "$board • ${gfxDriver.uppercase()}"
+            board.isNotBlank() -> "$board GPU"
+            else -> "Hardware GPU"
+        }
     }
 
     fun computeEffectiveTargetFps(
@@ -290,14 +272,43 @@ class PerformanceTuningEngine(private val context: Context) {
         }
     }
 
-    fun applyProfile(
+    private data class PreparedProfileData(
+        val settings: GameTurboSettings,
+        val effectiveTargetFps: Int,
+        val gpuInfo: GpuPipelineInfo,
+        val scrollMult: Float,
+        val frictionFactor: Float,
+        val unbuffered: Boolean,
+        val pointerApplied: Boolean,
+        val targetPointerSpeed: Int,
+        val priorityBoosted: Boolean,
+        val adpfSupported: Boolean,
+        val adpfActive: Boolean,
+        val targetDurationMs: Float,
+        val gameStateActive: Boolean,
+        val batterySaverActive: Boolean,
+        val ignoringBatteryOpt: Boolean,
+        val sustainedSupported: Boolean,
+        val bgCount: Int,
+        val bgSamples: List<String>,
+        val resolutionLabel: String,
+        val supportedModes: List<DisplayModeOption>,
+        val densityDpi: Int,
+        val thermalLabel: String,
+        val thermalCode: Int,
+        val thermalHeadroom: Float?,
+        val thermalAntiDropActive: Boolean,
+        val autoDecision: String
+    )
+
+    private fun computePreparedProfile(
         settings: GameTurboSettings,
         supportedRates: List<Int>,
-        activity: Activity? = null,
-        isInGameLaunch: Boolean = false,
-        batteryPercent: Int = 80,
-        isCharging: Boolean = false
-    ): PerformanceEngineStatus {
+        displayContextActivity: Activity?,
+        isInGameLaunch: Boolean,
+        batteryPercent: Int,
+        isCharging: Boolean
+    ): PreparedProfileData {
         val isMaxPerf = settings.cpuMode == CpuMode.MAX_PERFORMANCE
         val gpuInfo = queryGpuPipelineInfo()
         val effectiveTargetFps = computeEffectiveTargetFps(settings, supportedRates)
@@ -321,9 +332,19 @@ class PerformanceTuningEngine(private val context: Context) {
                 isMaxPerf
         )
 
+        // Read thermals once and reuse across ADPF & telemetry/status
+        val thermalCode = readThermalStatusCode()
+        val thermalLabel = thermalLabelFromCode(thermalCode)
+        val thermalHeadroom = readThermalHeadroomSeconds()
+
         // 3. Configure ADPF PerformanceHintManager session (API 31+, automatic in Max Performance)
         val adpfSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !isRobolectric()
-        val (adpfActive, targetDurationMs) = updateAdpfHintSession(settings, effectiveTargetFps)
+        val (adpfActive, targetDurationMs) = updateAdpfHintSession(
+            settings = settings,
+            effectiveTargetFps = effectiveTargetFps,
+            preReadThermalCode = thermalCode,
+            preReadThermalHeadroom = thermalHeadroom
+        )
 
         // 4. Signal Android GameManager / GameState (API 33+)
         val gameStateActive = updateSystemGameState(
@@ -343,10 +364,7 @@ class PerformanceTuningEngine(private val context: Context) {
         } else {
             0 to emptyList()
         }
-        val (resolutionLabel, supportedModes, densityDpi) = inspector.detectDisplayResolutionInfo(activity)
-        val thermalLabel = readThermalStatusLabel()
-        val thermalCode = readThermalStatusCode()
-        val thermalHeadroom = readThermalHeadroomSeconds()
+        val (resolutionLabel, supportedModes, densityDpi) = inspector.detectDisplayResolutionInfo(displayContextActivity)
         val thermalAntiDropActive = (isMaxPerf || settings.adpfContinuousGuardEnabled) &&
             (adpfThermalAdapted ||
                 (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && thermalCode >= PowerManager.THERMAL_STATUS_MODERATE) ||
@@ -365,18 +383,53 @@ class PerformanceTuningEngine(private val context: Context) {
             "Manual Control"
         }
 
-        // 6. Apply Activity Window flags, Display Mode / Resolution Optimizer, Frame Pacing, Sustained Mode & Unbuffered Touch
-        var appliedHz = effectiveTargetFps
-        var sustainedActive = (settings.sustainedPerformanceMode || thermalAntiDropActive) && sustainedSupported
+        return PreparedProfileData(
+            settings = settings,
+            effectiveTargetFps = effectiveTargetFps,
+            gpuInfo = gpuInfo,
+            scrollMult = scrollMult,
+            frictionFactor = frictionFactor,
+            unbuffered = unbuffered,
+            pointerApplied = pointerApplied,
+            targetPointerSpeed = targetPointerSpeed,
+            priorityBoosted = priorityBoosted,
+            adpfSupported = adpfSupported,
+            adpfActive = adpfActive,
+            targetDurationMs = targetDurationMs,
+            gameStateActive = gameStateActive,
+            batterySaverActive = batterySaverActive,
+            ignoringBatteryOpt = ignoringBatteryOpt,
+            sustainedSupported = sustainedSupported,
+            bgCount = bgCount,
+            bgSamples = bgSamples,
+            resolutionLabel = resolutionLabel,
+            supportedModes = supportedModes,
+            densityDpi = densityDpi,
+            thermalLabel = thermalLabel,
+            thermalCode = thermalCode,
+            thermalHeadroom = thermalHeadroom,
+            thermalAntiDropActive = thermalAntiDropActive,
+            autoDecision = autoDecision
+        )
+    }
+
+    private fun finalizeProfileWithWindow(
+        prepared: PreparedProfileData,
+        activity: Activity?
+    ): PerformanceEngineStatus {
+        val settings = prepared.settings
+        val isMaxPerf = settings.cpuMode == CpuMode.MAX_PERFORMANCE
+        var appliedHz = prepared.effectiveTargetFps
+        var sustainedActive = (settings.sustainedPerformanceMode || prepared.thermalAntiDropActive) && prepared.sustainedSupported
         var minimalPostProc = false
         var appliedModeId = settings.preferredDisplayModeId
         if (activity != null) {
             val windowResult = applyToActivityWindow(
                 activity = activity,
                 settings = settings,
-                targetHz = effectiveTargetFps,
-                gpuInfo = gpuInfo,
-                thermalAntiDropActive = thermalAntiDropActive
+                targetHz = prepared.effectiveTargetFps,
+                gpuInfo = prepared.gpuInfo,
+                thermalAntiDropActive = prepared.thermalAntiDropActive
             )
             appliedHz = windowResult.appliedHz
             sustainedActive = windowResult.sustainedActive
@@ -385,11 +438,11 @@ class PerformanceTuningEngine(private val context: Context) {
         }
 
         val gpuLabel = when {
-            settings.enableSkiaVulkan && gpuInfo.vulkanSupported -> "Skia Vulkan (${gpuInfo.vulkanVersionLabel})"
-            settings.forceGpuOpenGl -> "OpenGL ES ${gpuInfo.glEsVersion} Hardware"
-            isMaxPerf -> "Max SoC GPU + ADPF (${gpuInfo.glEsVersion})"
-            settings.increaseGpuPerformance -> "GPU Boost (${gpuInfo.glEsVersion})"
-            else -> "System Auto (${gpuInfo.systemHwuiRenderer})"
+            settings.enableSkiaVulkan && prepared.gpuInfo.vulkanSupported -> "Skia Vulkan (${prepared.gpuInfo.vulkanVersionLabel})"
+            settings.forceGpuOpenGl -> "OpenGL ES ${prepared.gpuInfo.glEsVersion} Hardware"
+            isMaxPerf -> "Max SoC GPU + ADPF (${prepared.gpuInfo.glEsVersion})"
+            settings.increaseGpuPerformance -> "GPU Boost (${prepared.gpuInfo.glEsVersion})"
+            else -> "System Auto (${prepared.gpuInfo.systemHwuiRenderer})"
         }
 
         val cadenceMs = when {
@@ -399,54 +452,114 @@ class PerformanceTuningEngine(private val context: Context) {
         }
 
         val nextStatus = PerformanceEngineStatus(
-            effectiveTargetFps = effectiveTargetFps,
+            effectiveTargetFps = prepared.effectiveTargetFps,
             appliedDisplayModeHz = appliedHz,
-            adpfSupported = adpfSupported,
-            adpfHintActive = adpfActive,
-            adpfTargetDurationMs = targetDurationMs,
+            adpfSupported = prepared.adpfSupported,
+            adpfHintActive = prepared.adpfActive,
+            adpfTargetDurationMs = prepared.targetDurationMs,
             framePacingActive = settings.optimizeFramePacing || isMaxPerf,
             framePacingJitterMs = smoothedJitterMs,
             minimalPostProcessingActive = minimalPostProc,
             disablePowerSavingActive = settings.disablePowerSavingInGame || isMaxPerf,
-            batterySaverActive = batterySaverActive,
-            ignoringBatteryOptimizations = ignoringBatteryOpt,
+            batterySaverActive = prepared.batterySaverActive,
+            ignoringBatteryOptimizations = prepared.ignoringBatteryOpt,
             smartBackgroundActive = settings.smartBackgroundControl || isMaxPerf,
-            backgroundProcessCount = bgCount,
-            backgroundProcessSampleNames = bgSamples,
+            backgroundProcessCount = prepared.bgCount,
+            backgroundProcessSampleNames = prepared.bgSamples,
             displayResolutionOptActive = settings.displayResolutionOpt,
-            currentResolutionLabel = resolutionLabel,
-            supportedResolutionModes = supportedModes,
+            currentResolutionLabel = prepared.resolutionLabel,
+            supportedResolutionModes = prepared.supportedModes,
             appliedDisplayModeId = appliedModeId,
-            densityDpi = densityDpi,
-            sustainedPerformanceSupported = sustainedSupported,
+            densityDpi = prepared.densityDpi,
+            sustainedPerformanceSupported = prepared.sustainedSupported,
             sustainedPerformanceActive = sustainedActive,
             autoPerfActive = settings.autoPerformanceOptimization,
-            autoProfileRecommendation = autoDecision,
-            gameStateActive = gameStateActive,
-            unbufferedTouchActive = unbuffered,
-            systemPointerSpeedApplied = pointerApplied,
-            appliedPointerSpeed = targetPointerSpeed,
-            scrollMultiplier = scrollMult,
-            frictionFactor = frictionFactor,
+            autoProfileRecommendation = prepared.autoDecision,
+            gameStateActive = prepared.gameStateActive,
+            unbufferedTouchActive = prepared.unbuffered,
+            systemPointerSpeedApplied = prepared.pointerApplied,
+            appliedPointerSpeed = prepared.targetPointerSpeed,
+            scrollMultiplier = prepared.scrollMult,
+            frictionFactor = prepared.frictionFactor,
             activeGpuPipelineLabel = gpuLabel,
-            thermalStatusLabel = thermalLabel,
-            thermalStatusCode = thermalCode,
-            thermalHeadroomSeconds = thermalHeadroom,
-            threadPriorityBoosted = priorityBoosted,
-            gpuInfo = gpuInfo,
+            thermalStatusLabel = prepared.thermalLabel,
+            thermalStatusCode = prepared.thermalCode,
+            thermalHeadroomSeconds = prepared.thermalHeadroom,
+            threadPriorityBoosted = prepared.priorityBoosted,
+            gpuInfo = prepared.gpuInfo,
             surfaceVoteActive = _status.value.surfaceVoteActive,
             surfaceVoteHz = _status.value.surfaceVoteHz,
             surfaceVoteMethod = _status.value.surfaceVoteMethod,
-            adpfContinuousGuardActive = adpfActive && (settings.adpfContinuousGuardEnabled || isMaxPerf),
+            adpfContinuousGuardActive = prepared.adpfActive && (settings.adpfContinuousGuardEnabled || isMaxPerf),
             adpfReportCadenceMs = cadenceMs,
             adpfReportsPerSec = adpfReportsPerSecMeasured,
             adpfThermalAdaptiveBudget = adpfThermalAdapted,
             clockGuardWakeLockHeld = isClockGuardWakeLockHeld(),
             maxPerformanceActive = isMaxPerf,
-            thermalAntiDropActive = thermalAntiDropActive
+            thermalAntiDropActive = prepared.thermalAntiDropActive
         )
         _status.value = nextStatus
         return nextStatus
+    }
+
+    private fun thermalLabelFromCode(code: Int): String {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return "NORMAL"
+        return when (code) {
+            PowerManager.THERMAL_STATUS_NONE -> "NORMAL"
+            PowerManager.THERMAL_STATUS_LIGHT -> "WARM"
+            PowerManager.THERMAL_STATUS_MODERATE -> "MODERATE"
+            PowerManager.THERMAL_STATUS_SEVERE -> "HIGH"
+            PowerManager.THERMAL_STATUS_CRITICAL,
+            PowerManager.THERMAL_STATUS_EMERGENCY,
+            PowerManager.THERMAL_STATUS_SHUTDOWN -> "THROTTLED"
+            else -> "NORMAL"
+        }
+    }
+
+    fun applyProfile(
+        settings: GameTurboSettings,
+        supportedRates: List<Int>,
+        activity: Activity? = null,
+        isInGameLaunch: Boolean = false,
+        batteryPercent: Int = 80,
+        isCharging: Boolean = false
+    ): PerformanceEngineStatus {
+        val prepared = computePreparedProfile(
+            settings = settings,
+            supportedRates = supportedRates,
+            displayContextActivity = activity,
+            isInGameLaunch = isInGameLaunch,
+            batteryPercent = batteryPercent,
+            isCharging = isCharging
+        )
+        return finalizeProfileWithWindow(prepared, activity)
+    }
+
+    suspend fun applyProfileAsync(
+        settings: GameTurboSettings,
+        supportedRates: List<Int>,
+        activity: Activity? = null,
+        isInGameLaunch: Boolean = false,
+        batteryPercent: Int = 80,
+        isCharging: Boolean = false
+    ): PerformanceEngineStatus {
+        val prepared = withContext(Dispatchers.IO) {
+            computePreparedProfile(
+                settings = settings,
+                supportedRates = supportedRates,
+                displayContextActivity = activity,
+                isInGameLaunch = isInGameLaunch,
+                batteryPercent = batteryPercent,
+                isCharging = isCharging
+            )
+        }
+        return if (activity != null) {
+            withContext(Dispatchers.Main.immediate) {
+                finalizeProfileWithWindow(prepared, activity)
+            }
+        } else {
+            finalizeProfileWithWindow(prepared, null)
+        }
     }
 
     fun evaluateAutoPerformance(
@@ -506,7 +619,9 @@ class PerformanceTuningEngine(private val context: Context) {
 
     private fun updateAdpfHintSession(
         settings: GameTurboSettings,
-        effectiveTargetFps: Int
+        effectiveTargetFps: Int,
+        preReadThermalCode: Int = readThermalStatusCode(),
+        preReadThermalHeadroom: Float? = readThermalHeadroomSeconds()
     ): Pair<Boolean, Float> {
         val baseBudgetNs = (1_000_000_000L / effectiveTargetFps.coerceIn(60, 144))
         val isMaxPerf = settings.cpuMode == CpuMode.MAX_PERFORMANCE
@@ -517,8 +632,8 @@ class PerformanceTuningEngine(private val context: Context) {
             settings.adpfContinuousGuardEnabled ||
             settings.cpuMode == CpuMode.ACCELERATION
 
-        val thermalCode = readThermalStatusCode()
-        val thermalHeadroom = readThermalHeadroomSeconds()
+        val thermalCode = preReadThermalCode
+        val thermalHeadroom = preReadThermalHeadroom
         val thermalWarmOrHot = (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
             thermalCode >= PowerManager.THERMAL_STATUS_MODERATE) ||
             (thermalHeadroom != null && thermalHeadroom < 1.25f)
@@ -722,8 +837,10 @@ class PerformanceTuningEngine(private val context: Context) {
             }
             val params = window.attributes
             var attrsChanged = false
+            val currentMode = runCatching { display?.mode }.getOrNull()
+            val wantExplicitMode = settings.displayResolutionOpt && settings.preferredDisplayModeId > 0
             if (display != null) {
-                val explicitMode = if (settings.displayResolutionOpt && settings.preferredDisplayModeId > 0) {
+                val explicitMode = if (wantExplicitMode) {
                     display.supportedModes.firstOrNull { it.modeId == settings.preferredDisplayModeId }
                 } else {
                     null
@@ -732,18 +849,24 @@ class PerformanceTuningEngine(private val context: Context) {
                 if (bestMode != null) {
                     appliedHz = bestMode.refreshRate.toInt()
                     appliedModeId = bestMode.modeId
-                    if (params.preferredDisplayModeId != bestMode.modeId) {
+                    val differsFromActiveMode = currentMode == null || currentMode.modeId != bestMode.modeId
+                    if ((wantExplicitMode || differsFromActiveMode || params.preferredDisplayModeId != 0) &&
+                        params.preferredDisplayModeId != bestMode.modeId
+                    ) {
                         params.preferredDisplayModeId = bestMode.modeId
                         attrsChanged = true
                     }
                 }
             }
-            val resolvedRefresh = if (settings.displayResolutionOpt && settings.preferredDisplayModeId > 0) {
+            val resolvedRefresh = if (wantExplicitMode) {
                 appliedHz.toFloat()
             } else {
                 targetHz.toFloat()
             }
-            if (abs(params.preferredRefreshRate - resolvedRefresh) > 0.5f) {
+            val activeHz = currentMode?.refreshRate ?: 60f
+            val needRefreshOverride = (params.preferredRefreshRate > 0f) ||
+                (resolvedRefresh > 60.5f && abs(activeHz - resolvedRefresh) > 1f)
+            if (needRefreshOverride && abs(params.preferredRefreshRate - resolvedRefresh) > 0.5f) {
                 params.preferredRefreshRate = resolvedRefresh
                 attrsChanged = true
             }
@@ -765,18 +888,7 @@ class PerformanceTuningEngine(private val context: Context) {
                 minimalPostProc = wantMinPostProc
             }
 
-            // 4. Wide Color Gamut when GPU performance boost is enabled (API 26+)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                val wideGamutSupported = activity.resources.configuration.isScreenWideColorGamut
-                val desiredColorMode = if ((settings.increaseGpuPerformance || isMaxPerf) && wideGamutSupported) {
-                    ActivityInfo.COLOR_MODE_WIDE_COLOR_GAMUT
-                } else {
-                    ActivityInfo.COLOR_MODE_DEFAULT
-                }
-                if (window.colorMode != desiredColorMode) {
-                    window.colorMode = desiredColorMode
-                }
-            }
+            // 4. Preserve default Window colorMode on launcher Activity to avoid live Surface teardown / SurfaceSyncGroup stalls
 
             // 5. Dedicated Android Sustained Performance Mode (API 24+) when enabled or thermal anti-drop engages
             val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager

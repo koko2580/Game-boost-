@@ -44,6 +44,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -51,6 +52,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -60,6 +62,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
@@ -210,7 +213,7 @@ fun MechaParallaxHudBackground(
     animateVisuals: Boolean,
     modifier: Modifier = Modifier
 ) {
-    val radarRotation = if (animateVisuals) {
+    val radarRotationState: State<Float>? = if (animateVisuals) {
         val transition = rememberInfiniteTransition(label = "mecha_radar")
         transition.animateFloat(
             initialValue = 0f,
@@ -220,9 +223,9 @@ fun MechaParallaxHudBackground(
                 repeatMode = RepeatMode.Restart
             ),
             label = "radar_deg"
-        ).value
+        )
     } else {
-        35f
+        null
     }
 
     val primaryColor by animateColorAsState(
@@ -306,7 +309,7 @@ fun MechaParallaxHudBackground(
             center = radarCenter,
             style = Stroke(width = 0.8.dp.toPx())
         )
-        rotate(degrees = radarRotation, pivot = radarCenter) {
+        rotate(degrees = radarRotationState?.value ?: 35f, pivot = radarCenter) {
             drawArc(
                 brush = Brush.sweepGradient(
                     colors = listOf(Color.Transparent, primaryColor.copy(alpha = 0.14f), Color.Transparent),
@@ -485,7 +488,7 @@ fun EsportsTurbineRotor(
     animateVisuals: Boolean,
     modifier: Modifier = Modifier
 ) {
-    val angle = if (animateVisuals) {
+    val angleState: State<Float>? = if (animateVisuals) {
         val transition = rememberInfiniteTransition(label = "turbine_spin")
         val durationMs = if (isTurboOrCooling) 950 else 2800
         transition.animateFloat(
@@ -496,62 +499,63 @@ fun EsportsTurbineRotor(
                 repeatMode = RepeatMode.Restart
             ),
             label = "turbine_blade_angle"
-        ).value
+        )
     } else {
-        22f
+        null
     }
 
-    Canvas(
-        modifier = modifier
-            .testTag("esports_turbine_rotor")
-    ) {
-        val c = Offset(size.width / 2f, size.height / 2f)
-        val r = size.minDimension / 2f
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(accentColor.copy(alpha = 0.24f), MidnightSurface.copy(alpha = 0.9f)),
-                center = c,
-                radius = r
-            ),
-            radius = r,
-            center = c
+    Box(modifier = modifier.testTag("esports_turbine_rotor")) {
+        // Static outer ring & hub cached once
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .drawWithCache {
+                    val c = Offset(size.width / 2f, size.height / 2f)
+                    val r = (size.minDimension / 2f).coerceAtLeast(1f)
+                    val bgBrush = Brush.radialGradient(
+                        colors = listOf(accentColor.copy(alpha = 0.24f), MidnightSurface.copy(alpha = 0.9f)),
+                        center = c,
+                        radius = r
+                    )
+                    val outerRingRadius = (r - 1.dp.toPx()).coerceAtLeast(1f)
+                    val outerStroke = Stroke(width = 1.4.dp.toPx())
+                    val outerColor = accentColor.copy(alpha = 0.65f)
+                    val hubRadius = r * 0.22f
+                    val hubStroke = Stroke(width = 1.3.dp.toPx())
+                    onDrawBehind {
+                        drawCircle(brush = bgBrush, radius = r, center = c)
+                        drawCircle(color = outerColor, radius = outerRingRadius, center = c, style = outerStroke)
+                        drawCircle(color = CyberElevated, radius = hubRadius, center = c)
+                        drawCircle(color = accentColor, radius = hubRadius, center = c, style = hubStroke)
+                    }
+                }
         )
-        drawCircle(
-            color = accentColor.copy(alpha = 0.65f),
-            radius = r - 1.dp.toPx(),
-            center = c,
-            style = Stroke(width = 1.4.dp.toPx())
-        )
-        rotate(degrees = angle, pivot = c) {
-            val bladeCount = 7
-            for (i in 0 until bladeCount) {
-                val baseDeg = i * (360f / bladeCount)
-                rotate(degrees = baseDeg, pivot = c) {
+        // Blades cached once in drawWithCache & rotated purely via GPU graphicsLayer
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer { rotationZ = angleState?.value ?: 22f }
+                .drawWithCache {
+                    val c = Offset(size.width / 2f, size.height / 2f)
+                    val r = (size.minDimension / 2f).coerceAtLeast(1f)
                     val bladePath = Path().apply {
                         moveTo(c.x, c.y - r * 0.16f)
                         quadraticTo(c.x + r * 0.42f, c.y - r * 0.45f, c.x + r * 0.12f, c.y - r * 0.80f)
                         quadraticTo(c.x - r * 0.12f, c.y - r * 0.52f, c.x, c.y - r * 0.16f)
                         close()
                     }
-                    drawPath(
-                        path = bladePath,
-                        brush = Brush.linearGradient(
-                            colors = listOf(Color.White.copy(alpha = 0.85f), accentColor.copy(alpha = 0.72f))
-                        )
+                    val bladeBrush = Brush.linearGradient(
+                        colors = listOf(Color.White.copy(alpha = 0.85f), accentColor.copy(alpha = 0.72f))
                     )
+                    onDrawBehind {
+                        val bladeCount = 7
+                        for (i in 0 until bladeCount) {
+                            rotate(degrees = i * (360f / bladeCount), pivot = c) {
+                                drawPath(path = bladePath, brush = bladeBrush)
+                            }
+                        }
+                    }
                 }
-            }
-        }
-        drawCircle(
-            color = CyberElevated,
-            radius = r * 0.22f,
-            center = c
-        )
-        drawCircle(
-            color = accentColor,
-            radius = r * 0.22f,
-            center = c,
-            style = Stroke(width = 1.3.dp.toPx())
         )
     }
 }

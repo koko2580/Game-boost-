@@ -43,6 +43,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -357,27 +358,31 @@ fun TurboCockpitReactor(
         label = "reactor_ram_arc"
     )
 
-    val infiniteTransition = rememberInfiniteTransition(label = "cockpit_reactor_loop")
-    val outerOrbitAngle by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 24000, easing = LinearEasing)
-        ),
-        label = "orbit_angle"
-    )
-    val pulseAlpha by infiniteTransition.animateFloat(
-        initialValue = 0.70f,
-        targetValue = 1.0f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1900, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "reactor_pulse"
-    )
-
-    val effectiveAngle = if (animatePulse) outerOrbitAngle else 0f
-    val effectivePulse = if (animatePulse) pulseAlpha else 0.85f
+    val outerOrbitAngleState: State<Float>?
+    val pulseAlphaState: State<Float>?
+    if (animatePulse) {
+        val infiniteTransition = rememberInfiniteTransition(label = "cockpit_reactor_loop")
+        outerOrbitAngleState = infiniteTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 24000, easing = LinearEasing)
+            ),
+            label = "orbit_angle"
+        )
+        pulseAlphaState = infiniteTransition.animateFloat(
+            initialValue = 0.70f,
+            targetValue = 1.0f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1900, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "reactor_pulse"
+        )
+    } else {
+        outerOrbitAngleState = null
+        pulseAlphaState = null
+    }
 
     Box(
         modifier = modifier,
@@ -389,6 +394,8 @@ fun TurboCockpitReactor(
             val cx = w / 2f
             val cy = h / 2f
             val radius = minOf(w, h) * 0.46f
+            val effectiveAngle = outerOrbitAngleState?.value ?: 0f
+            val effectivePulse = pulseAlphaState?.value ?: 0.85f
 
             // Subtle ambient radial halo
             drawCircle(
@@ -574,15 +581,19 @@ fun HolographicGaugeRing(
     animate: Boolean = true,
     modifier: Modifier = Modifier
 ) {
-    val infiniteTransition = rememberInfiniteTransition(label = "ring_spin")
-    val spinPhase by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 4200, easing = LinearEasing)
-        ),
-        label = "ring_angle"
-    )
+    val spinPhaseState: State<Float>? = if (animate) {
+        val infiniteTransition = rememberInfiniteTransition(label = "ring_spin")
+        infiniteTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 4200, easing = LinearEasing)
+            ),
+            label = "ring_angle"
+        )
+    } else {
+        null
+    }
     val animatedRingColor by animateColorAsState(
         targetValue = ringColor,
         animationSpec = tween(300),
@@ -640,7 +651,7 @@ fun HolographicGaugeRing(
             )
             drawArc(
                 color = animatedRingColor.copy(alpha = 0.85f),
-                startAngle = if (animate) spinPhase else 30f,
+                startAngle = spinPhaseState?.value ?: 30f,
                 sweepAngle = 210f,
                 useCenter = false,
                 topLeft = Offset(w * 0.15f, h * 0.24f),

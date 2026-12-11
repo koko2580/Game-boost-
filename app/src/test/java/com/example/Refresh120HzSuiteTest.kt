@@ -227,7 +227,7 @@ class Refresh120HzSuiteTest {
         var surfaceVoteToggled: Boolean? = null
         var settingsState by mutableStateOf(
             GameTurboSettings(
-                gamePanelStyle = GamePanelStyle.XIAOMI_STYLE,
+                gamePanelStyle = GamePanelStyle.X_MODE_DOCK,
                 selectedGamePackage = "com.mobile.legends",
                 overlaySurfaceVoteEnabled = true,
                 adpfContinuousGuardEnabled = false
@@ -298,7 +298,7 @@ class Refresh120HzSuiteTest {
             }
         }
 
-        composeTestRule.onNodeWithTag("overlay_tool_120hz_fix").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("overlay_tool_120hz_fix").performClick()
         composeTestRule.waitForIdle()
 
         composeTestRule.onNodeWithTag("overlay_120hz_assistant_sheet").assertIsDisplayed()

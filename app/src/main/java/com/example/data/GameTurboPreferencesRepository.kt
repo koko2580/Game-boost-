@@ -380,7 +380,7 @@ class GameTurboPreferencesRepository(private val context: Context) {
             wallpaperTheme = enumOrDefault(prefs[Keys.WALLPAPER_THEME], WallpaperTheme.OBSIDIAN_CRIMSON),
             customWallpaperUri = prefs[Keys.CUSTOM_WALLPAPER_URI],
             controlPanelLayout = enumOrDefault(prefs[Keys.CONTROL_PANEL_LAYOUT], ControlPanelLayout.RIGHT_EDGE_MENU),
-            gamePanelStyle = enumOrDefault(prefs[Keys.GAME_PANEL_STYLE], GamePanelStyle.NEW),
+            gamePanelStyle = resolveGamePanelStyle(prefs[Keys.GAME_PANEL_STYLE]),
             floatingPillStyle = enumOrDefault(prefs[Keys.FLOATING_PILL_STYLE], FloatingPillStyle.DYNAMIC_PILL),
             radialOverlayWheelEnabled = prefs[Keys.RADIAL_OVERLAY_WHEEL] ?: true,
             gyroParallaxEnabled = prefs[Keys.GYRO_PARALLAX_ENABLED] ?: true,
@@ -476,6 +476,11 @@ class GameTurboPreferencesRepository(private val context: Context) {
             showStarterMissionsCard = prefs[Keys.SHOW_STARTER_MISSIONS_CARD] ?: true,
             enabledPluginIds = prefs[Keys.ENABLED_PLUGIN_IDS] ?: TurboPluginId.DEFAULT_ENABLED_IDS
         )
+    }
+
+    private fun resolveGamePanelStyle(raw: String?): GamePanelStyle = when (raw) {
+        "GAMESPACE_COCKPIT", "REDMAGIC_STYLE" -> GamePanelStyle.GAMESPACE_COCKPIT
+        else -> GamePanelStyle.X_MODE_DOCK
     }
 
     private inline fun <reified T : Enum<T>> enumOrDefault(raw: String?, default: T): T {

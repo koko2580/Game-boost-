@@ -62,7 +62,7 @@ class PluginsSystemTest {
         val original = GameTurboSettings(
             enabledPluginIds = setOf(TurboPluginId.AIM_RETICLE.id, TurboPluginId.EDGE_SHIELD.id),
             cpuMode = CpuMode.ACCELERATION,
-            gamePanelStyle = GamePanelStyle.APEX_HOLO,
+            gamePanelStyle = GamePanelStyle.GAMESPACE_COCKPIT,
             crosshairStyle = CrosshairStyle.RETICLE,
             eqPreset = EqPreset.FPS_FOOTSTEPS,
             edgeMistouchGuard = true,
@@ -75,11 +75,21 @@ class PluginsSystemTest {
         assertNotNull(decoded)
         assertEquals(setOf(TurboPluginId.AIM_RETICLE.id, TurboPluginId.EDGE_SHIELD.id), decoded!!.enabledPlugins)
         assertEquals(CpuMode.ACCELERATION, decoded.cpuMode)
-        assertEquals(GamePanelStyle.APEX_HOLO, decoded.gamePanelStyle)
+        assertEquals(GamePanelStyle.GAMESPACE_COCKPIT, decoded.gamePanelStyle)
         assertEquals(CrosshairStyle.RETICLE, decoded.crosshairStyle)
         assertEquals(EqPreset.FPS_FOOTSTEPS, decoded.eqPreset)
         assertEquals(true, decoded.edgeMistouchGuard)
         assertEquals(true, decoded.frameDropProtectionEnabled)
+
+        // Legacy overlay identifiers migrate cleanly to the two new designs
+        assertEquals(
+            GamePanelStyle.X_MODE_DOCK,
+            PluginShareCodec.importSetup("""{"panel":"ROG_STYLE"}""")?.gamePanelStyle
+        )
+        assertEquals(
+            GamePanelStyle.GAMESPACE_COCKPIT,
+            PluginShareCodec.importSetup("""{"panel":"REDMAGIC_STYLE"}""")?.gamePanelStyle
+        )
 
         // Unknown / malicious tokens must be rejected safely
         assertNull(PluginShareCodec.importSetup(""))
@@ -301,14 +311,15 @@ class PluginsSystemTest {
 
     @Test
     @Config(sdk = [36], qualifiers = "w840dp-h360dp")
-    fun `apex holo overlay displays plugin timers bar when moba_timers is enabled and hides when disabled`() {
+    fun `gamespace overlay displays plugin timers bar when moba_timers is enabled and hides when disabled`() {
         var enabledPlugins by mutableStateOf(setOf(TurboPluginId.MOBA_TIMERS.id))
         composeTestRule.setContent {
             TurboGameXTheme {
                 GamePanelOverlayContent(
                     settings = GameTurboSettings(
-                        gamePanelStyle = GamePanelStyle.APEX_HOLO,
-                        enabledPluginIds = enabledPlugins
+                        gamePanelStyle = GamePanelStyle.GAMESPACE_COCKPIT,
+                        enabledPluginIds = enabledPlugins,
+                        lowRamOverlayMode = true
                     ),
                     telemetry = HardwareTelemetry(actualFps = 120, cpuFreqMHz = 2600, ramUsedPercent = 40),
                     brightnessFraction = 0.7f,
@@ -322,8 +333,6 @@ class PluginsSystemTest {
                 )
             }
         }
-        composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText("Status & Clean").performClick()
         composeTestRule.waitForIdle()
 
         composeTestRule.onNodeWithTag("overlay_plugin_timers_bar").performScrollTo().assertIsDisplayed()

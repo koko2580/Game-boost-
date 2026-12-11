@@ -118,6 +118,7 @@ import com.example.ui.theme.TurboGameXTheme
 import com.example.viewmodel.GameTurboViewModel
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 
 private const val ROUTE_LAUNCHER = "launcher"
 private const val ROUTE_SETTINGS = "settings"
@@ -142,12 +143,15 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT)
         )
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            window.attributes = window.attributes.apply {
-                layoutInDisplayCutoutMode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
-                } else {
-                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
-                }
+            val desiredCutout = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+            } else {
+                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+            val lp = window.attributes
+            if (lp.layoutInDisplayCutoutMode != desiredCutout) {
+                lp.layoutInDisplayCutoutMode = desiredCutout
+                window.attributes = lp
             }
         }
         setContent {
@@ -214,7 +218,7 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                         Lifecycle.Event.ON_RESUME -> {
-                            viewModel.refreshNetworkConnection()
+                            viewModel.refreshNetworkConnectionAsync()
                             viewModel.refreshPermissionsAndHardware()
                             viewModel.checkForegroundGameAutoLaunch()
                         }
@@ -241,6 +245,9 @@ class MainActivity : ComponentActivity() {
 
             // Apply real Window refresh rate, ADPF hint, unbuffered touch, GPU pipeline, orientation, brightness & immersive scaling
             LaunchedEffect(
+                prefsLoaded,
+                showSplash,
+                pendingRoute,
                 settings.frameRateTarget,
                 settings.fpsGameTarget,
                 settings.highPerfFpsControl,
@@ -266,6 +273,8 @@ class MainActivity : ComponentActivity() {
                 settings.systemRefreshTargetHz,
                 telemetry.supportedRefreshRates
             ) {
+                if (!prefsLoaded || (showSplash && pendingRoute == null)) return@LaunchedEffect
+                delay(150L)
                 viewModel.syncWindowPerformance(this@MainActivity)
                 val voteTarget = maxOf(settings.frameRateTarget, settings.systemRefreshTargetHz)
                 viewModel.hardware.performanceEngine.applyViewFrameRateVote(
@@ -297,10 +306,11 @@ class MainActivity : ComponentActivity() {
                             val currentRoute = backStackEntry?.destination?.route
 
                             var systemBarsHidden by remember { mutableStateOf(false) }
-                            LaunchedEffect(settings.screenScalingWide, currentRoute) {
+                            LaunchedEffect(prefsLoaded, showSplash, pendingRoute, settings.screenScalingWide, currentRoute) {
+                                if (!prefsLoaded || (showSplash && pendingRoute == null)) return@LaunchedEffect
                                 val isXSpaceImmersive = currentRoute == ROUTE_X_SPACE_INTRO || currentRoute == ROUTE_X_GAME_SPACE
                                 val shouldHide = settings.screenScalingWide || isXSpaceImmersive
-                                if (shouldHide != systemBarsHidden || isXSpaceImmersive) {
+                                if (shouldHide != systemBarsHidden) {
                                     val controller = WindowCompat.getInsetsController(window, window.decorView)
                                     controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
                                     if (shouldHide) {
@@ -388,6 +398,7 @@ class MainActivity : ComponentActivity() {
                             }
 
                             Box(modifier = Modifier.fillMaxSize()) {
+                            if (!showSplash || launchingGameName != null || pendingRoute != null) {
                             NavHost(
                                 navController = navController,
                                 startDestination = ROUTE_LAUNCHER
@@ -584,7 +595,8 @@ class MainActivity : ComponentActivity() {
                                 onPlayUiSfx = viewModel::playXSpaceUiFeedback,
                                 autoShowXSpaceTour = prefsLoaded && !settings.hasCompletedXSpaceTour,
                                 onCompleteXSpaceTour = viewModel::completeXSpaceTour,
-                                onSelectTutorialLanguage = viewModel::setTutorialLanguage
+                                onSelectTutorialLanguage = viewModel::setTutorialLanguage,
+                                isLowRamDevice = viewModel.isLowRamDevice
                             )
                         }
 
@@ -1139,9 +1151,10 @@ class MainActivity : ComponentActivity() {
                     ) {
                         NetworkGateOverlay(
                             onOpenNetworkSettings = viewModel::openNetworkSettings,
-                            onRetryCheck = { viewModel.refreshNetworkConnection() }
+                            onRetryCheck = { viewModel.refreshNetworkConnection(forceAdInit = true) }
                         )
                     }
+                            }
 
                     // Animated Turbo X Brand Splash Screen
                     AnimatedVisibility(

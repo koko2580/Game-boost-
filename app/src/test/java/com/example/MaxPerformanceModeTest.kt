@@ -1,7 +1,9 @@
 package com.example
 
+import android.app.Activity
 import android.app.Application
 import android.content.Context
+import android.content.pm.ActivityInfo
 import android.os.Looper
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -24,12 +26,14 @@ import com.example.viewmodel.GameTurboViewModel
 import com.example.viewmodel.RewardedAdStep
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
 import org.robolectric.annotation.Config
@@ -232,5 +236,33 @@ class MaxPerformanceModeTest {
 
         composeTestRule.onNodeWithTag("cpu_mode_MAX_PERFORMANCE").performClick()
         assertEquals(CpuMode.MAX_PERFORMANCE, clickedMode)
+    }
+
+    @Test
+    @Config(sdk = [36])
+    fun `applyProfileAsync preserves default window colorMode and keeps attributes stable`() {
+        val controller = Robolectric.buildActivity(Activity::class.java).setup()
+        val activity = controller.get()
+        val engine = PerformanceTuningEngine(activity.applicationContext)
+        val initialColorMode = activity.window.colorMode
+
+        val status = runBlocking {
+            engine.applyProfileAsync(
+                settings = GameTurboSettings(
+                    cpuMode = CpuMode.MAX_PERFORMANCE,
+                    increaseGpuPerformance = true,
+                    optimizeFramePacing = true,
+                    frameRateTarget = 120
+                ),
+                supportedRates = listOf(60, 120),
+                activity = activity,
+                batteryPercent = 90
+            )
+        }
+
+        assertTrue(status.maxPerformanceActive)
+        assertTrue(status.effectiveTargetFps >= 120)
+        assertEquals(ActivityInfo.COLOR_MODE_DEFAULT, activity.window.colorMode)
+        assertEquals(initialColorMode, activity.window.colorMode)
     }
 }

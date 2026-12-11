@@ -34,8 +34,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import android.app.ActivityManager
+import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -44,6 +47,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -134,8 +138,21 @@ fun TurboXGamingPanel(
     onPlayUiSfx: (Boolean) -> Unit = {},
     autoShowXSpaceTour: Boolean = false,
     onCompleteXSpaceTour: () -> Unit = {},
-    onSelectTutorialLanguage: (TutorialLanguage) -> Unit = {}
+    onSelectTutorialLanguage: (TutorialLanguage) -> Unit = {},
+    isLowRamDevice: Boolean = false
 ) {
+    val context = LocalContext.current
+    val autoConstrainedDevice = remember(context) {
+        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+        if (am?.isLowRamDevice == true) return@remember true
+        val memInfo = ActivityManager.MemoryInfo()
+        am?.getMemoryInfo(memInfo)
+        val totalMb = memInfo.totalMem / (1024L * 1024L)
+        val cores = Runtime.getRuntime().availableProcessors().coerceAtLeast(1)
+        (totalMb in 1L..3072L) || (cores <= 4 && totalMb in 1L..4096L)
+    }
+    val effectiveLowRamUi = settings.lowRamOverlayMode || isLowRamDevice || autoConstrainedDevice
+
     var showTourDialog by remember(autoShowXSpaceTour) { mutableStateOf(autoShowXSpaceTour) }
     var clockText by remember {
         mutableStateOf(SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date()))
@@ -154,8 +171,10 @@ fun TurboXGamingPanel(
         }
     }
 
-    val selectedGame = addedGames.find { it.packageName == settings.selectedGamePackage }
-        ?: addedGames.firstOrNull()
+    val selectedGame = remember(addedGames, settings.selectedGamePackage) {
+        addedGames.find { it.packageName == settings.selectedGamePackage }
+            ?: addedGames.firstOrNull()
+    }
     val selectedGameIcon by produceState<ImageBitmap?>(
         initialValue = selectedGame?.let { peekAppIcon(it.packageName) },
         key1 = selectedGame?.packageName
@@ -164,15 +183,16 @@ fun TurboXGamingPanel(
         value = if (pkg != null) peekAppIcon(pkg) ?: loadAppIconAsync(pkg) else null
     }
 
-    val animateVisuals = settings.homeAnimation && !settings.lowRamOverlayMode
+    val animateVisuals = settings.homeAnimation && !effectiveLowRamUi
     val auraAccent = rememberXGameAdaptiveAura(
         selectedGameIcon = selectedGameIcon,
         cpuMode = settings.cpuMode
     )
 
-    val pulseAlpha = if (animateVisuals) {
+    // Keep State<Float> without delegating `by` in composition scope so pulsing animations NEVER recompose the 3-panel tree.
+    val pulseState: State<Float>? = if (animateVisuals) {
         val infinite = rememberInfiniteTransition(label = "xgame_space_pulse")
-        val p by infinite.animateFloat(
+        infinite.animateFloat(
             initialValue = 0.60f,
             targetValue = 1.0f,
             animationSpec = infiniteRepeatable(
@@ -181,9 +201,11 @@ fun TurboXGamingPanel(
             ),
             label = "xgame_pulse_alpha"
         )
-        p
     } else {
-        0.86f
+        null
+    }
+    val pulseAlphaProvider: () -> Float = remember(pulseState) {
+        { pulseState?.value ?: 0.86f }
     }
 
     Box(
@@ -194,7 +216,7 @@ fun TurboXGamingPanel(
     ) {
         XGameCyberBackdropEnhanced(
             auraAccent = auraAccent,
-            pulseAlpha = pulseAlpha,
+            pulseAlphaProvider = pulseAlphaProvider,
             enableScanlines = animateVisuals
         )
 
@@ -260,7 +282,7 @@ fun TurboXGamingPanel(
                             settings = settings,
                             telemetry = telemetry,
                             performanceStatus = performanceStatus,
-                            pulseAlpha = pulseAlpha,
+                            pulseAlphaProvider = pulseAlphaProvider,
                             compactHeight = compactHeight,
                             auraAccent = auraAccent,
                             telemetryHistory = telemetryHistory,
@@ -278,7 +300,7 @@ fun TurboXGamingPanel(
                             addedGames = addedGames,
                             settings = settings,
                             telemetry = telemetry,
-                            pulseAlpha = pulseAlpha,
+                            pulseAlphaProvider = pulseAlphaProvider,
                             compactHeight = compactHeight,
                             peekAppIcon = peekAppIcon,
                             loadAppIconAsync = loadAppIconAsync,
@@ -299,7 +321,7 @@ fun TurboXGamingPanel(
                             settings = settings,
                             autoBrightness = autoBrightness,
                             autoRotate = autoRotate,
-                            pulseAlpha = pulseAlpha,
+                            pulseAlphaProvider = pulseAlphaProvider,
                             onCycleFrameRate = onCycleFrameRate,
                             onToggleTurboX = onToggleTurboX,
                             onToggleGpuBoost = onToggleGpuBoost,
@@ -333,7 +355,7 @@ fun TurboXGamingPanel(
                             addedGames = addedGames,
                             settings = settings,
                             telemetry = telemetry,
-                            pulseAlpha = pulseAlpha,
+                            pulseAlphaProvider = pulseAlphaProvider,
                             compactHeight = false,
                             peekAppIcon = peekAppIcon,
                             loadAppIconAsync = loadAppIconAsync,
@@ -353,7 +375,7 @@ fun TurboXGamingPanel(
                             settings = settings,
                             telemetry = telemetry,
                             performanceStatus = performanceStatus,
-                            pulseAlpha = pulseAlpha,
+                            pulseAlphaProvider = pulseAlphaProvider,
                             compactHeight = false,
                             auraAccent = auraAccent,
                             telemetryHistory = telemetryHistory,
@@ -368,7 +390,7 @@ fun TurboXGamingPanel(
                             settings = settings,
                             autoBrightness = autoBrightness,
                             autoRotate = autoRotate,
-                            pulseAlpha = pulseAlpha,
+                            pulseAlphaProvider = pulseAlphaProvider,
                             onCycleFrameRate = onCycleFrameRate,
                             onToggleTurboX = onToggleTurboX,
                             onToggleGpuBoost = onToggleGpuBoost,

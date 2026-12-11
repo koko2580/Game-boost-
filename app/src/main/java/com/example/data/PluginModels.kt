@@ -326,7 +326,13 @@ object PluginShareCodec {
             ImportedPluginSetup(
                 enabledPlugins = plugins,
                 cpuMode = obj.optString("cpu").takeIf { it.isNotEmpty() }?.let { enumOrNull<CpuMode>(it) },
-                gamePanelStyle = obj.optString("panel").takeIf { it.isNotEmpty() }?.let { enumOrNull<GamePanelStyle>(it) },
+                gamePanelStyle = obj.optString("panel").takeIf { it.isNotEmpty() }?.let { rawPanel ->
+                    when (rawPanel) {
+                        "GAMESPACE_COCKPIT", "REDMAGIC_STYLE" -> GamePanelStyle.GAMESPACE_COCKPIT
+                        "X_MODE_DOCK", "ROG_STYLE", "NEW", "CLASSIC", "XIAOMI_STYLE", "APEX_HOLO" -> GamePanelStyle.X_MODE_DOCK
+                        else -> enumOrNull<GamePanelStyle>(rawPanel)
+                    }
+                },
                 crosshairStyle = obj.optString("crosshair").takeIf { it.isNotEmpty() }?.let { enumOrNull<CrosshairStyle>(it) },
                 eqPreset = obj.optString("eq").takeIf { it.isNotEmpty() }?.let { enumOrNull<EqPreset>(it) },
                 edgeMistouchGuard = if (obj.has("shield")) obj.optBoolean("shield") else null,

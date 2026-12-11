@@ -104,7 +104,8 @@ class SystemHardwareController(private val context: Context) {
         val memInfo = ActivityManager.MemoryInfo()
         am?.getMemoryInfo(memInfo)
         val totalMb = memInfo.totalMem / (1024L * 1024L)
-        totalMb in 1L..3072L
+        val cpuCores = Runtime.getRuntime().availableProcessors().coerceAtLeast(1)
+        (totalMb in 1L..3072L) || (cpuCores <= 4 && totalMb in 1L..4096L)
     }
     private val iconCache: LruCache<String, ImageBitmap> by lazy(LazyThreadSafetyMode.NONE) {
         LruCache(if (isLowRamDevice) 28 else 64)

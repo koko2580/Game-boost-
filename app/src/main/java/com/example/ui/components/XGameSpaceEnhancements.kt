@@ -50,6 +50,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.produceState
@@ -60,6 +61,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -69,7 +71,6 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -208,106 +209,150 @@ fun Modifier.mechaCornerBrackets(
     color: Color,
     strokeWidth: Dp = 1.6.dp,
     bracketLength: Dp = 10.dp
-): Modifier = drawBehind {
+): Modifier = drawWithCache {
     val sw = strokeWidth.toPx()
     val len = bracketLength.toPx().coerceAtMost(minOf(size.width, size.height) * 0.35f)
     val w = size.width
     val h = size.height
     val glow = color.copy(alpha = 0.85f)
-
-    // Top-left L
-    drawLine(glow, Offset(0f, sw * 0.5f), Offset(len, sw * 0.5f), strokeWidth = sw, cap = StrokeCap.Square)
-    drawLine(glow, Offset(sw * 0.5f, 0f), Offset(sw * 0.5f, len), strokeWidth = sw, cap = StrokeCap.Square)
-    // Top-right L
-    drawLine(glow, Offset(w - len, sw * 0.5f), Offset(w, sw * 0.5f), strokeWidth = sw, cap = StrokeCap.Square)
-    drawLine(glow, Offset(w - sw * 0.5f, 0f), Offset(w - sw * 0.5f, len), strokeWidth = sw, cap = StrokeCap.Square)
-    // Bottom-left L
-    drawLine(glow, Offset(0f, h - sw * 0.5f), Offset(len, h - sw * 0.5f), strokeWidth = sw, cap = StrokeCap.Square)
-    drawLine(glow, Offset(sw * 0.5f, h - len), Offset(sw * 0.5f, h), strokeWidth = sw, cap = StrokeCap.Square)
-    // Bottom-right L
-    drawLine(glow, Offset(w - len, h - sw * 0.5f), Offset(w, h - sw * 0.5f), strokeWidth = sw, cap = StrokeCap.Square)
-    drawLine(glow, Offset(w - sw * 0.5f, h - len), Offset(w - sw * 0.5f, h), strokeWidth = sw, cap = StrokeCap.Square)
-
-    // Top inner glass highlight hairline
-    drawLine(
-        brush = Brush.horizontalGradient(
-            listOf(Color.Transparent, Color.White.copy(alpha = 0.14f), Color.Transparent)
-        ),
-        start = Offset(len, sw),
-        end = Offset(w - len, sw),
-        strokeWidth = 1.dp.toPx()
+    val hairlineStroke = 1.dp.toPx()
+    val highlightBrush = Brush.horizontalGradient(
+        listOf(Color.Transparent, Color.White.copy(alpha = 0.14f), Color.Transparent)
     )
+    onDrawBehind {
+        // Top-left L
+        drawLine(glow, Offset(0f, sw * 0.5f), Offset(len, sw * 0.5f), strokeWidth = sw, cap = StrokeCap.Square)
+        drawLine(glow, Offset(sw * 0.5f, 0f), Offset(sw * 0.5f, len), strokeWidth = sw, cap = StrokeCap.Square)
+        // Top-right L
+        drawLine(glow, Offset(w - len, sw * 0.5f), Offset(w, sw * 0.5f), strokeWidth = sw, cap = StrokeCap.Square)
+        drawLine(glow, Offset(w - sw * 0.5f, 0f), Offset(w - sw * 0.5f, len), strokeWidth = sw, cap = StrokeCap.Square)
+        // Bottom-left L
+        drawLine(glow, Offset(0f, h - sw * 0.5f), Offset(len, h - sw * 0.5f), strokeWidth = sw, cap = StrokeCap.Square)
+        drawLine(glow, Offset(sw * 0.5f, h - len), Offset(sw * 0.5f, h), strokeWidth = sw, cap = StrokeCap.Square)
+        // Bottom-right L
+        drawLine(glow, Offset(w - len, h - sw * 0.5f), Offset(w, h - sw * 0.5f), strokeWidth = sw, cap = StrokeCap.Square)
+        drawLine(glow, Offset(w - sw * 0.5f, h - len), Offset(w - sw * 0.5f, h), strokeWidth = sw, cap = StrokeCap.Square)
+
+        // Top inner glass highlight hairline
+        drawLine(
+            brush = highlightBrush,
+            start = Offset(len, sw),
+            end = Offset(w - len, sw),
+            strokeWidth = hairlineStroke
+        )
+    }
 }
 
 @Composable
 internal fun XGameCyberBackdropEnhanced(
     auraAccent: Color,
-    pulseAlpha: Float,
+    pulseAlphaProvider: () -> Float,
     enableScanlines: Boolean,
     modifier: Modifier = Modifier
 ) {
-    Canvas(modifier = modifier.fillMaxSize()) {
-        drawRect(
-            brush = Brush.verticalGradient(
-                colors = listOf(
-                    XGameDeepBlack,
-                    Color(
-                        red = 0.03f + auraAccent.red * 0.04f,
-                        green = 0.03f + auraAccent.green * 0.03f,
-                        blue = 0.05f + auraAccent.blue * 0.04f,
-                        alpha = 1f
-                    ),
-                    XGameDeepBlack
-                )
-            )
+    Box(modifier = modifier.fillMaxSize()) {
+        // Static HWUI-cached backdrop (gradient + merged vector grid + optional CRT scanlines).
+        // Cached once per (size, auraAccent, enableScanlines) into an offscreen layer so 120Hz frames never redraw lines.
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .drawWithCache {
+                    val bgBrush = Brush.verticalGradient(
+                        colors = listOf(
+                            XGameDeepBlack,
+                            Color(
+                                red = 0.03f + auraAccent.red * 0.04f,
+                                green = 0.03f + auraAccent.green * 0.03f,
+                                blue = 0.05f + auraAccent.blue * 0.04f,
+                                alpha = 1f
+                            ),
+                            XGameDeepBlack
+                        )
+                    )
+                    val step = 30.dp.toPx().coerceAtLeast(12f)
+                    val vGridPath = Path().apply {
+                        var gx = step
+                        while (gx < size.width) {
+                            moveTo(gx, 0f)
+                            lineTo(gx, size.height)
+                            gx += step
+                        }
+                    }
+                    val hGridPath = Path().apply {
+                        var gy = step
+                        while (gy < size.height) {
+                            moveTo(0f, gy)
+                            lineTo(size.width, gy)
+                            gy += step
+                        }
+                    }
+                    val scanPath = if (enableScanlines) {
+                        val scanStep = 8.dp.toPx().coerceAtLeast(8f)
+                        Path().apply {
+                            var sy = 0f
+                            while (sy < size.height) {
+                                moveTo(0f, sy)
+                                lineTo(size.width, sy)
+                                sy += scanStep
+                            }
+                        }
+                    } else {
+                        null
+                    }
+                    val vGridColor = auraAccent.copy(alpha = 0.045f)
+                    val hGridColor = ElectricCyan.copy(alpha = 0.03f)
+                    val scanColor = Color.Black.copy(alpha = 0.14f)
+                    val lineStroke = Stroke(width = 1f)
+                    onDrawBehind {
+                        drawRect(brush = bgBrush)
+                        drawPath(path = vGridPath, color = vGridColor, style = lineStroke)
+                        drawPath(path = hGridPath, color = hGridColor, style = lineStroke)
+                        if (scanPath != null) {
+                            drawPath(path = scanPath, color = scanColor, style = lineStroke)
+                        }
+                    }
+                }
         )
 
-        val step = 30.dp.toPx()
-        var gx = step
-        while (gx < size.width) {
-            drawLine(auraAccent.copy(alpha = 0.045f), Offset(gx, 0f), Offset(gx, size.height), strokeWidth = 1f)
-            gx += step
-        }
-        var gy = step
-        while (gy < size.height) {
-            drawLine(ElectricCyan.copy(alpha = 0.03f), Offset(0f, gy), Offset(size.width, gy), strokeWidth = 1f)
-            gy += step
-        }
-
-        if (enableScanlines) {
-            val scanStep = 6.dp.toPx()
-            var sy = 0f
-            while (sy < size.height) {
-                drawLine(Color.Black.copy(alpha = 0.18f), Offset(0f, sy), Offset(size.width, sy), strokeWidth = 1f)
-                sy += scanStep
-            }
-        }
-
-        // Side ambient plasma wash
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(auraAccent.copy(alpha = 0.14f * pulseAlpha), Color.Transparent),
-                center = Offset(size.width * 0.5f, size.height * 0.45f),
-                radius = maxOf(size.width, size.height) * 0.55f
-            ),
-            radius = maxOf(size.width, size.height) * 0.55f,
-            center = Offset(size.width * 0.5f, size.height * 0.45f)
-        )
-
-        val railW = 3.2.dp.toPx()
-        drawRect(
-            brush = Brush.verticalGradient(
-                colors = listOf(Color.Transparent, auraAccent.copy(alpha = 0.72f * pulseAlpha), Color.Transparent)
-            ),
-            topLeft = Offset(0f, size.height * 0.12f),
-            size = Size(railW, size.height * 0.76f)
-        )
-        drawRect(
-            brush = Brush.verticalGradient(
-                colors = listOf(Color.Transparent, auraAccent.copy(alpha = 0.72f * pulseAlpha), Color.Transparent)
-            ),
-            topLeft = Offset(size.width - railW, size.height * 0.12f),
-            size = Size(railW, size.height * 0.76f)
+        // Pulsing ambient plasma + side light rails animated purely via RenderThread GPU layer alpha.
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer { alpha = pulseAlphaProvider() }
+                .drawWithCache {
+                    val centerOffset = Offset(size.width * 0.5f, size.height * 0.45f)
+                    val plasmaRadius = maxOf(size.width, size.height) * 0.55f
+                    val plasmaBrush = Brush.radialGradient(
+                        colors = listOf(auraAccent.copy(alpha = 0.14f), Color.Transparent),
+                        center = centerOffset,
+                        radius = plasmaRadius.coerceAtLeast(1f)
+                    )
+                    val railW = 3.2.dp.toPx()
+                    val railTop = size.height * 0.12f
+                    val railHeight = size.height * 0.76f
+                    val railBrush = Brush.verticalGradient(
+                        colors = listOf(Color.Transparent, auraAccent.copy(alpha = 0.72f), Color.Transparent),
+                        startY = railTop,
+                        endY = railTop + railHeight
+                    )
+                    onDrawBehind {
+                        drawCircle(
+                            brush = plasmaBrush,
+                            radius = plasmaRadius,
+                            center = centerOffset
+                        )
+                        drawRect(
+                            brush = railBrush,
+                            topLeft = Offset(0f, railTop),
+                            size = Size(railW, railHeight)
+                        )
+                        drawRect(
+                            brush = railBrush,
+                            topLeft = Offset(size.width - railW, railTop),
+                            size = Size(railW, railHeight)
+                        )
+                    }
+                }
         )
     }
 }
@@ -464,9 +509,9 @@ internal fun XGameCyberCoolingFanDial(
             else -> "2400"
         }
     }
-    val rotationAngle = if (animate) {
+    val rotationState: State<Float>? = if (animate) {
         val infinite = rememberInfiniteTransition(label = "xgame_cooling_fan")
-        val angle by infinite.animateFloat(
+        infinite.animateFloat(
             initialValue = 0f,
             targetValue = 360f,
             animationSpec = infiniteRepeatable(
@@ -475,9 +520,8 @@ internal fun XGameCyberCoolingFanDial(
             ),
             label = "fan_blade_deg"
         )
-        angle
     } else {
-        24f
+        null
     }
 
     val dialSize = if (compact) 26.dp else 40.dp
@@ -487,39 +531,58 @@ internal fun XGameCyberCoolingFanDial(
         verticalArrangement = Arrangement.spacedBy(1.dp)
     ) {
         Box(modifier = Modifier.size(dialSize), contentAlignment = Alignment.Center) {
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val cx = size.width / 2f
-                val cy = size.height / 2f
-                val radius = minOf(cx, cy) - 2.dp.toPx()
-
-                drawCircle(
-                    color = accent.copy(alpha = 0.16f),
-                    radius = radius,
-                    center = Offset(cx, cy)
-                )
-                drawCircle(
-                    color = accent.copy(alpha = 0.72f),
-                    radius = radius,
-                    center = Offset(cx, cy),
-                    style = Stroke(width = 1.4.dp.toPx())
-                )
-                rotate(degrees = rotationAngle, pivot = Offset(cx, cy)) {
-                    for (i in 0 until 6) {
-                        val theta = (i * 60.0) * (Math.PI / 180.0)
-                        val tipX = cx + (radius * 0.76f) * cos(theta).toFloat()
-                        val tipY = cy + (radius * 0.76f) * sin(theta).toFloat()
-                        drawLine(
-                            color = if (i % 2 == 0) accent else Color.White.copy(alpha = 0.78f),
-                            start = Offset(cx, cy),
-                            end = Offset(tipX, tipY),
-                            strokeWidth = 2.4.dp.toPx(),
-                            cap = StrokeCap.Round
-                        )
+            // Static fan shroud + center hub cached once
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .drawWithCache {
+                        val cx = size.width / 2f
+                        val cy = size.height / 2f
+                        val center = Offset(cx, cy)
+                        val radius = (minOf(cx, cy) - 2.dp.toPx()).coerceAtLeast(1f)
+                        val ringStroke = Stroke(width = 1.4.dp.toPx())
+                        val fillTint = accent.copy(alpha = 0.16f)
+                        val ringTint = accent.copy(alpha = 0.72f)
+                        onDrawBehind {
+                            drawCircle(color = fillTint, radius = radius, center = center)
+                            drawCircle(color = ringTint, radius = radius, center = center, style = ringStroke)
+                            drawCircle(color = XGameDeepBlack, radius = radius * 0.28f, center = center)
+                            drawCircle(color = accent, radius = radius * 0.14f, center = center)
+                        }
                     }
-                }
-                drawCircle(color = XGameDeepBlack, radius = radius * 0.28f, center = Offset(cx, cy))
-                drawCircle(color = accent, radius = radius * 0.14f, center = Offset(cx, cy))
-            }
+            )
+            // Fan blades rotated purely on GPU via graphicsLayer { rotationZ = ... } (0 Canvas redraws / 0 recompositions)
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer { rotationZ = rotationState?.value ?: 24f }
+                    .drawWithCache {
+                        val cx = size.width / 2f
+                        val cy = size.height / 2f
+                        val radius = (minOf(cx, cy) - 2.dp.toPx()).coerceAtLeast(1f)
+                        val strokeW = 2.4.dp.toPx()
+                        val bladePoints = Array(6) { i ->
+                            val theta = (i * 60.0) * (Math.PI / 180.0)
+                            Offset(
+                                cx + (radius * 0.76f) * cos(theta).toFloat(),
+                                cy + (radius * 0.76f) * sin(theta).toFloat()
+                            )
+                        }
+                        val center = Offset(cx, cy)
+                        val whiteBlade = Color.White.copy(alpha = 0.78f)
+                        onDrawBehind {
+                            for (i in 0 until 6) {
+                                drawLine(
+                                    color = if (i % 2 == 0) accent else whiteBlade,
+                                    start = center,
+                                    end = bladePoints[i],
+                                    strokeWidth = strokeW,
+                                    cap = StrokeCap.Round
+                                )
+                            }
+                        }
+                    }
+            )
         }
         Text(
             text = "$rpmLabel RPM",
@@ -550,9 +613,9 @@ internal fun XGameReactorRingIcon(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val ringRotation = if (animate) {
+    val ringRotationState: State<Float>? = if (animate) {
         val infinite = rememberInfiniteTransition(label = "xgame_reactor_ring")
-        val deg by infinite.animateFloat(
+        infinite.animateFloat(
             initialValue = 0f,
             targetValue = 360f,
             animationSpec = infiniteRepeatable(
@@ -561,9 +624,8 @@ internal fun XGameReactorRingIcon(
             ),
             label = "reactor_cw"
         )
-        deg
     } else {
-        0f
+        null
     }
 
     val ringSize = if (compactHeight) 44.dp else 72.dp
@@ -576,47 +638,62 @@ internal fun XGameReactorRingIcon(
             .clickable { onClick() },
         contentAlignment = Alignment.Center
     ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val stroke = 2.dp.toPx()
-            val pad = stroke * 1.5f
-            val arcSize = Size(size.width - pad * 2f, size.height - pad * 2f)
-            val tl = Offset(pad, pad)
-            rotate(degrees = ringRotation) {
-                drawArc(
-                    color = auraAccent.copy(alpha = 0.85f),
-                    startAngle = 0f,
-                    sweepAngle = 70f,
-                    useCenter = false,
-                    topLeft = tl,
-                    size = arcSize,
-                    style = Stroke(width = stroke, cap = StrokeCap.Round)
-                )
-                drawArc(
-                    color = ElectricCyan.copy(alpha = 0.72f),
-                    startAngle = 120f,
-                    sweepAngle = 70f,
-                    useCenter = false,
-                    topLeft = tl,
-                    size = arcSize,
-                    style = Stroke(width = stroke, cap = StrokeCap.Round)
-                )
-                drawArc(
-                    color = auraAccent.copy(alpha = 0.85f),
-                    startAngle = 240f,
-                    sweepAngle = 70f,
-                    useCenter = false,
-                    topLeft = tl,
-                    size = arcSize,
-                    style = Stroke(width = stroke, cap = StrokeCap.Round)
-                )
-            }
-            if (holdBoosting) {
-                drawCircle(
-                    color = auraAccent.copy(alpha = 0.45f),
-                    radius = size.minDimension * 0.49f,
-                    style = Stroke(width = 3.dp.toPx())
-                )
-            }
+        // Rotating arcs cached in drawWithCache + rotated purely on GPU via graphicsLayer
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer { rotationZ = ringRotationState?.value ?: 0f }
+                .drawWithCache {
+                    val stroke = 2.dp.toPx()
+                    val pad = stroke * 1.5f
+                    val arcSize = Size((size.width - pad * 2f).coerceAtLeast(1f), (size.height - pad * 2f).coerceAtLeast(1f))
+                    val tl = Offset(pad, pad)
+                    val arcStroke = Stroke(width = stroke, cap = StrokeCap.Round)
+                    val primaryArcColor = auraAccent.copy(alpha = 0.85f)
+                    val secondaryArcColor = ElectricCyan.copy(alpha = 0.72f)
+                    onDrawBehind {
+                        drawArc(
+                            color = primaryArcColor,
+                            startAngle = 0f,
+                            sweepAngle = 70f,
+                            useCenter = false,
+                            topLeft = tl,
+                            size = arcSize,
+                            style = arcStroke
+                        )
+                        drawArc(
+                            color = secondaryArcColor,
+                            startAngle = 120f,
+                            sweepAngle = 70f,
+                            useCenter = false,
+                            topLeft = tl,
+                            size = arcSize,
+                            style = arcStroke
+                        )
+                        drawArc(
+                            color = primaryArcColor,
+                            startAngle = 240f,
+                            sweepAngle = 70f,
+                            useCenter = false,
+                            topLeft = tl,
+                            size = arcSize,
+                            style = arcStroke
+                        )
+                    }
+                }
+        )
+        if (holdBoosting) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .drawBehind {
+                        drawCircle(
+                            color = auraAccent.copy(alpha = 0.45f),
+                            radius = size.minDimension * 0.49f,
+                            style = Stroke(width = 3.dp.toPx())
+                        )
+                    }
+            )
         }
         Box(
             modifier = Modifier

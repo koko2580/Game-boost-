@@ -52,12 +52,8 @@ enum class ControlPanelLayout(val title: String, val subtitle: String) {
 }
 
 enum class GamePanelStyle(val label: String, val tagline: String) {
-    CLASSIC("Classic", "Compact half-screen HUD dock"),
-    NEW("Angled Cyber", "Angled cyber half-screen dock"),
-    ROG_STYLE("Turbo Panel 1.0", "Compact Game Genie • X-Mode HUD"),
-    XIAOMI_STYLE("Mi Turbo 1.0", "Left rail • Gold FPS graph & dock"),
-    REDMAGIC_STYLE("Black Magic 1.0", "GameSpace • Dual arcs & dock"),
-    APEX_HOLO("Apex Holo 2.0", "Glass dock • Live curve & quick pins")
+    X_MODE_DOCK("X-Mode Dock", "Bottom crimson trapezoid HUD • Turbo X Game Space"),
+    GAMESPACE_COCKPIT("GameSpace Cockpit", "Split dual-wing HUD • Open center viewport")
 }
 
 enum class FloatingPillStyle(val label: String, val tagline: String) {
@@ -285,7 +281,7 @@ data class GameTurboSettings(
     val customWallpaperUri: String? = null,
     // Control Panel & Game Panel
     val controlPanelLayout: ControlPanelLayout = ControlPanelLayout.RIGHT_EDGE_MENU,
-    val gamePanelStyle: GamePanelStyle = GamePanelStyle.NEW,
+    val gamePanelStyle: GamePanelStyle = GamePanelStyle.X_MODE_DOCK,
     val floatingPillStyle: FloatingPillStyle = FloatingPillStyle.DYNAMIC_PILL,
     val radialOverlayWheelEnabled: Boolean = true,
     val gyroParallaxEnabled: Boolean = true,

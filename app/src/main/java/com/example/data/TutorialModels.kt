@@ -415,12 +415,12 @@ object TutorialCatalog {
         "overlay_panel_skins" to ContextualTipSpec(
             id = "overlay_panel_skins",
             title = TutorialBilingualText(
-                "6 Esports Overlay Panel Skins",
-                "6 Esports Overlay Panel Skins"
+                "2 Pro Gaming Overlay Designs",
+                "2 Pro Gaming Overlay Designs"
             ),
             summary = TutorialBilingualText(
-                "Classic, Angled Cyber, Turbo Panel 1.0, Mi Turbo 1.0, Black Magic 1.0 နှင့် Apex Holo 2.0 ဆိုပြီး In-Game Overlay ဒီဇိုင်း ၆ မျိုးကို ချက်ချင်းပြောင်းလဲသုံးနိုင်ပါတယ်။",
-                "Switch live between Classic, Angled Cyber, Turbo Panel 1.0, Mi Turbo 1.0, Black Magic 1.0, and Apex Holo 2.0 overlay skins."
+                "X-Mode Dock (Turbo X Bottom Wing) နှင့် GameSpace Cockpit (Dual-Wing Open Center) ဆိုပြီး Pro Overlay ဒီဇိုင်းသစ် ၂ မျိုးကို ချက်ချင်းပြောင်းလဲသုံးနိုင်ပါတယ်။",
+                "Switch live between X-Mode Dock (bottom trapezoid wing HUD) and GameSpace Cockpit (split dual-wing HUD with open center game viewport)."
             ),
             proTip = TutorialBilingualText(
                 "Pro Tip: ဖုန်း RAM နည်းပါက Advanced → Low-RAM Overlay Mode ကို ဖွင့်ထားပါ။",

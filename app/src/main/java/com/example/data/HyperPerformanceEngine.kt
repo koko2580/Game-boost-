@@ -490,61 +490,57 @@ class HyperPerformanceEngine(private val context: Context) {
             if (display == EGL14.EGL_NO_DISPLAY) return false to 0
             val version = IntArray(2)
             if (!EGL14.eglInitialize(display, version, 0, version, 1)) return false to 0
-            try {
-                val attribList = intArrayOf(
-                    EGL14.EGL_RENDERABLE_TYPE, EGL14.EGL_OPENGL_ES2_BIT,
-                    EGL14.EGL_SURFACE_TYPE, EGL14.EGL_PBUFFER_BIT,
-                    EGL14.EGL_NONE
-                )
-                val configs = arrayOfNulls<EGLConfig>(1)
-                val numConfigs = IntArray(1)
-                if (!EGL14.eglChooseConfig(display, attribList, 0, configs, 0, 1, numConfigs, 0) ||
-                    numConfigs[0] <= 0 || configs[0] == null
-                ) return false to 0
+            val attribList = intArrayOf(
+                EGL14.EGL_RENDERABLE_TYPE, EGL14.EGL_OPENGL_ES2_BIT,
+                EGL14.EGL_SURFACE_TYPE, EGL14.EGL_PBUFFER_BIT,
+                EGL14.EGL_NONE
+            )
+            val configs = arrayOfNulls<EGLConfig>(1)
+            val numConfigs = IntArray(1)
+            if (!EGL14.eglChooseConfig(display, attribList, 0, configs, 0, 1, numConfigs, 0) ||
+                numConfigs[0] <= 0 || configs[0] == null
+            ) return false to 0
 
-                val ctxAttribs = intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 2, EGL14.EGL_NONE)
-                val ctx = EGL14.eglCreateContext(display, configs[0], EGL14.EGL_NO_CONTEXT, ctxAttribs, 0)
-                    ?: return false to 0
-                val surfAttribs = intArrayOf(EGL14.EGL_WIDTH, 16, EGL14.EGL_HEIGHT, 16, EGL14.EGL_NONE)
-                val surf = EGL14.eglCreatePbufferSurface(display, configs[0], surfAttribs, 0)
-                if (surf == null || surf == EGL14.EGL_NO_SURFACE) {
-                    EGL14.eglDestroyContext(display, ctx)
-                    return false to 0
-                }
-                var compiledPrograms = 0
-                try {
-                    EGL14.eglMakeCurrent(display, surf, surf, ctx)
-                    val vSrc = "attribute vec4 aPos; void main() { gl_Position = aPos; }"
-                    val fSrc1 = "precision mediump float; void main() { gl_FragColor = vec4(0.1, 0.9, 1.0, 1.0); }"
-                    val fSrc2 = "precision mediump float; uniform float uT; void main() { gl_FragColor = vec4(uT, 0.2, 0.4, 1.0); }"
-                    listOf(fSrc1, fSrc2).forEach { frag ->
-                        val vs = compileShader(GLES20.GL_VERTEX_SHADER, vSrc)
-                        val fs = compileShader(GLES20.GL_FRAGMENT_SHADER, frag)
-                        if (vs != 0 && fs != 0) {
-                            val prog = GLES20.glCreateProgram()
-                            if (prog != 0) {
-                                GLES20.glAttachShader(prog, vs)
-                                GLES20.glAttachShader(prog, fs)
-                                GLES20.glLinkProgram(prog)
-                                val status = IntArray(1)
-                                GLES20.glGetProgramiv(prog, GLES20.GL_LINK_STATUS, status, 0)
-                                if (status[0] == GLES20.GL_TRUE) compiledPrograms++
-                                GLES20.glDeleteProgram(prog)
-                            }
-                        }
-                        if (vs != 0) GLES20.glDeleteShader(vs)
-                        if (fs != 0) GLES20.glDeleteShader(fs)
-                    }
-                    GLES20.glFinish()
-                } finally {
-                    EGL14.eglMakeCurrent(display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
-                    EGL14.eglDestroySurface(display, surf)
-                    EGL14.eglDestroyContext(display, ctx)
-                }
-                true to compiledPrograms
-            } finally {
-                EGL14.eglTerminate(display)
+            val ctxAttribs = intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 2, EGL14.EGL_NONE)
+            val ctx = EGL14.eglCreateContext(display, configs[0], EGL14.EGL_NO_CONTEXT, ctxAttribs, 0)
+                ?: return false to 0
+            val surfAttribs = intArrayOf(EGL14.EGL_WIDTH, 16, EGL14.EGL_HEIGHT, 16, EGL14.EGL_NONE)
+            val surf = EGL14.eglCreatePbufferSurface(display, configs[0], surfAttribs, 0)
+            if (surf == null || surf == EGL14.EGL_NO_SURFACE) {
+                EGL14.eglDestroyContext(display, ctx)
+                return false to 0
             }
+            var compiledPrograms = 0
+            try {
+                EGL14.eglMakeCurrent(display, surf, surf, ctx)
+                val vSrc = "attribute vec4 aPos; void main() { gl_Position = aPos; }"
+                val fSrc1 = "precision mediump float; void main() { gl_FragColor = vec4(0.1, 0.9, 1.0, 1.0); }"
+                val fSrc2 = "precision mediump float; uniform float uT; void main() { gl_FragColor = vec4(uT, 0.2, 0.4, 1.0); }"
+                listOf(fSrc1, fSrc2).forEach { frag ->
+                    val vs = compileShader(GLES20.GL_VERTEX_SHADER, vSrc)
+                    val fs = compileShader(GLES20.GL_FRAGMENT_SHADER, frag)
+                    if (vs != 0 && fs != 0) {
+                        val prog = GLES20.glCreateProgram()
+                        if (prog != 0) {
+                            GLES20.glAttachShader(prog, vs)
+                            GLES20.glAttachShader(prog, fs)
+                            GLES20.glLinkProgram(prog)
+                            val status = IntArray(1)
+                            GLES20.glGetProgramiv(prog, GLES20.GL_LINK_STATUS, status, 0)
+                            if (status[0] == GLES20.GL_TRUE) compiledPrograms++
+                            GLES20.glDeleteProgram(prog)
+                        }
+                    }
+                    if (vs != 0) GLES20.glDeleteShader(vs)
+                    if (fs != 0) GLES20.glDeleteShader(fs)
+                }
+                GLES20.glFinish()
+            } finally {
+                EGL14.eglMakeCurrent(display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
+                EGL14.eglDestroySurface(display, surf)
+                EGL14.eglDestroyContext(display, ctx)
+            }
+            true to compiledPrograms
         }.getOrDefault(false to 0)
     }
 

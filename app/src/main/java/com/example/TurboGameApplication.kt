@@ -48,9 +48,9 @@ class TurboGameApplication :
         if (!isRobolectricEnvironment()) {
             registerActivityLifecycleCallbacks(this)
             ProcessLifecycleOwner.get().lifecycle.addObserver(this)
-            Handler(Looper.getMainLooper()).post {
+            Handler(Looper.getMainLooper()).postDelayed({
                 unityAdsManager.initialize()
-            }
+            }, 1_600L)
         }
     }
 
