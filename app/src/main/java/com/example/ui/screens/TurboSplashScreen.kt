@@ -219,7 +219,7 @@ fun TurboSplashScreen(
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
-                enabled = canSkip
+                enabled = canSkip && prefsLoaded
             ) { onFinished() }
             .safeDrawingPadding()
     ) {

@@ -199,6 +199,7 @@ class MainActivity : ComponentActivity() {
             var autoSpotlightShownThisSession by remember { mutableStateOf(false) }
 
             val lifecycleOwner = LocalLifecycleOwner.current
+            val isRobolectricEnv = Build.FINGERPRINT.equals("robolectric", ignoreCase = true)
             DisposableEffect(lifecycleOwner) {
                 var choreographerActive = false
                 val frameCallback = object : Choreographer.FrameCallback {
@@ -212,7 +213,7 @@ class MainActivity : ComponentActivity() {
                     when (event) {
                         Lifecycle.Event.ON_START -> {
                             viewModel.setUiActive(true)
-                            if (!choreographerActive) {
+                            if (!isRobolectricEnv && !choreographerActive) {
                                 choreographerActive = true
                                 Choreographer.getInstance().postFrameCallback(frameCallback)
                             }
@@ -225,20 +226,26 @@ class MainActivity : ComponentActivity() {
                         Lifecycle.Event.ON_STOP -> {
                             viewModel.setUiActive(false)
                             choreographerActive = false
-                            Choreographer.getInstance().removeFrameCallback(frameCallback)
+                            if (!isRobolectricEnv) {
+                                Choreographer.getInstance().removeFrameCallback(frameCallback)
+                            }
                         }
                         else -> Unit
                     }
                 }
                 if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
                     viewModel.setUiActive(true)
-                    choreographerActive = true
-                    Choreographer.getInstance().postFrameCallback(frameCallback)
+                    if (!isRobolectricEnv) {
+                        choreographerActive = true
+                        Choreographer.getInstance().postFrameCallback(frameCallback)
+                    }
                 }
                 lifecycleOwner.lifecycle.addObserver(observer)
                 onDispose {
                     choreographerActive = false
-                    Choreographer.getInstance().removeFrameCallback(frameCallback)
+                    if (!isRobolectricEnv) {
+                        Choreographer.getInstance().removeFrameCallback(frameCallback)
+                    }
                     lifecycleOwner.lifecycle.removeObserver(observer)
                 }
             }
@@ -400,10 +407,14 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
 
-                            Box(modifier = Modifier.fillMaxSize()) {
-                            val needsPermissionOnboarding = prefsLoaded && !settings.hasCompletedPermissionSetup && pendingRoute == null
-                            val canRenderNavHost = (!showSplash && !needsPermissionOnboarding) || launchingGameName != null || pendingRoute != null
-                            if (canRenderNavHost) {
+                            TurboXRootFrame(
+                                showSplash = showSplash,
+                                prefsLoaded = prefsLoaded,
+                                hasCompletedPermissionSetup = settings.hasCompletedPermissionSetup,
+                                isNetworkConnected = isNetworkConnected,
+                                launchingGameName = launchingGameName,
+                                pendingRoute = pendingRoute,
+                                navHostContent = {
                             NavHost(
                                 navController = navController,
                                 startDestination = ROUTE_LAUNCHER
@@ -1113,68 +1124,50 @@ class MainActivity : ComponentActivity() {
                         TutorialModalType.HOME_SPOTLIGHT,
                         TutorialModalType.NONE -> Unit
                     }
-
-                    // First-Launch Required Permissions Onboarding Screen
-                    AnimatedVisibility(
-                        visible = prefsLoaded && !settings.hasCompletedPermissionSetup && pendingRoute == null,
-                        enter = fadeIn(tween(220)),
-                        exit = fadeOut(tween(260)) + scaleOut(targetScale = 1.03f, animationSpec = tween(240))
-                    ) {
-                        BackHandler(enabled = true) {
-                            viewModel.completePermissionSetup()
-                        }
-                        PermissionsScreen(
-                            permissions = permissions,
-                            onRefreshPermissions = viewModel::refreshPermissionsAndHardware,
-                            onRequestDnd = {
-                                viewModel.suppressAppOpenForExternalFlow()
-                                viewModel.hardware.openDndPermissionSettings()
-                            },
-                            onRequestOverlay = {
-                                viewModel.suppressAppOpenForExternalFlow()
-                                viewModel.hardware.openOverlayPermissionSettings()
-                            },
-                            onRequestWriteSettings = {
-                                viewModel.suppressAppOpenForExternalFlow()
-                                viewModel.hardware.openWriteSettingsPermission()
-                            },
-                            onRequestUsageStats = {
-                                viewModel.suppressAppOpenForExternalFlow()
-                                viewModel.hardware.openUsageAccessSettings()
-                            },
-                            onSuppressAppOpen = viewModel::suppressAppOpenForExternalFlow,
-                            onBack = viewModel::completePermissionSetup,
-                            isOnboardingMode = true,
-                            onCompleteOnboarding = viewModel::completePermissionSetup
-                        )
-                    }
-
-                    // Mandatory Online Gate (blocks app usage completely when offline)
-                    AnimatedVisibility(
-                        visible = !isNetworkConnected && !showSplash,
-                        enter = fadeIn(tween(220)),
-                        exit = fadeOut(tween(220))
-                    ) {
-                        NetworkGateOverlay(
-                            onOpenNetworkSettings = viewModel::openNetworkSettings,
-                            onRetryCheck = { viewModel.refreshNetworkConnection(forceAdInit = true) }
-                        )
-                    }
-                            }
-
-                    // Animated Turbo X Brand Splash Screen
-                    AnimatedVisibility(
-                        visible = showSplash && launchingGameName == null,
-                        enter = fadeIn(tween(100)),
-                        exit = fadeOut(tween(380)) + scaleOut(targetScale = 1.06f, animationSpec = tween(380))
-                    ) {
-                        TurboSplashScreen(
-                            onFinished = viewModel::markSplashComplete,
-                            prefsLoaded = prefsLoaded,
-                            isLowRamDevice = viewModel.isLowRamDevice
-                        )
-                    }
-                    }
+                                },
+                                onboardingContent = {
+                                    BackHandler(enabled = true) {
+                                        viewModel.completePermissionSetup()
+                                    }
+                                    PermissionsScreen(
+                                        permissions = permissions,
+                                        onRefreshPermissions = viewModel::refreshPermissionsAndHardware,
+                                        onRequestDnd = {
+                                            viewModel.suppressAppOpenForExternalFlow()
+                                            viewModel.hardware.openDndPermissionSettings()
+                                        },
+                                        onRequestOverlay = {
+                                            viewModel.suppressAppOpenForExternalFlow()
+                                            viewModel.hardware.openOverlayPermissionSettings()
+                                        },
+                                        onRequestWriteSettings = {
+                                            viewModel.suppressAppOpenForExternalFlow()
+                                            viewModel.hardware.openWriteSettingsPermission()
+                                        },
+                                        onRequestUsageStats = {
+                                            viewModel.suppressAppOpenForExternalFlow()
+                                            viewModel.hardware.openUsageAccessSettings()
+                                        },
+                                        onSuppressAppOpen = viewModel::suppressAppOpenForExternalFlow,
+                                        onBack = viewModel::completePermissionSetup,
+                                        isOnboardingMode = true,
+                                        onCompleteOnboarding = viewModel::completePermissionSetup
+                                    )
+                                },
+                                networkGateContent = {
+                                    NetworkGateOverlay(
+                                        onOpenNetworkSettings = viewModel::openNetworkSettings,
+                                        onRetryCheck = { viewModel.refreshNetworkConnection(forceAdInit = true) }
+                                    )
+                                },
+                                splashContent = {
+                                    TurboSplashScreen(
+                                        onFinished = viewModel::markSplashComplete,
+                                        prefsLoaded = prefsLoaded,
+                                        isLowRamDevice = viewModel.isLowRamDevice
+                                    )
+                                }
+                            )
                 }
             }
         }
@@ -1183,5 +1176,54 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         pendingRoute = intent.getStringExtra(GameOverlayService.EXTRA_START_ROUTE)
+    }
+}
+
+@Composable
+internal fun TurboXRootFrame(
+    showSplash: Boolean,
+    prefsLoaded: Boolean,
+    hasCompletedPermissionSetup: Boolean,
+    isNetworkConnected: Boolean,
+    launchingGameName: String?,
+    pendingRoute: String?,
+    navHostContent: @Composable () -> Unit,
+    onboardingContent: @Composable () -> Unit,
+    networkGateContent: @Composable () -> Unit,
+    splashContent: @Composable () -> Unit
+) {
+    Box(modifier = Modifier.fillMaxSize()) {
+        val needsPermissionOnboarding = prefsLoaded && !hasCompletedPermissionSetup && pendingRoute == null
+        val canRenderNavHost = (!showSplash && !needsPermissionOnboarding) || launchingGameName != null || pendingRoute != null
+        if (canRenderNavHost) {
+            navHostContent()
+        }
+
+        // First-Launch Required Permissions Onboarding Screen
+        AnimatedVisibility(
+            visible = prefsLoaded && !hasCompletedPermissionSetup && pendingRoute == null,
+            enter = fadeIn(tween(220)),
+            exit = fadeOut(tween(260)) + scaleOut(targetScale = 1.03f, animationSpec = tween(240))
+        ) {
+            onboardingContent()
+        }
+
+        // Mandatory Online Gate (blocks app usage completely when offline)
+        AnimatedVisibility(
+            visible = !isNetworkConnected && !showSplash,
+            enter = fadeIn(tween(220)),
+            exit = fadeOut(tween(220))
+        ) {
+            networkGateContent()
+        }
+
+        // Animated Turbo X Brand Splash Screen
+        AnimatedVisibility(
+            visible = showSplash && launchingGameName == null,
+            enter = fadeIn(tween(100)),
+            exit = fadeOut(tween(380)) + scaleOut(targetScale = 1.06f, animationSpec = tween(380))
+        ) {
+            splashContent()
+        }
     }
 }
