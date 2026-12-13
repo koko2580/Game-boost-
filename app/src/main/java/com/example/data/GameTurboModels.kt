@@ -52,7 +52,11 @@ enum class ControlPanelLayout(val title: String, val subtitle: String) {
 }
 
 enum class GamePanelStyle(val label: String, val tagline: String) {
-    GAMESPACE_COCKPIT("Full Landscape Game Space", "3-zone split HUD • Left Tuning, Open Center Game, Right Controls")
+    X_MODE_DOCK("Turbo X 1.1 Dock", "Update 1.1 bottom chamfered HUD • Core Tools & 7-Mode Perf Suite"),
+    ROG_STYLE("ROG Tactical Genie", "Crimson octagonal HUD • ECO/BALANCE/X-MODE & Tactical Tools"),
+    XIAOMI_STYLE("HyperOS Game Turbo", "Dual-hue telemetry panel • Wild mode, sliders & quick utilities"),
+    REDMAGIC_STYLE("RedMagic Cyber Matrix", "Diablo Turbo matrix • Neon rotor, Esports Plugins & sliders"),
+    GAMESPACE_COCKPIT("Full Landscape Game Space (Mode B)", "3-zone split HUD • Left Tuning, Open Center Game, Right Controls")
 }
 
 enum class FloatingPillStyle(val label: String, val tagline: String) {
@@ -280,7 +284,7 @@ data class GameTurboSettings(
     val customWallpaperUri: String? = null,
     // Control Panel & Game Panel
     val controlPanelLayout: ControlPanelLayout = ControlPanelLayout.RIGHT_EDGE_MENU,
-    val gamePanelStyle: GamePanelStyle = GamePanelStyle.GAMESPACE_COCKPIT,
+    val gamePanelStyle: GamePanelStyle = GamePanelStyle.X_MODE_DOCK,
     val floatingPillStyle: FloatingPillStyle = FloatingPillStyle.DYNAMIC_PILL,
     val radialOverlayWheelEnabled: Boolean = true,
     val gyroParallaxEnabled: Boolean = true,

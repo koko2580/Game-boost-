@@ -415,12 +415,12 @@ object TutorialCatalog {
         "overlay_panel_skins" to ContextualTipSpec(
             id = "overlay_panel_skins",
             title = TutorialBilingualText(
-                "2 Pro Gaming Overlay Designs",
-                "2 Pro Gaming Overlay Designs"
+                "Update 1.1 & Pro Gaming Overlay Skins",
+                "Update 1.1 & Pro Gaming Overlay Skins"
             ),
             summary = TutorialBilingualText(
-                "X-Mode Dock (Turbo X Bottom Wing) နှင့် GameSpace Cockpit (Dual-Wing Open Center) ဆိုပြီး Pro Overlay ဒီဇိုင်းသစ် ၂ မျိုးကို ချက်ချင်းပြောင်းလဲသုံးနိုင်ပါတယ်။",
-                "Switch live between X-Mode Dock (bottom trapezoid wing HUD) and GameSpace Cockpit (split dual-wing HUD with open center game viewport)."
+                "Update 1.1 Turbo X Dock, ROG, HyperOS, RedMagic နှင့် Mode B GameSpace Cockpit စတဲ့ Overlay ဒီဇိုင်း ၅ မျိုးကို စိတ်ကြိုက်ပြောင်းသုံးနိုင်ပါတယ်။",
+                "Switch live between Update 1.1 Turbo X Dock (default), ROG Tactical Genie, HyperOS Game Turbo, RedMagic Cyber Matrix, and Mode B GameSpace Cockpit."
             ),
             proTip = TutorialBilingualText(
                 "Pro Tip: ဖုန်း RAM နည်းပါက Advanced → Low-RAM Overlay Mode ကို ဖွင့်ထားပါ။",

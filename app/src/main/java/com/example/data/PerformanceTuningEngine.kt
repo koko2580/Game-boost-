@@ -1038,7 +1038,6 @@ class PerformanceTuningEngine(private val context: Context) {
     ) {
         val isMaxPerf = settings.cpuMode == CpuMode.MAX_PERFORMANCE
         val targetHz = computeEffectiveTargetFps(settings, supportedRates)
-        params.preferredRefreshRate = targetHz.toFloat()
         if (isMaxPerf ||
             settings.forceGpuOpenGl ||
             settings.enableSkiaVulkan ||
@@ -1048,29 +1047,43 @@ class PerformanceTuningEngine(private val context: Context) {
         ) {
             params.flags = params.flags or WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED
         }
-        val wm = context.getSystemService(Context.WINDOW_SERVICE) as? WindowManager
-        val display = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            runCatching { context.display }.getOrNull()
-        } else {
-            @Suppress("DEPRECATION")
-            wm?.defaultDisplay
+        if (!isEmulatorEnvironment()) {
+            val wm = context.getSystemService(Context.WINDOW_SERVICE) as? WindowManager
+            val display = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                runCatching { context.display }.getOrNull()
+            } else {
+                @Suppress("DEPRECATION")
+                wm?.defaultDisplay
+            }
+            val currentMode = runCatching { display?.mode }.getOrNull()
+            val wantExplicitMode = settings.displayResolutionOpt && settings.preferredDisplayModeId > 0
+            val explicitMode = if (wantExplicitMode) {
+                display?.supportedModes?.firstOrNull { it.modeId == settings.preferredDisplayModeId }
+            } else null
+            val bestMode = explicitMode ?: display?.supportedModes?.minByOrNull { abs(it.refreshRate - targetHz.toFloat()) }
+            if (bestMode != null) {
+                val differsFromCurrent = currentMode == null || currentMode.modeId != bestMode.modeId
+                if (wantExplicitMode || differsFromCurrent || params.preferredDisplayModeId != 0) {
+                    params.preferredDisplayModeId = bestMode.modeId
+                }
+                if (wantExplicitMode || bestMode.refreshRate > 60.5f || params.preferredRefreshRate > 0f) {
+                    params.preferredRefreshRate = bestMode.refreshRate
+                }
+            } else if (targetHz > 60 || params.preferredRefreshRate > 0f) {
+                params.preferredRefreshRate = targetHz.toFloat()
+            }
         }
-        val explicitMode = if (settings.displayResolutionOpt && settings.preferredDisplayModeId > 0) {
-            display?.supportedModes?.firstOrNull { it.modeId == settings.preferredDisplayModeId }
-        } else null
-        val bestMode = explicitMode ?: display?.supportedModes?.minByOrNull { abs(it.refreshRate - targetHz.toFloat()) }
-        if (bestMode != null) {
-            params.preferredDisplayModeId = bestMode.modeId
-            params.preferredRefreshRate = bestMode.refreshRate
-        }
-        if (targetView != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+        if (targetView != null && targetView.isAttachedToWindow &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
             (settings.enhanceTouchSensitivity || settings.reduceTouchLatency || isMaxPerf)
         ) {
             runCatching {
                 targetView.requestUnbufferedDispatch(InputDevice.SOURCE_ANY)
             }
         }
-        if (targetView != null && (settings.overlaySurfaceVoteEnabled || isMaxPerf) && targetHz > 60) {
+        if (targetView != null && targetView.isAttachedToWindow &&
+            (settings.overlaySurfaceVoteEnabled || isMaxPerf) && targetHz > 60
+        ) {
             applyViewFrameRateVote(targetView, targetHz, enabled = true)
         }
     }

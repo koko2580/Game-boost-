@@ -326,8 +326,11 @@ object PluginShareCodec {
             ImportedPluginSetup(
                 enabledPlugins = plugins,
                 cpuMode = obj.optString("cpu").takeIf { it.isNotEmpty() }?.let { enumOrNull<CpuMode>(it) },
-                gamePanelStyle = obj.optString("panel").takeIf { it.isNotEmpty() }?.let {
-                    GamePanelStyle.GAMESPACE_COCKPIT
+                gamePanelStyle = obj.optString("panel").takeIf { it.isNotEmpty() }?.let { raw ->
+                    when (raw) {
+                        "UPDATE_1_1_DOCK", "TURBO_X_1_1" -> GamePanelStyle.X_MODE_DOCK
+                        else -> enumOrNull<GamePanelStyle>(raw)
+                    }
                 },
                 crosshairStyle = obj.optString("crosshair").takeIf { it.isNotEmpty() }?.let { enumOrNull<CrosshairStyle>(it) },
                 eqPreset = obj.optString("eq").takeIf { it.isNotEmpty() }?.let { enumOrNull<EqPreset>(it) },

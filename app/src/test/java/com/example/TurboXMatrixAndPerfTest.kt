@@ -6,6 +6,9 @@ import android.content.Context
 import android.content.pm.ActivityInfo
 import android.graphics.Bitmap
 import android.graphics.drawable.BitmapDrawable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -338,9 +341,16 @@ class TurboXMatrixAndPerfTest {
         composeTestRule.onNodeWithTag("settings_cat_GAME_PANEL").performClick()
         composeTestRule.waitForIdle()
 
-        composeTestRule.onNodeWithTag("panel_style_GAMESPACE_COCKPIT").assertIsDisplayed().performClick()
+        composeTestRule.onNodeWithTag("panel_style_X_MODE_DOCK").performScrollTo().assertIsDisplayed().performClick()
+        assertEquals(GamePanelStyle.X_MODE_DOCK, latestSettings.gamePanelStyle)
+        composeTestRule.onNodeWithTag("panel_style_ROG_STYLE").performScrollTo().assertIsDisplayed().performClick()
+        assertEquals(GamePanelStyle.ROG_STYLE, latestSettings.gamePanelStyle)
+        composeTestRule.onNodeWithTag("panel_style_XIAOMI_STYLE").performScrollTo().assertIsDisplayed().performClick()
+        assertEquals(GamePanelStyle.XIAOMI_STYLE, latestSettings.gamePanelStyle)
+        composeTestRule.onNodeWithTag("panel_style_REDMAGIC_STYLE").performScrollTo().assertIsDisplayed().performClick()
+        assertEquals(GamePanelStyle.REDMAGIC_STYLE, latestSettings.gamePanelStyle)
+        composeTestRule.onNodeWithTag("panel_style_GAMESPACE_COCKPIT").performScrollTo().assertIsDisplayed().performClick()
         assertEquals(GamePanelStyle.GAMESPACE_COCKPIT, latestSettings.gamePanelStyle)
-        assertEquals(0, composeTestRule.onAllNodesWithTag("panel_style_X_MODE_DOCK").fetchSemanticsNodes().size)
     }
 
     @Test
@@ -1961,6 +1971,73 @@ class TurboXMatrixAndPerfTest {
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithText("Play Now").assertIsDisplayed().performClick()
         assertTrue(playWithoutAdClicked)
+    }
+
+    @Test
+    @Config(sdk = [36], qualifiers = "w840dp-h360dp")
+    fun `update 1_1 X_MODE_DOCK renders paginated tools quick control drawer and 7-mode perf suite`() {
+        var currentStyle by mutableStateOf(GamePanelStyle.X_MODE_DOCK)
+        var boosted = false
+        composeTestRule.setContent {
+            TurboGameXTheme {
+                GamePanelOverlayContent(
+                    settings = GameTurboSettings(
+                        gamePanelStyle = currentStyle,
+                        cpuMode = CpuMode.BALANCED,
+                        frameRateTarget = 120,
+                        lowRamOverlayMode = true
+                    ),
+                    telemetry = HardwareTelemetry(
+                        actualFps = 120,
+                        cpuFreqMHz = 2800,
+                        batteryTempCelsius = 35f,
+                        pingMs = 24,
+                        displayRefreshRateHz = 120
+                    ),
+                    brightnessFraction = 0.7f,
+                    volumeFraction = 0.6f,
+                    autoBrightness = false,
+                    autoRotate = true,
+                    stopwatchSeconds = 0L,
+                    isStopwatchRunning = false,
+                    statusMessage = null,
+                    callbacks = testOverlayCallbacks(
+                        onBoostRam = { boosted = true }
+                    )
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        // Default Update 1.1 Dock renders and triggers Boost + Quick Control + Core Tools pagination + 7 Modes Perf Suite
+        composeTestRule.onNodeWithTag("overlay_update11_dock_root").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("overlay_ram_boost_pill").performClick()
+        assertTrue(boosted)
+
+        composeTestRule.onNodeWithTag("update11_quick_control_pill").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("update11_quick_control_drawer").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("update11_quick_control_pill").performClick()
+        composeTestRule.waitForIdle()
+
+        composeTestRule.onAllNodesWithText("1/2 >")[0].performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("overlay_tool_cooling").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("overlay_tool_120hz_fix").performScrollTo().assertIsDisplayed()
+
+        composeTestRule.onNodeWithTag("perf_suite_trigger_chip").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("perf_suite_sheet_root").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("perf_suite_close_btn").performClick()
+        composeTestRule.waitForIdle()
+        assertEquals(0, composeTestRule.onAllNodesWithTag("perf_suite_sheet_root").fetchSemanticsNodes().size)
+
+        // Verify legacy Update 1.1 skins render cleanly too
+        listOf(GamePanelStyle.ROG_STYLE, GamePanelStyle.XIAOMI_STYLE, GamePanelStyle.REDMAGIC_STYLE).forEach { skin ->
+            composeTestRule.runOnUiThread { currentStyle = skin }
+            composeTestRule.waitForIdle()
+            composeTestRule.onNodeWithTag("overlay_legacy_skin_${skin.name}").assertIsDisplayed()
+        }
     }
 
     private fun testOverlayCallbacks(

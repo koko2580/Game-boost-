@@ -81,18 +81,22 @@ class PluginsSystemTest {
         assertEquals(true, decoded.edgeMistouchGuard)
         assertEquals(true, decoded.frameDropProtectionEnabled)
 
-        // Legacy overlay identifiers migrate cleanly to Mode B (Full Landscape Game Space)
+        // Restored Update 1.1 skins and aliases decode cleanly
         assertEquals(
-            GamePanelStyle.GAMESPACE_COCKPIT,
+            GamePanelStyle.ROG_STYLE,
             PluginShareCodec.importSetup("""{"panel":"ROG_STYLE"}""")?.gamePanelStyle
         )
         assertEquals(
-            GamePanelStyle.GAMESPACE_COCKPIT,
+            GamePanelStyle.REDMAGIC_STYLE,
             PluginShareCodec.importSetup("""{"panel":"REDMAGIC_STYLE"}""")?.gamePanelStyle
         )
         assertEquals(
-            GamePanelStyle.GAMESPACE_COCKPIT,
+            GamePanelStyle.X_MODE_DOCK,
             PluginShareCodec.importSetup("""{"panel":"X_MODE_DOCK"}""")?.gamePanelStyle
+        )
+        assertEquals(
+            GamePanelStyle.X_MODE_DOCK,
+            PluginShareCodec.importSetup("""{"panel":"UPDATE_1_1_DOCK"}""")?.gamePanelStyle
         )
 
         // Unknown / malicious tokens must be rejected safely

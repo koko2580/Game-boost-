@@ -877,17 +877,27 @@ fun GamePanelStyleSection(
 
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text(
-            text = "Active In-Game HUD Architecture (Mode B):",
+            text = "Choose your in-game HUD style (Update 1.1 Dock is default; switch anytime):",
             style = MaterialTheme.typography.bodyMedium,
             color = TextSecondary
         )
-        GamePanelStyleCard(
-            style = GamePanelStyle.GAMESPACE_COCKPIT,
-            selected = selectedStyle == GamePanelStyle.GAMESPACE_COCKPIT,
-            fallbackAccent = accent,
-            onClick = { onSelectStyle(GamePanelStyle.GAMESPACE_COCKPIT) },
-            modifier = Modifier.fillMaxWidth()
-        )
+        GamePanelStyle.entries.chunked(2).forEach { pair ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                pair.forEach { style ->
+                    GamePanelStyleCard(
+                        style = style,
+                        selected = selectedStyle == style,
+                        fallbackAccent = accent,
+                        onClick = { onSelectStyle(style) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                if (pair.size == 1) Spacer(modifier = Modifier.weight(1f))
+            }
+        }
     }
 }
 
@@ -899,8 +909,15 @@ private fun GamePanelStyleCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val crimsonAccent = Color(0xFFFF1744)
-    val styleAccent = crimsonAccent.takeIf { it != Color.Unspecified } ?: fallbackAccent
+    val crimsonAccent = Color(0xFFFF1E3C)
+    val styleAccent = when (style) {
+        GamePanelStyle.X_MODE_DOCK -> crimsonAccent
+        GamePanelStyle.ROG_STYLE -> Color(0xFFFF1E42)
+        GamePanelStyle.XIAOMI_STYLE -> Color(0xFFFFB300)
+        GamePanelStyle.REDMAGIC_STYLE -> Color(0xFF00E5FF)
+        GamePanelStyle.GAMESPACE_COCKPIT -> Color(0xFFFF1744)
+    }.takeIf { it != Color.Unspecified } ?: fallbackAccent
+
     val cardScale by animateFloatAsState(
         targetValue = if (selected) 1.01f else 1f,
         animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
@@ -911,7 +928,11 @@ private fun GamePanelStyleCard(
         animationSpec = tween(220),
         label = "style_card_border_${style.name}"
     )
-    val cardShape = CutCornerShape(12.dp)
+    val cardShape = if (style == GamePanelStyle.XIAOMI_STYLE) {
+        RoundedCornerShape(14.dp)
+    } else {
+        CutCornerShape(12.dp)
+    }
 
     Column(
         modifier = modifier
@@ -935,7 +956,7 @@ private fun GamePanelStyleCard(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(112.dp)
+                .height(104.dp)
                 .clip(RoundedCornerShape(8.dp))
                 .background(Color(0xFF08080C))
                 .padding(6.dp)
@@ -943,56 +964,153 @@ private fun GamePanelStyleCard(
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val w = size.width
                 val h = size.height
-                val leftWing = Path().apply {
-                    moveTo(0f, 0f); lineTo(w * 0.28f, 0f)
-                    lineTo(w * 0.24f, h); lineTo(0f, h); close()
-                }
-                val rightWing = Path().apply {
-                    moveTo(w * 0.72f, 0f); lineTo(w, 0f)
-                    lineTo(w, h); lineTo(w * 0.76f, h); close()
-                }
-                drawPath(leftWing, Color(0xFF101117))
-                drawPath(rightWing, Color(0xFF101117))
-                drawLine(crimsonAccent, Offset(w * 0.28f, 0f), Offset(w * 0.24f, h), strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
-                drawLine(crimsonAccent, Offset(w * 0.72f, 0f), Offset(w * 0.76f, h), strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
-                for (t in 0 until 5) {
-                    val ty = h * (0.64f + t * 0.07f)
-                    drawLine(crimsonAccent, Offset(w * 0.19f, ty), Offset(w * 0.24f, ty), strokeWidth = 1.4.dp.toPx())
-                    drawLine(crimsonAccent, Offset(w * 0.76f, ty), Offset(w * 0.81f, ty), strokeWidth = 1.4.dp.toPx())
-                }
-                // Center top & bottom narrow status strips (leaving middle gameplay open)
-                drawRoundRect(
-                    color = Color(0xFF151722),
-                    topLeft = Offset(w * 0.34f, h * 0.04f),
-                    size = Size(w * 0.32f, h * 0.11f),
-                    cornerRadius = CornerRadius(4.dp.toPx())
-                )
-                drawRoundRect(
-                    color = Color(0xFF151722),
-                    topLeft = Offset(w * 0.33f, h * 0.84f),
-                    size = Size(w * 0.34f, h * 0.12f),
-                    cornerRadius = CornerRadius(4.dp.toPx())
-                )
-                // CPU & GPU circular red reactor dials
-                drawCircle(crimsonAccent, radius = 6.dp.toPx(), center = Offset(w * 0.20f, h * 0.42f), style = Stroke(1.5.dp.toPx()))
-                drawCircle(crimsonAccent, radius = 6.dp.toPx(), center = Offset(w * 0.80f, h * 0.42f), style = Stroke(1.5.dp.toPx()))
-                // Left tuning bars & Right 2x5 quick grid tiles
-                for (b in 0 until 3) {
-                    drawRoundRect(
-                        color = Color(0xFF222A3D),
-                        topLeft = Offset(w * 0.03f, h * (0.26f + b * 0.18f)),
-                        size = Size(w * 0.11f, h * 0.11f),
-                        cornerRadius = CornerRadius(2.dp.toPx())
-                    )
-                }
-                for (r in 0 until 4) {
-                    for (c in 0 until 2) {
+                when (style) {
+                    GamePanelStyle.X_MODE_DOCK -> {
+                        // Top telemetry bar + bottom chamfered Update 1.1 dock
                         drawRoundRect(
-                            color = if (r == 0 && c == 1) crimsonAccent else Color(0xFF232B3E),
-                            topLeft = Offset(w * (0.86f + c * 0.06f), h * (0.24f + r * 0.16f)),
-                            size = Size(w * 0.048f, h * 0.11f),
-                            cornerRadius = CornerRadius(1.5.dp.toPx())
+                            color = Color(0xFF151824),
+                            topLeft = Offset(w * 0.14f, h * 0.06f),
+                            size = Size(w * 0.72f, h * 0.14f),
+                            cornerRadius = CornerRadius(4.dp.toPx())
                         )
+                        val dockPath = Path().apply {
+                            moveTo(w * 0.04f, h * 0.94f)
+                            lineTo(w * 0.08f, h * 0.34f)
+                            lineTo(w * 0.92f, h * 0.34f)
+                            lineTo(w * 0.96f, h * 0.94f)
+                            close()
+                        }
+                        drawPath(dockPath, Color(0xFF10131C))
+                        drawLine(crimsonAccent, Offset(w * 0.08f, h * 0.34f), Offset(w * 0.92f, h * 0.34f), strokeWidth = 1.8.dp.toPx())
+                        // Left 2x2 grid, Center Turbo X hub, Right 2x2 grid
+                        for (r in 0 until 2) {
+                            for (c in 0 until 2) {
+                                drawRoundRect(
+                                    color = if (r == 0 && c == 0) crimsonAccent.copy(alpha = 0.75f) else Color(0xFF202636),
+                                    topLeft = Offset(w * (0.12f + c * 0.11f), h * (0.43f + r * 0.19f)),
+                                    size = Size(w * 0.09f, h * 0.14f),
+                                    cornerRadius = CornerRadius(2.dp.toPx())
+                                )
+                                drawRoundRect(
+                                    color = if (r == 0 && c == 1) ElectricCyan.copy(alpha = 0.7f) else Color(0xFF202636),
+                                    topLeft = Offset(w * (0.68f + c * 0.11f), h * (0.43f + r * 0.19f)),
+                                    size = Size(w * 0.09f, h * 0.14f),
+                                    cornerRadius = CornerRadius(2.dp.toPx())
+                                )
+                            }
+                        }
+                        drawRoundRect(
+                            color = crimsonAccent.copy(alpha = 0.28f),
+                            topLeft = Offset(w * 0.38f, h * 0.42f),
+                            size = Size(w * 0.24f, h * 0.34f),
+                            cornerRadius = CornerRadius(4.dp.toPx())
+                        )
+                        drawLine(crimsonAccent, Offset(w * 0.10f, h * 0.86f), Offset(w * 0.90f, h * 0.86f), strokeWidth = 1.4.dp.toPx())
+                    }
+                    GamePanelStyle.ROG_STYLE -> {
+                        drawRoundRect(
+                            color = Color(0xFF13151E),
+                            topLeft = Offset(w * 0.06f, h * 0.10f),
+                            size = Size(w * 0.88f, h * 0.80f),
+                            cornerRadius = CornerRadius(6.dp.toPx())
+                        )
+                        drawLine(styleAccent, Offset(w * 0.10f, h * 0.12f), Offset(w * 0.90f, h * 0.12f), strokeWidth = 2.dp.toPx())
+                        for (i in 0 until 3) {
+                            drawRoundRect(
+                                color = if (i == 2) styleAccent else Color(0xFF222838),
+                                topLeft = Offset(w * (0.14f + i * 0.26f), h * 0.24f),
+                                size = Size(w * 0.20f, h * 0.16f),
+                                cornerRadius = CornerRadius(3.dp.toPx())
+                            )
+                        }
+                        for (c in 0 until 4) {
+                            drawRoundRect(
+                                color = Color(0xFF1E2434),
+                                topLeft = Offset(w * (0.12f + c * 0.20f), h * 0.50f),
+                                size = Size(w * 0.16f, h * 0.24f),
+                                cornerRadius = CornerRadius(3.dp.toPx())
+                            )
+                        }
+                    }
+                    GamePanelStyle.XIAOMI_STYLE -> {
+                        drawRoundRect(
+                            color = Color(0xFF141822),
+                            topLeft = Offset(w * 0.06f, h * 0.10f),
+                            size = Size(w * 0.88f, h * 0.80f),
+                            cornerRadius = CornerRadius(10.dp.toPx())
+                        )
+                        drawRoundRect(
+                            color = Color(0xFFFFB300),
+                            topLeft = Offset(w * 0.12f, h * 0.20f),
+                            size = Size(w * 0.34f, h * 0.22f),
+                            cornerRadius = CornerRadius(6.dp.toPx())
+                        )
+                        drawRoundRect(
+                            color = Color(0xFF00E5C3).copy(alpha = 0.7f),
+                            topLeft = Offset(w * 0.52f, h * 0.20f),
+                            size = Size(w * 0.36f, h * 0.22f),
+                            cornerRadius = CornerRadius(6.dp.toPx())
+                        )
+                        for (c in 0 until 4) {
+                            drawCircle(
+                                color = Color(0xFF242B3E),
+                                radius = 7.dp.toPx(),
+                                center = Offset(w * (0.19f + c * 0.20f), h * 0.68f)
+                            )
+                        }
+                    }
+                    GamePanelStyle.REDMAGIC_STYLE -> {
+                        drawRoundRect(
+                            color = Color(0xFF0F141E),
+                            topLeft = Offset(w * 0.05f, h * 0.08f),
+                            size = Size(w * 0.90f, h * 0.84f),
+                            cornerRadius = CornerRadius(5.dp.toPx())
+                        )
+                        drawCircle(Color(0xFF00E5FF), radius = 14.dp.toPx(), center = Offset(w * 0.24f, h * 0.44f), style = Stroke(2.dp.toPx()))
+                        drawCircle(Color(0xFFFF1E42), radius = 8.dp.toPx(), center = Offset(w * 0.24f, h * 0.44f), style = Stroke(1.6.dp.toPx()))
+                        for (r in 0 until 2) {
+                            for (c in 0 until 3) {
+                                drawRoundRect(
+                                    color = if (r == 0 && c == 0) Color(0xFF00E5FF).copy(alpha = 0.65f) else Color(0xFF1F2636),
+                                    topLeft = Offset(w * (0.46f + c * 0.15f), h * (0.24f + r * 0.28f)),
+                                    size = Size(w * 0.12f, h * 0.20f),
+                                    cornerRadius = CornerRadius(3.dp.toPx())
+                                )
+                            }
+                        }
+                    }
+                    GamePanelStyle.GAMESPACE_COCKPIT -> {
+                        val leftWing = Path().apply {
+                            moveTo(0f, 0f); lineTo(w * 0.28f, 0f)
+                            lineTo(w * 0.24f, h); lineTo(0f, h); close()
+                        }
+                        val rightWing = Path().apply {
+                            moveTo(w * 0.72f, 0f); lineTo(w, 0f)
+                            lineTo(w, h); lineTo(w * 0.76f, h); close()
+                        }
+                        drawPath(leftWing, Color(0xFF101117))
+                        drawPath(rightWing, Color(0xFF101117))
+                        drawLine(crimsonAccent, Offset(w * 0.28f, 0f), Offset(w * 0.24f, h), strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
+                        drawLine(crimsonAccent, Offset(w * 0.72f, 0f), Offset(w * 0.76f, h), strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
+                        for (t in 0 until 5) {
+                            val ty = h * (0.64f + t * 0.07f)
+                            drawLine(crimsonAccent, Offset(w * 0.19f, ty), Offset(w * 0.24f, ty), strokeWidth = 1.4.dp.toPx())
+                            drawLine(crimsonAccent, Offset(w * 0.76f, ty), Offset(w * 0.81f, ty), strokeWidth = 1.4.dp.toPx())
+                        }
+                        drawRoundRect(
+                            color = Color(0xFF151722),
+                            topLeft = Offset(w * 0.34f, h * 0.04f),
+                            size = Size(w * 0.32f, h * 0.11f),
+                            cornerRadius = CornerRadius(4.dp.toPx())
+                        )
+                        drawRoundRect(
+                            color = Color(0xFF151722),
+                            topLeft = Offset(w * 0.33f, h * 0.84f),
+                            size = Size(w * 0.34f, h * 0.12f),
+                            cornerRadius = CornerRadius(4.dp.toPx())
+                        )
+                        drawCircle(crimsonAccent, radius = 6.dp.toPx(), center = Offset(w * 0.20f, h * 0.42f), style = Stroke(1.5.dp.toPx()))
+                        drawCircle(crimsonAccent, radius = 6.dp.toPx(), center = Offset(w * 0.80f, h * 0.42f), style = Stroke(1.5.dp.toPx()))
                     }
                 }
             }
@@ -1018,7 +1136,7 @@ private fun GamePanelStyleCard(
         Spacer(modifier = Modifier.height(8.dp))
         Text(
             text = style.label,
-            style = MaterialTheme.typography.titleMedium.copy(fontFamily = RajdhaniFontFamily, fontWeight = FontWeight.Bold),
+            style = MaterialTheme.typography.titleSmall.copy(fontFamily = RajdhaniFontFamily, fontWeight = FontWeight.Bold),
             color = if (selected) styleAccent else TextPrimary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

@@ -307,23 +307,6 @@ class MainActivity : ComponentActivity() {
                     val backStackEntry by navController.currentBackStackEntryAsState()
                             val currentRoute = backStackEntry?.destination?.route
 
-                            var systemBarsHidden by remember { mutableStateOf(false) }
-                            LaunchedEffect(prefsLoaded, showSplash, pendingRoute, settings.screenScalingWide, currentRoute, isOverlayOpen) {
-                                if (!prefsLoaded || (showSplash && pendingRoute == null)) return@LaunchedEffect
-                                val isXSpaceImmersive = currentRoute == ROUTE_X_SPACE_INTRO || currentRoute == ROUTE_X_GAME_SPACE || isOverlayOpen
-                                val shouldHide = settings.screenScalingWide || isXSpaceImmersive
-                                if (shouldHide != systemBarsHidden) {
-                                    val controller = WindowCompat.getInsetsController(window, window.decorView)
-                                    controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-                                    if (shouldHide) {
-                                        controller.hide(WindowInsetsCompat.Type.systemBars())
-                                    } else {
-                                        controller.show(WindowInsetsCompat.Type.systemBars())
-                                    }
-                                    systemBarsHidden = shouldHide
-                                }
-                            }
-
                             LaunchedEffect(settings.rotationLock, currentRoute, isOverlayOpen) {
                                 val targetOrientation = when {
                                     settings.rotationLock -> ActivityInfo.SCREEN_ORIENTATION_LOCKED
@@ -333,6 +316,24 @@ class MainActivity : ComponentActivity() {
                                 }
                                 if (requestedOrientation != targetOrientation) {
                                     requestedOrientation = targetOrientation
+                                }
+                            }
+
+                            var systemBarsHidden by remember { mutableStateOf(false) }
+                            LaunchedEffect(prefsLoaded, showSplash, pendingRoute, settings.screenScalingWide, currentRoute, isOverlayOpen) {
+                                if (!prefsLoaded || (showSplash && pendingRoute == null)) return@LaunchedEffect
+                                val isXSpaceImmersive = currentRoute == ROUTE_X_SPACE_INTRO || currentRoute == ROUTE_X_GAME_SPACE || isOverlayOpen
+                                val shouldHide = settings.screenScalingWide || isXSpaceImmersive
+                                if (shouldHide != systemBarsHidden) {
+                                    delay(90L)
+                                    val controller = WindowCompat.getInsetsController(window, window.decorView)
+                                    controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                                    if (shouldHide) {
+                                        controller.hide(WindowInsetsCompat.Type.systemBars())
+                                    } else {
+                                        controller.show(WindowInsetsCompat.Type.systemBars())
+                                    }
+                                    systemBarsHidden = shouldHide
                                 }
                             }
 

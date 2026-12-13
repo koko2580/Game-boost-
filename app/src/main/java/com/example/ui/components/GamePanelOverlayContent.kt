@@ -41,6 +41,7 @@ import com.example.data.AudioFxEngineStatus
 import com.example.data.CpuMode
 import com.example.data.CrosshairStyle
 import com.example.data.EqPreset
+import com.example.data.GamePanelStyle
 import com.example.data.GameTurboSettings
 import com.example.data.GamingOverlayPerfUiState
 import com.example.data.HardwareTelemetry
@@ -140,16 +141,13 @@ fun GamePanelOverlayContent(
     activeGamePackage: String? = null,
     activeGameLabel: String? = null
 ) {
-    @Suppress("UNUSED_VARIABLE")
-    val unusedAutoRotate = autoRotate
-    @Suppress("UNUSED_VARIABLE")
-    val unusedStorageHealth = storageHealth
-
     val palette = LocalTurboAccent.current
     val haptics = LocalHapticFeedback.current
     val panelAccent = ModeBColors.PrimaryRed
 
     var activeSheet by remember { mutableStateOf(ModeBActiveSheet.NONE) }
+    var showPerfSuite by remember { mutableStateOf(false) }
+    var selectedPerfTab by remember { mutableStateOf(Update11PerfTab.COOLING) }
     var keyL1X by remember { mutableFloatStateOf(-70f) }
     var keyL1Y by remember { mutableFloatStateOf(0f) }
     var keyR1X by remember { mutableFloatStateOf(70f) }
@@ -220,25 +218,70 @@ fun GamePanelOverlayContent(
             }
         }
 
-        // MODE B ONLY: Full Landscape 3-Zone Game Space Overlay
-        GameSpaceCockpitOverlayContent(
-            isWideLandscape = isWideLandscape,
-            settings = settings,
-            telemetry = telemetry,
-            overlayPerfState = overlayPerfState,
-            brightnessFraction = brightnessFraction,
-            volumeFraction = volumeFraction,
-            autoBrightness = autoBrightness,
-            stopwatchSeconds = stopwatchSeconds,
-            isStopwatchRunning = isStopwatchRunning,
-            statusMessage = statusMessage,
-            activeGamePackage = activeGamePackage,
-            callbacks = callbacks,
-            onOpenAudioProSheet = { activeSheet = ModeBActiveSheet.AUDIO_PRO },
-            onOpenColorFxSheet = { activeSheet = ModeBActiveSheet.COLOR_FX },
-            onOpenNoCallsNotice = { activeSheet = ModeBActiveSheet.NO_CALLS_DND },
-            onOpen120HzAssistant = { activeSheet = ModeBActiveSheet.FIX_120HZ }
-        )
+        when (settings.gamePanelStyle) {
+            GamePanelStyle.GAMESPACE_COCKPIT -> {
+                GameSpaceCockpitOverlayContent(
+                    isWideLandscape = isWideLandscape,
+                    settings = settings,
+                    telemetry = telemetry,
+                    overlayPerfState = overlayPerfState,
+                    brightnessFraction = brightnessFraction,
+                    volumeFraction = volumeFraction,
+                    autoBrightness = autoBrightness,
+                    stopwatchSeconds = stopwatchSeconds,
+                    isStopwatchRunning = isStopwatchRunning,
+                    statusMessage = statusMessage,
+                    activeGamePackage = activeGamePackage,
+                    callbacks = callbacks,
+                    onOpenAudioProSheet = { activeSheet = ModeBActiveSheet.AUDIO_PRO },
+                    onOpenColorFxSheet = { activeSheet = ModeBActiveSheet.COLOR_FX },
+                    onOpenNoCallsNotice = { activeSheet = ModeBActiveSheet.NO_CALLS_DND },
+                    onOpen120HzAssistant = { activeSheet = ModeBActiveSheet.FIX_120HZ }
+                )
+            }
+            GamePanelStyle.X_MODE_DOCK -> {
+                Update11TacticalDockOverlay(
+                    isWideLandscape = isWideLandscape,
+                    settings = settings,
+                    telemetry = telemetry,
+                    overlayPerfState = overlayPerfState,
+                    brightnessFraction = brightnessFraction,
+                    volumeFraction = volumeFraction,
+                    autoBrightness = autoBrightness,
+                    autoRotate = autoRotate,
+                    stopwatchSeconds = stopwatchSeconds,
+                    isStopwatchRunning = isStopwatchRunning,
+                    statusMessage = statusMessage,
+                    callbacks = callbacks,
+                    onOpenPerfSuite = { tab ->
+                        selectedPerfTab = tab
+                        showPerfSuite = true
+                    },
+                    onOpen120HzAssistant = { activeSheet = ModeBActiveSheet.FIX_120HZ }
+                )
+            }
+            GamePanelStyle.ROG_STYLE,
+            GamePanelStyle.XIAOMI_STYLE,
+            GamePanelStyle.REDMAGIC_STYLE -> {
+                Update11LegacySkinOverlay(
+                    style = settings.gamePanelStyle,
+                    isWideLandscape = isWideLandscape,
+                    settings = settings,
+                    telemetry = telemetry,
+                    overlayPerfState = overlayPerfState,
+                    brightnessFraction = brightnessFraction,
+                    volumeFraction = volumeFraction,
+                    stopwatchSeconds = stopwatchSeconds,
+                    isStopwatchRunning = isStopwatchRunning,
+                    statusMessage = statusMessage,
+                    callbacks = callbacks,
+                    onOpenPerfSuite = { tab ->
+                        selectedPerfTab = tab
+                        showPerfSuite = true
+                    }
+                )
+            }
+        }
 
         if (settings.keyMapTriggerVisible) {
             Box(
@@ -348,5 +391,24 @@ fun GamePanelOverlayContent(
                 )
             }
         }
+
+        Update11PerfSuiteSheet(
+            visible = showPerfSuite,
+            selectedTab = selectedPerfTab,
+            onSelectTab = { selectedPerfTab = it },
+            settings = settings,
+            telemetry = telemetry,
+            performanceStatus = performanceStatus,
+            overlayPerfState = overlayPerfState,
+            audioFxStatus = audioFxStatus,
+            storageHealth = storageHealth,
+            accentColor = panelAccent,
+            callbacks = callbacks,
+            onOpen120HzAssistant = {
+                showPerfSuite = false
+                activeSheet = ModeBActiveSheet.FIX_120HZ
+            },
+            onDismiss = { showPerfSuite = false }
+        )
     }
 }
