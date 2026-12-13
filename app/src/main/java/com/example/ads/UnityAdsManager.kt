@@ -229,11 +229,17 @@ class UnityAdsManager(private val appContext: Context) {
 
     fun bannerPlacementId(): String = bannerPlacement
 
-    fun initialize() {
+    fun initialize(userInitiated: Boolean = false) {
         if (isInitialized || isRobolectricEnvironment()) return
+        if (isEmulatorEnvironment() && !userInitiated) {
+            _rewardedAdLoading.value = false
+            return
+        }
         val now = SystemClock.elapsedRealtime()
-        if (now < tlsBlockedUntilElapsedMs) return
-        if (!isNetworkAvailable()) return
+        if (now < tlsBlockedUntilElapsedMs || !isNetworkAvailable()) {
+            _rewardedAdLoading.value = false
+            return
+        }
 
         if (!UnityAdUnitIds.isValidGameId(gameId)) {
             _adHostHealthy.value = false
@@ -338,26 +344,26 @@ class UnityAdsManager(private val appContext: Context) {
             if (rewardedImmediate) {
                 loadRewardedAd()
             } else {
-                mainHandler.postDelayed({ loadRewardedAd() }, 1_000L)
+                mainHandler.postDelayed({ loadRewardedAd() }, 2_500L)
             }
 
             pendingInterstitialLoad = false
-            mainHandler.postDelayed({ loadInterstitialAd() }, 2_400L)
+            mainHandler.postDelayed({ loadInterstitialAd() }, 6_000L)
         }
     }
 
     fun onNetworkConnected() {
-        if (isRobolectricEnvironment()) return
+        if (isRobolectricEnvironment() || isEmulatorEnvironment()) return
         tlsBlockedUntilElapsedMs = 0L
         bannerFailures = 0
         bannerNextAllowedElapsedMs = 0L
         if (!isInitialized) {
-            initialize()
+            initialize(userInitiated = false)
         } else {
             _adHostHealthy.value = true
             mainHandler.post {
                 loadRewardedAd()
-                mainHandler.postDelayed({ loadInterstitialAd() }, 1_200L)
+                mainHandler.postDelayed({ loadInterstitialAd() }, 2_500L)
             }
         }
     }
@@ -442,46 +448,51 @@ class UnityAdsManager(private val appContext: Context) {
         if (now < tlsBlockedUntilElapsedMs || now < interstitialNextAllowedElapsedMs) return
 
         isLoadingInterstitial = true
-        UnityAds.load(
-            interstitialPlacement,
-            object : IUnityAdsLoadListener {
-                override fun onUnityAdsAdLoaded(placementId: String?) {
-                    isLoadingInterstitial = false
-                    interstitialLoaded = true
-                    interstitialFailures = 0
-                    interstitialNextAllowedElapsedMs = 0L
-                    interstitialRetryRunnable?.let { mainHandler.removeCallbacks(it) }
-                    interstitialRetryRunnable = null
-                    if (BuildConfig.DEBUG) Log.d(TAG, "Unity Interstitial loaded: $placementId")
-                }
-
-                override fun onUnityAdsFailedToLoad(
-                    placementId: String?,
-                    error: UnityAds.UnityAdsLoadError?,
-                    message: String?
-                ) {
-                    isLoadingInterstitial = false
-                    interstitialLoaded = false
-                    interstitialFailures++
-                    val mappedCode = mapUnityLoadError(error)
-                    val isSslError = AdLoadPolicy.isSslOrWebViewError(message)
-                    if (isSslError) {
-                        markSslOrWebViewCircuitBreaker(message)
-                    }
-                    val backoff = AdLoadPolicy.computeBackoffMs(mappedCode, message, interstitialFailures)
-                    interstitialNextAllowedElapsedMs = SystemClock.elapsedRealtime() + backoff
-                    if (BuildConfig.DEBUG) {
-                        Log.w(TAG, "Unity Interstitial deferred ${backoff / 1000}s ($error: $message)")
-                    }
-                    if (!isSslError && interstitialFailures <= MAX_AUTO_RETRIES) {
+        runCatching {
+            UnityAds.load(
+                interstitialPlacement,
+                object : IUnityAdsLoadListener {
+                    override fun onUnityAdsAdLoaded(placementId: String?) {
+                        isLoadingInterstitial = false
+                        interstitialLoaded = true
+                        interstitialFailures = 0
+                        interstitialNextAllowedElapsedMs = 0L
                         interstitialRetryRunnable?.let { mainHandler.removeCallbacks(it) }
-                        val runnable = Runnable { loadInterstitialAd() }
-                        interstitialRetryRunnable = runnable
-                        mainHandler.postDelayed(runnable, backoff)
+                        interstitialRetryRunnable = null
+                        if (BuildConfig.DEBUG) Log.d(TAG, "Unity Interstitial loaded: $placementId")
+                    }
+
+                    override fun onUnityAdsFailedToLoad(
+                        placementId: String?,
+                        error: UnityAds.UnityAdsLoadError?,
+                        message: String?
+                    ) {
+                        isLoadingInterstitial = false
+                        interstitialLoaded = false
+                        interstitialFailures++
+                        val mappedCode = mapUnityLoadError(error)
+                        val isSslError = AdLoadPolicy.isSslOrWebViewError(message)
+                        if (isSslError) {
+                            markSslOrWebViewCircuitBreaker(message)
+                        }
+                        val backoff = AdLoadPolicy.computeBackoffMs(mappedCode, message, interstitialFailures)
+                        interstitialNextAllowedElapsedMs = SystemClock.elapsedRealtime() + backoff
+                        if (BuildConfig.DEBUG) {
+                            Log.w(TAG, "Unity Interstitial deferred ${backoff / 1000}s ($error: $message)")
+                        }
+                        if (!isSslError && interstitialFailures <= MAX_AUTO_RETRIES) {
+                            interstitialRetryRunnable?.let { mainHandler.removeCallbacks(it) }
+                            val runnable = Runnable { loadInterstitialAd() }
+                            interstitialRetryRunnable = runnable
+                            mainHandler.postDelayed(runnable, backoff)
+                        }
                     }
                 }
-            }
-        )
+            )
+        }.onFailure {
+            isLoadingInterstitial = false
+            interstitialLoaded = false
+        }
     }
 
     fun showInterstitialIfReady(activity: Activity, onComplete: () -> Unit = {}) {
@@ -595,6 +606,13 @@ class UnityAdsManager(private val appContext: Context) {
         rewardedNextAllowedElapsedMs = 0L
         tlsBlockedUntilElapsedMs = 0L
         clearRewardedTimers()
+        if (!_isSdkInitialized.value) {
+            pendingRewardedLoad = true
+            _rewardedAdLoading.value = true
+            _rewardedAdError.value = null
+            initialize(userInitiated = true)
+            return
+        }
         loadRewardedAd(onLoadedCallback)
     }
 
@@ -627,10 +645,14 @@ class UnityAdsManager(private val appContext: Context) {
         }
 
         if (!_isSdkInitialized.value) {
+            if (isEmulatorEnvironment()) {
+                _rewardedAdLoading.value = false
+                return
+            }
             pendingRewardedLoad = true
             _rewardedAdLoading.value = true
             _rewardedAdError.value = null
-            initialize()
+            initialize(userInitiated = false)
             return
         }
 
@@ -660,52 +682,62 @@ class UnityAdsManager(private val appContext: Context) {
         _rewardedAdLoading.value = true
         _rewardedAdError.value = null
 
-        UnityAds.load(
-            rewardedPlacement,
-            object : IUnityAdsLoadListener {
-                override fun onUnityAdsAdLoaded(placementId: String?) {
-                    rewardedLoaded = true
-                    rewardedFailures = 0
-                    rewardedNextAllowedElapsedMs = 0L
-                    clearRewardedTimers()
-                    _rewardedAdReady.value = true
-                    _rewardedAdLoading.value = false
-                    _rewardedAdError.value = null
-                    if (BuildConfig.DEBUG) Log.d(TAG, "Unity Rewarded loaded: $placementId")
-                    onLoadedCallback?.invoke()
-                }
-
-                override fun onUnityAdsFailedToLoad(
-                    placementId: String?,
-                    error: UnityAds.UnityAdsLoadError?,
-                    message: String?
-                ) {
-                    rewardedLoaded = false
-                    rewardedFailures++
-                    val mappedCode = mapUnityLoadError(error)
-                    val isSslError = AdLoadPolicy.isSslOrWebViewError(message)
-                    if (isSslError) {
-                        markSslOrWebViewCircuitBreaker(message)
-                    }
-                    val backoffMs = AdLoadPolicy.computeBackoffMs(mappedCode, message, rewardedFailures)
-                    rewardedNextAllowedElapsedMs = SystemClock.elapsedRealtime() + backoffMs
-                    _rewardedAdReady.value = false
-                    _rewardedAdLoading.value = false
-                    _rewardedAdError.value = AdLoadPolicy.sanitizeUserErrorMessage(mappedCode, message)
-                    startRewardedCooldownTicker()
-                    if (BuildConfig.DEBUG) {
-                        Log.w(TAG, "Unity Rewarded deferred ${backoffMs / 1000}s ($error: $message)")
+        runCatching {
+            UnityAds.load(
+                rewardedPlacement,
+                object : IUnityAdsLoadListener {
+                    override fun onUnityAdsAdLoaded(placementId: String?) {
+                        rewardedLoaded = true
+                        rewardedFailures = 0
+                        rewardedNextAllowedElapsedMs = 0L
+                        clearRewardedTimers()
+                        _rewardedAdReady.value = true
+                        _rewardedAdLoading.value = false
+                        _rewardedAdError.value = null
+                        if (BuildConfig.DEBUG) Log.d(TAG, "Unity Rewarded loaded: $placementId")
+                        onLoadedCallback?.invoke()
                     }
 
-                    if (!isSslError && rewardedFailures <= MAX_AUTO_RETRIES) {
-                        rewardedRetryRunnable?.let { mainHandler.removeCallbacks(it) }
-                        val runnable = Runnable { loadRewardedAd() }
-                        rewardedRetryRunnable = runnable
-                        mainHandler.postDelayed(runnable, backoffMs + 250L)
+                    override fun onUnityAdsFailedToLoad(
+                        placementId: String?,
+                        error: UnityAds.UnityAdsLoadError?,
+                        message: String?
+                    ) {
+                        rewardedLoaded = false
+                        rewardedFailures++
+                        val mappedCode = mapUnityLoadError(error)
+                        val isSslError = AdLoadPolicy.isSslOrWebViewError(message)
+                        if (isSslError) {
+                            markSslOrWebViewCircuitBreaker(message)
+                        }
+                        val backoffMs = AdLoadPolicy.computeBackoffMs(mappedCode, message, rewardedFailures)
+                        rewardedNextAllowedElapsedMs = SystemClock.elapsedRealtime() + backoffMs
+                        _rewardedAdReady.value = false
+                        _rewardedAdLoading.value = false
+                        _rewardedAdError.value = AdLoadPolicy.sanitizeUserErrorMessage(mappedCode, message)
+                        startRewardedCooldownTicker()
+                        if (BuildConfig.DEBUG) {
+                            Log.w(TAG, "Unity Rewarded deferred ${backoffMs / 1000}s ($error: $message)")
+                        }
+
+                        if (!isSslError && rewardedFailures <= MAX_AUTO_RETRIES) {
+                            rewardedRetryRunnable?.let { mainHandler.removeCallbacks(it) }
+                            val runnable = Runnable { loadRewardedAd() }
+                            rewardedRetryRunnable = runnable
+                            mainHandler.postDelayed(runnable, backoffMs + 250L)
+                        }
                     }
                 }
-            }
-        )
+            )
+        }.onFailure { err ->
+            rewardedLoaded = false
+            _rewardedAdReady.value = false
+            _rewardedAdLoading.value = false
+            _rewardedAdError.value = AdLoadPolicy.sanitizeUserErrorMessage(
+                AdLoadPolicy.ERROR_CODE_INTERNAL,
+                err.message
+            )
+        }
     }
 
     fun showRewardedAd(
@@ -784,6 +816,28 @@ class UnityAdsManager(private val appContext: Context) {
 fun isRobolectricEnvironment(): Boolean =
     Build.FINGERPRINT.equals("robolectric", ignoreCase = true)
 
+fun isEmulatorEnvironment(): Boolean {
+    if (isRobolectricEnvironment()) return false
+    val fp = Build.FINGERPRINT.lowercase()
+    val model = Build.MODEL.lowercase()
+    val product = Build.PRODUCT.lowercase()
+    val hw = Build.HARDWARE.lowercase()
+    val brand = Build.BRAND.lowercase()
+    val device = Build.DEVICE.lowercase()
+    return hw.contains("ranchu") ||
+        hw.contains("goldfish") ||
+        hw.contains("cuttlefish") ||
+        fp.startsWith("generic") ||
+        fp.contains("emulator") ||
+        model.contains("emulator") ||
+        model.contains("android sdk built for") ||
+        model.contains("sdk_gphone") ||
+        product.contains("sdk_gphone") ||
+        product.contains("emulator") ||
+        product.contains("vbox") ||
+        (brand.startsWith("generic") && device.startsWith("generic"))
+}
+
 private tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
     is ContextWrapper -> baseContext.findActivity()
@@ -793,10 +847,11 @@ private tailrec fun Context.findActivity(): Activity? = when (this) {
 @Composable
 fun UnityAdsBannerBar(
     modifier: Modifier = Modifier,
-    compact: Boolean = false
+    compact: Boolean = false,
+    allowAdLoad: Boolean = true
 ) {
     val containerHeight = if (compact) 52.dp else 54.dp
-    if (LocalInspectionMode.current || isRobolectricEnvironment()) {
+    if (LocalInspectionMode.current || isRobolectricEnvironment() || isEmulatorEnvironment() || !allowAdLoad) {
         BannerDockPlaceholder(modifier, containerHeight)
         return
     }
@@ -811,7 +866,16 @@ fun UnityAdsBannerBar(
     val hostHealthy by (unityAdsManager?.adHostHealthy ?: remember { MutableStateFlow(false) })
         .collectAsState()
 
-    if (activity == null || !sdkReady || !hostHealthy) {
+    var bannerStabilized by remember(allowAdLoad, sdkReady, hostHealthy) { mutableStateOf(false) }
+    LaunchedEffect(allowAdLoad, sdkReady, hostHealthy) {
+        bannerStabilized = false
+        if (allowAdLoad && sdkReady && hostHealthy) {
+            delay(900L)
+            bannerStabilized = true
+        }
+    }
+
+    if (activity == null || !sdkReady || !hostHealthy || !bannerStabilized) {
         BannerDockPlaceholder(modifier, containerHeight)
         return
     }
@@ -820,24 +884,11 @@ fun UnityAdsBannerBar(
         unityAdsManager?.bannerPlacementId() ?: UnityAdUnitIds.DEFAULT_BANNER_PLACEMENT
     }
 
-    Box(
-        modifier = modifier
-            .testTag("unity_banner_container")
-            .fillMaxWidth()
-            .height(containerHeight)
-            .clip(RoundedCornerShape(12.dp))
-            .background(MidnightSurface.copy(alpha = 0.94f))
-            .border(1.dp, CyberBorder.copy(alpha = 0.65f), RoundedCornerShape(12.dp)),
-        contentAlignment = Alignment.Center
-    ) {
-        var bannerLoaded by remember(activity, placementId) { mutableStateOf(false) }
-        var retryAttempt by remember(activity, placementId) { mutableIntStateOf(0) }
+    var bannerLoaded by remember(activity, placementId) { mutableStateOf(false) }
+    var retryAttempt by remember(activity, placementId) { mutableIntStateOf(0) }
 
-        if (!bannerLoaded) {
-            Text("Sponsored Banner", style = MaterialTheme.typography.labelSmall, color = TextMuted)
-        }
-
-        val bannerView = remember(activity, placementId) {
+    val bannerView = remember(activity, placementId) {
+        runCatching {
             BannerView(activity, placementId, UnityBannerSize(320, 50)).apply {
                 listener = object : BannerView.Listener() {
                     override fun onBannerLoaded(bannerAdView: BannerView?) {
@@ -857,6 +908,26 @@ fun UnityAdsBannerBar(
                     }
                 }
             }
+        }.getOrNull()
+    }
+
+    if (bannerView == null) {
+        BannerDockPlaceholder(modifier, containerHeight)
+        return
+    }
+
+    Box(
+        modifier = modifier
+            .testTag("unity_banner_container")
+            .fillMaxWidth()
+            .height(containerHeight)
+            .clip(RoundedCornerShape(12.dp))
+            .background(MidnightSurface.copy(alpha = 0.94f))
+            .border(1.dp, CyberBorder.copy(alpha = 0.65f), RoundedCornerShape(12.dp)),
+        contentAlignment = Alignment.Center
+    ) {
+        if (!bannerLoaded) {
+            Text("Sponsored Banner", style = MaterialTheme.typography.labelSmall, color = TextMuted)
         }
 
         LaunchedEffect(sdkReady, hostHealthy, bannerView, retryAttempt) {
@@ -866,7 +937,10 @@ fun UnityAdsBannerBar(
                 }
                 val allowed = unityAdsManager?.canAttemptBannerLoad() ?: false
                 if (allowed && !bannerLoaded) {
-                    bannerView.load()
+                    runCatching { bannerView.load() }
+                        .onFailure { err ->
+                            unityAdsManager?.recordBannerFailure(err.message)
+                        }
                 }
             }
         }

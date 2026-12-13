@@ -49,8 +49,10 @@ class TurboGameApplication :
             registerActivityLifecycleCallbacks(this)
             ProcessLifecycleOwner.get().lifecycle.addObserver(this)
             Handler(Looper.getMainLooper()).postDelayed({
-                unityAdsManager.initialize()
-            }, 1_600L)
+                if (activeResumedCount > 0) {
+                    unityAdsManager.initialize()
+                }
+            }, 3_500L)
         }
     }
 

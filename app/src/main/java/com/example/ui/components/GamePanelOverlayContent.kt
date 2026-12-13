@@ -39,10 +39,8 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.example.data.AudioFxEngineStatus
 import com.example.data.CpuMode
-import com.example.data.CpuUnitFormat
 import com.example.data.CrosshairStyle
 import com.example.data.EqPreset
-import com.example.data.GamePanelStyle
 import com.example.data.GameTurboSettings
 import com.example.data.GamingOverlayPerfUiState
 import com.example.data.HardwareTelemetry
@@ -52,7 +50,6 @@ import com.example.data.StorageRamHealthSnapshot
 import com.example.data.SystemRefreshLockState
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.LocalTurboAccent
-import java.util.Locale
 import kotlin.math.roundToInt
 
 data class OverlayCallbacks(
@@ -143,11 +140,16 @@ fun GamePanelOverlayContent(
     activeGamePackage: String? = null,
     activeGameLabel: String? = null
 ) {
+    @Suppress("UNUSED_VARIABLE")
+    val unusedAutoRotate = autoRotate
+    @Suppress("UNUSED_VARIABLE")
+    val unusedStorageHealth = storageHealth
+
     val palette = LocalTurboAccent.current
     val haptics = LocalHapticFeedback.current
-    val panelAccent = Color(0xFFFF1744)
+    val panelAccent = ModeBColors.PrimaryRed
 
-    var show120HzAssistant by remember { mutableStateOf(false) }
+    var activeSheet by remember { mutableStateOf(ModeBActiveSheet.NONE) }
     var keyL1X by remember { mutableFloatStateOf(-70f) }
     var keyL1Y by remember { mutableFloatStateOf(0f) }
     var keyR1X by remember { mutableFloatStateOf(70f) }
@@ -175,19 +177,12 @@ fun GamePanelOverlayContent(
         ScreenColorMode.WARM_EYE -> Color(0x24FFB300)
     }
 
-    val cpuDisplayValue = if (settings.cpuUnitFormat == CpuUnitFormat.GHZ) {
-        String.format(Locale.US, "%.2f", telemetry.cpuFreqMHz / 1000f)
-    } else {
-        "${telemetry.cpuFreqMHz}"
-    }
-    val cpuDisplayUnit = if (settings.cpuUnitFormat == CpuUnitFormat.GHZ) "GHz" else "MHz"
-
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .background(screenTintColor)
     ) {
-        val isWideLandscape = maxWidth >= 520.dp
+        val isWideLandscape = maxWidth >= 500.dp
 
         CrosshairOverlay(
             style = settings.crosshairStyle,
@@ -212,57 +207,38 @@ fun GamePanelOverlayContent(
                         scaleX = 1f + (settings.zoomScale - 1f) * 0.14f,
                         scaleY = 1f + (settings.zoomScale - 1f) * 0.14f
                     )
-                    .border(2.dp, ElectricCyan.copy(alpha = 0.85f), CircleShape)
-                    .background(ElectricCyan.copy(alpha = 0.10f), CircleShape),
+                    .border(2.dp, ModeBColors.SecondaryBlue.copy(alpha = 0.85f), CircleShape)
+                    .background(ModeBColors.SecondaryBlue.copy(alpha = 0.10f), CircleShape),
                 contentAlignment = Alignment.BottomCenter
             ) {
                 Text(
                     text = "${settings.zoomScale}x SCOPE",
                     style = MaterialTheme.typography.labelSmall,
-                    color = ElectricCyan,
+                    color = ModeBColors.SecondaryBlue,
                     modifier = Modifier.padding(bottom = 8.dp)
                 )
             }
         }
 
-        when (settings.gamePanelStyle) {
-            GamePanelStyle.X_MODE_DOCK -> {
-                XModeDockOverlayContent(
-                    isWideLandscape = isWideLandscape,
-                    settings = settings,
-                    telemetry = telemetry,
-                    overlayPerfState = overlayPerfState,
-                    cpuDisplayValue = cpuDisplayValue,
-                    cpuDisplayUnit = cpuDisplayUnit,
-                    brightnessFraction = brightnessFraction,
-                    volumeFraction = volumeFraction,
-                    stopwatchSeconds = stopwatchSeconds,
-                    isStopwatchRunning = isStopwatchRunning,
-                    statusMessage = statusMessage,
-                    callbacks = callbacks,
-                    onOpen120HzAssistant = { show120HzAssistant = true },
-                    autoBrightness = autoBrightness,
-                    autoRotate = autoRotate
-                )
-            }
-            GamePanelStyle.GAMESPACE_COCKPIT -> {
-                GameSpaceCockpitOverlayContent(
-                    isWideLandscape = isWideLandscape,
-                    settings = settings,
-                    telemetry = telemetry,
-                    overlayPerfState = overlayPerfState,
-                    cpuDisplayValue = cpuDisplayValue,
-                    cpuDisplayUnit = cpuDisplayUnit,
-                    brightnessFraction = brightnessFraction,
-                    volumeFraction = volumeFraction,
-                    stopwatchSeconds = stopwatchSeconds,
-                    isStopwatchRunning = isStopwatchRunning,
-                    statusMessage = statusMessage,
-                    callbacks = callbacks,
-                    onOpen120HzAssistant = { show120HzAssistant = true }
-                )
-            }
-        }
+        // MODE B ONLY: Full Landscape 3-Zone Game Space Overlay
+        GameSpaceCockpitOverlayContent(
+            isWideLandscape = isWideLandscape,
+            settings = settings,
+            telemetry = telemetry,
+            overlayPerfState = overlayPerfState,
+            brightnessFraction = brightnessFraction,
+            volumeFraction = volumeFraction,
+            autoBrightness = autoBrightness,
+            stopwatchSeconds = stopwatchSeconds,
+            isStopwatchRunning = isStopwatchRunning,
+            statusMessage = statusMessage,
+            activeGamePackage = activeGamePackage,
+            callbacks = callbacks,
+            onOpenAudioProSheet = { activeSheet = ModeBActiveSheet.AUDIO_PRO },
+            onOpenColorFxSheet = { activeSheet = ModeBActiveSheet.COLOR_FX },
+            onOpenNoCallsNotice = { activeSheet = ModeBActiveSheet.NO_CALLS_DND },
+            onOpen120HzAssistant = { activeSheet = ModeBActiveSheet.FIX_120HZ }
+        )
 
         if (settings.keyMapTriggerVisible) {
             Box(
@@ -324,26 +300,53 @@ fun GamePanelOverlayContent(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .safeDrawingPadding()
-                    .padding(top = 6.dp)
+                    .padding(top = 34.dp)
             )
         }
 
-        Overlay120HzAssistantSheet(
-            visible = show120HzAssistant,
-            settings = settings,
-            telemetry = telemetry,
-            performanceStatus = performanceStatus,
-            refreshLockState = refreshLockState,
-            activeGamePackage = activeGamePackage,
-            activeGameLabel = activeGameLabel,
-            accentColor = panelAccent,
-            onToggleSystemRefreshLock = callbacks.onToggleSystemRefreshLock,
-            onToggleOverlaySurfaceVote = callbacks.onToggleOverlaySurfaceVote,
-            onToggleAdpfContinuousGuard = callbacks.onToggleAdpfContinuousGuard,
-            onToggleChecklistStep = callbacks.onToggleGameChecklistStep,
-            onOpenXiaomiRefreshSettings = callbacks.onOpenXiaomiRefreshSettings,
-            onOpenGameBatterySettings = callbacks.onOpenGameBatterySettings,
-            onDismiss = { show120HzAssistant = false }
-        )
+        when (activeSheet) {
+            ModeBActiveSheet.NONE -> Unit
+            ModeBActiveSheet.AUDIO_PRO -> {
+                ModeBAudioProSheet(
+                    settings = settings,
+                    audioFxStatus = audioFxStatus,
+                    callbacks = callbacks,
+                    onDismiss = { activeSheet = ModeBActiveSheet.NONE }
+                )
+            }
+            ModeBActiveSheet.COLOR_FX -> {
+                ModeBColorFxSheet(
+                    settings = settings,
+                    callbacks = callbacks,
+                    onDismiss = { activeSheet = ModeBActiveSheet.NONE }
+                )
+            }
+            ModeBActiveSheet.NO_CALLS_DND -> {
+                ModeBNoCallsSheet(
+                    settings = settings,
+                    callbacks = callbacks,
+                    onDismiss = { activeSheet = ModeBActiveSheet.NONE }
+                )
+            }
+            ModeBActiveSheet.FIX_120HZ -> {
+                Overlay120HzAssistantSheet(
+                    visible = true,
+                    settings = settings,
+                    telemetry = telemetry,
+                    performanceStatus = performanceStatus,
+                    refreshLockState = refreshLockState,
+                    activeGamePackage = activeGamePackage,
+                    activeGameLabel = activeGameLabel,
+                    accentColor = panelAccent,
+                    onToggleSystemRefreshLock = callbacks.onToggleSystemRefreshLock,
+                    onToggleOverlaySurfaceVote = callbacks.onToggleOverlaySurfaceVote,
+                    onToggleAdpfContinuousGuard = callbacks.onToggleAdpfContinuousGuard,
+                    onToggleChecklistStep = callbacks.onToggleGameChecklistStep,
+                    onOpenXiaomiRefreshSettings = callbacks.onOpenXiaomiRefreshSettings,
+                    onOpenGameBatterySettings = callbacks.onOpenGameBatterySettings,
+                    onDismiss = { activeSheet = ModeBActiveSheet.NONE }
+                )
+            }
+        }
     }
 }

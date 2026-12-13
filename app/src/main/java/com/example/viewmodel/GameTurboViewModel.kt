@@ -225,9 +225,9 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
     private var frameCountWindow: Int = 0
     private var windowStartNanos: Long = 0L
     @Volatile
-    private var measuredFps: Int = 60
+    private var measuredFps: Int = 0
     @Volatile
-    private var measuredFrameMs: Float = 16.6f
+    private var measuredFrameMs: Float = 0f
     @Volatile
     private var cachedKnownPackageNames: List<String> = emptyList()
     private val _isUiActive = MutableStateFlow(true)
@@ -357,7 +357,7 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     private fun applyNetworkPostCheck(wasOnline: Boolean, online: Boolean, forceAdInit: Boolean) {
-        val pastColdLaunchWindow = (android.os.SystemClock.elapsedRealtime() - createdElapsedMs) >= 1600L
+        val pastColdLaunchWindow = (android.os.SystemClock.elapsedRealtime() - createdElapsedMs) >= 3500L
         if (!online) {
             hardware.audioEnhancer.pulseHaptic(false)
         } else if (!wasOnline) {
@@ -365,7 +365,7 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
                 unityAdsManager?.onNetworkConnected()
             }
         } else if ((forceAdInit || pastColdLaunchWindow) && unityAdsManager?.isSdkInitialized?.value == false) {
-            unityAdsManager.initialize()
+            unityAdsManager.initialize(userInitiated = forceAdInit)
         }
     }
 
@@ -531,7 +531,7 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
 
     private fun startTelemetryLoop() {
         viewModelScope.launch {
-            delay(450L)
+            delay(1_200L)
             var lastRefreshLockConfig: Boolean? = null
             val maxHistorySamples = if (hardware.isLowRamDevice) 20 else 36
             while (true) {
@@ -657,8 +657,8 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
                 val intervalMs = when {
                     _hyperPerfState.value.selfThrottleYieldActive && currentSettings.selfThrottleInGameEnabled -> 5500L
                     extremeManager.backgroundOptimizer.turboWorkloadsThrottled.value -> 4000L
-                    hardware.isLowRamDevice -> 2200L
-                    else -> 1200L
+                    hardware.isLowRamDevice -> 2800L
+                    else -> 1800L
                 }
                 delay(intervalMs)
             }

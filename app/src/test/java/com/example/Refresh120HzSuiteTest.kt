@@ -222,15 +222,16 @@ class Refresh120HzSuiteTest {
     }
 
     @Test
-    @Config(sdk = [36], qualifiers = "w360dp-h800dp")
+    @Config(sdk = [36], qualifiers = "w840dp-h360dp")
     fun `overlay_120hz_fix_tool_opens_in_game_assistant_sheet_and_toggles_modes`() {
         var surfaceVoteToggled: Boolean? = null
         var settingsState by mutableStateOf(
             GameTurboSettings(
-                gamePanelStyle = GamePanelStyle.X_MODE_DOCK,
+                gamePanelStyle = GamePanelStyle.GAMESPACE_COCKPIT,
                 selectedGamePackage = "com.mobile.legends",
                 overlaySurfaceVoteEnabled = true,
-                adpfContinuousGuardEnabled = false
+                adpfContinuousGuardEnabled = false,
+                lowRamOverlayMode = true
             )
         )
 
@@ -298,7 +299,7 @@ class Refresh120HzSuiteTest {
             }
         }
 
-        composeTestRule.onNodeWithTag("overlay_tool_120hz_fix").performClick()
+        composeTestRule.onNodeWithTag("overlay_tool_120hz_fix").performScrollTo().performClick()
         composeTestRule.waitForIdle()
 
         composeTestRule.onNodeWithTag("overlay_120hz_assistant_sheet").assertIsDisplayed()

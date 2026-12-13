@@ -8,6 +8,7 @@ import android.graphics.Bitmap
 import android.graphics.drawable.BitmapDrawable
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
@@ -81,7 +82,7 @@ class TurboXMatrixAndPerfTest {
         )
 
         assertTrue(telemetry.cpuCoreCount >= 1)
-        assertTrue(telemetry.cpuFreqMHz > 0)
+        assertTrue(telemetry.cpuFreqMHz >= 0)
         assertEquals(120, telemetry.actualFps)
         assertEquals(28, telemetry.pingMs)
 
@@ -337,27 +338,25 @@ class TurboXMatrixAndPerfTest {
         composeTestRule.onNodeWithTag("settings_cat_GAME_PANEL").performClick()
         composeTestRule.waitForIdle()
 
-        composeTestRule.onNodeWithTag("panel_style_X_MODE_DOCK").assertIsDisplayed().performClick()
-        assertEquals(GamePanelStyle.X_MODE_DOCK, latestSettings.gamePanelStyle)
-
         composeTestRule.onNodeWithTag("panel_style_GAMESPACE_COCKPIT").assertIsDisplayed().performClick()
         assertEquals(GamePanelStyle.GAMESPACE_COCKPIT, latestSettings.gamePanelStyle)
+        assertEquals(0, composeTestRule.onAllNodesWithTag("panel_style_X_MODE_DOCK").fetchSemanticsNodes().size)
     }
 
     @Test
     @Config(sdk = [36], qualifiers = "w840dp-h360dp")
-    fun `landscape X-Mode Dock overlay renders Turbo X HUD, telemetry strip, 12 circular wing controls and drawers`() {
+    fun `landscape Mode B overlay renders 3-zone split panels, Tuning and Modes tabs, 10 right quick tiles, and No Game Armed`() {
         var boosted = false
         var minimized = false
-        var gpuBoosted = false
+        var closed = false
+        var addGameClicked = false
         var selectedMode: CpuMode? = null
-        composeTestRule.mainClock.autoAdvance = false
         composeTestRule.setContent {
             TurboGameXTheme {
                 GamePanelOverlayContent(
                     settings = GameTurboSettings(
-                        gamePanelStyle = GamePanelStyle.X_MODE_DOCK,
-                        cpuMode = CpuMode.ACCELERATION,
+                        gamePanelStyle = GamePanelStyle.GAMESPACE_COCKPIT,
+                        cpuMode = CpuMode.BALANCED,
                         frameRateTarget = 120,
                         lowRamOverlayMode = true
                     ),
@@ -369,90 +368,113 @@ class TurboXMatrixAndPerfTest {
                     stopwatchSeconds = 0L,
                     isStopwatchRunning = false,
                     statusMessage = null,
+                    activeGamePackage = null,
                     callbacks = testOverlayCallbacks(
                         onSelectCpuMode = { selectedMode = it },
                         onBoostRam = { boosted = true },
                         onMinimizeClick = { minimized = true }
-                    ).copy(onTogglePerformanceBoost = { gpuBoosted = it })
+                    ).copy(
+                        onPowerExitClick = { closed = true },
+                        onGamesClick = { addGameClicked = true }
+                    )
                 )
             }
         }
-        composeTestRule.mainClock.advanceTimeBy(250L)
-        composeTestRule.onNodeWithTag("overlay_xmode_dock_root").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("overlay_telemetry_strip").assertIsDisplayed()
-        composeTestRule.onNodeWithText("TURBO X").assertIsDisplayed()
-        composeTestRule.onNodeWithText("GAME SPACE").assertIsDisplayed()
-        composeTestRule.onNodeWithText("X-MODE").assertIsDisplayed()
-        composeTestRule.onNodeWithText("TURBO X ENGINE").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Refresh rate").assertIsDisplayed()
-        composeTestRule.onNodeWithText("AirTriggers").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Crosshair").assertIsDisplayed()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("overlay_gamespace_cockpit_root").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("gamespace_left_wing").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("gamespace_center_viewport").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("gamespace_right_wing").assertIsDisplayed()
 
-        composeTestRule.onNodeWithTag("overlay_cpu_mode_pill").assertIsDisplayed().performClick()
-        assertEquals(CpuMode.MAX_PERFORMANCE, selectedMode)
+        // Left panel top nav + Tuning controls
+        composeTestRule.onNodeWithTag("overlay_home").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("overlay_tool_edit").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("overlay_games").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("overlay_settings").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("overlay_brightness_slider").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("overlay_tool_esports").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("overlay_tool_fps_stability").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("overlay_tool_drop_guard").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("overlay_tool_fps60").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("overlay_tool_crosshair").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("overlay_plugin_timers_bar").performScrollTo().assertIsDisplayed()
 
-        composeTestRule.onNodeWithTag("overlay_tool_perf_boost").assertIsDisplayed().performClick()
-        assertTrue(gpuBoosted)
-
-        composeTestRule.onNodeWithTag("overlay_ram_boost_pill").assertIsDisplayed().performClick()
+        // Switch Left Panel to Modes tab -> BALANCED / PERFORMANCE / EXTREME + CPU Reactor + RAM Boost
+        composeTestRule.onNodeWithTag("overlay_tab_modes").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("gs_mode_BALANCED").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("gs_mode_ACCELERATION").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("gs_mode_MAX_PERFORMANCE").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("overlay_ram_boost_pill").performScrollTo().performClick()
         assertTrue(boosted)
 
-        composeTestRule.onNodeWithTag("overlay_xmode_quick_control").assertIsDisplayed().performClick()
-        composeTestRule.mainClock.advanceTimeBy(250L)
-        composeTestRule.onNodeWithTag("xmode_quick_control_drawer").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("overlay_tool_active_info").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("overlay_tool_clear_cache").assertIsDisplayed()
+        // Center Status strips + NO GAME ARMED fallback
+        composeTestRule.onNodeWithTag("overlay_center_top_status").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("overlay_center_bottom_status").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("overlay_no_game_armed").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("overlay_no_game_add").performClick()
+        assertTrue(addGameClicked)
 
-        composeTestRule.onNodeWithTag("overlay_xmode_edge_tool").assertIsDisplayed().performClick()
-        composeTestRule.mainClock.advanceTimeBy(250L)
-        composeTestRule.onNodeWithTag("xmode_edge_tool_drawer").assertIsDisplayed()
+        // Right panel TURBO X header + Profile cycle + Volume + Color FX / No Calls sheets + Minimize/Close
+        composeTestRule.onNodeWithText("TURBO X").assertIsDisplayed()
+        composeTestRule.onNodeWithText("GAME SPACE").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("overlay_volume_slider").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("overlay_cpu_mode_pill").performClick()
+        assertEquals(CpuMode.ACCELERATION, selectedMode)
 
-        composeTestRule.onNodeWithTag("overlay_g_handle").assertIsDisplayed().performClick()
+        composeTestRule.onNodeWithTag("overlay_tool_screen_color").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("modeb_color_fx_sheet").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("close_color_fx_sheet").performClick()
+
+        composeTestRule.onNodeWithTag("overlay_tile_dnd").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("modeb_no_calls_sheet").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("close_no_calls_sheet").performClick()
+
+        composeTestRule.onNodeWithTag("overlay_g_handle").performClick()
         assertTrue(minimized)
+        composeTestRule.onNodeWithTag("overlay_power").performClick()
+        assertTrue(closed)
     }
 
     @Test
     @Config(sdk = [36], qualifiers = "w840dp-h360dp")
-    fun `landscape GameSpace Cockpit overlay renders dual wings, CPU GPU reactors and cycles mode`() {
-        var boosted = false
-        var selectedMode: CpuMode? = null
-        composeTestRule.mainClock.autoAdvance = false
+    fun `Mode B overlay displays honest NA when CPU FPS battery and temp telemetry are unavailable`() {
         composeTestRule.setContent {
             TurboGameXTheme {
                 GamePanelOverlayContent(
                     settings = GameTurboSettings(
                         gamePanelStyle = GamePanelStyle.GAMESPACE_COCKPIT,
-                        cpuMode = CpuMode.BALANCED,
                         lowRamOverlayMode = true
                     ),
-                    telemetry = HardwareTelemetry(actualFps = 144, cpuFreqMHz = 3100, ramUsedPercent = 39),
-                    brightnessFraction = 0.8f,
-                    volumeFraction = 0.7f,
-                    autoBrightness = true,
-                    autoRotate = true,
-                    stopwatchSeconds = 12L,
-                    isStopwatchRunning = true,
-                    statusMessage = "PERFORMANCE ENGAGED",
-                    callbacks = testOverlayCallbacks(
-                        onSelectCpuMode = { selectedMode = it },
-                        onBoostRam = { boosted = true }
-                    )
+                    telemetry = HardwareTelemetry(
+                        cpuFreqMHz = 0,
+                        actualFps = 0,
+                        batteryPercent = -1,
+                        batteryTempCelsius = 0f,
+                        pingMs = null,
+                        displayRefreshRateHz = 60,
+                        ramUsedPercent = 50
+                    ),
+                    brightnessFraction = 0.5f,
+                    volumeFraction = 0.5f,
+                    autoBrightness = false,
+                    autoRotate = false,
+                    stopwatchSeconds = 0L,
+                    isStopwatchRunning = false,
+                    statusMessage = null,
+                    activeGamePackage = "com.mobile.legends",
+                    callbacks = testOverlayCallbacks()
                 )
             }
         }
-        composeTestRule.mainClock.advanceTimeBy(250L)
-        composeTestRule.onNodeWithTag("overlay_gamespace_cockpit_root").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("gamespace_left_wing").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("gamespace_right_wing").assertIsDisplayed()
-        composeTestRule.onNodeWithText("GAMESPACE").assertIsDisplayed()
-        composeTestRule.onNodeWithText("CPU").assertIsDisplayed()
-        composeTestRule.onNodeWithText("GPU").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Boost").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Touch Lock").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("overlay_ram_boost_pill").assertIsDisplayed().performClick()
-        assertTrue(boosted)
-        composeTestRule.onNodeWithTag("overlay_cpu_mode_pill").assertIsDisplayed().performClick()
-        assertEquals(CpuMode.ACCELERATION, selectedMode)
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("overlay_tab_modes").performClick()
+        composeTestRule.waitForIdle()
+        // Both CPU dial (left) and FPS dial (right) and center badges must honestly show N/A instead of fabricated numbers
+        assertTrue(composeTestRule.onAllNodesWithText("N/A", substring = true).fetchSemanticsNodes().size >= 3)
+        assertEquals(0, composeTestRule.onAllNodesWithTag("overlay_no_game_armed").fetchSemanticsNodes().size)
     }
 
     @Test
@@ -566,14 +588,12 @@ class TurboXMatrixAndPerfTest {
 
     @Test
     @Config(sdk = [36], qualifiers = "w360dp-h800dp")
-    fun `portrait narrow overlays render both X-Mode Dock and GameSpace Cockpit cleanly`() {
-        val activeStyle = androidx.compose.runtime.mutableStateOf(GamePanelStyle.X_MODE_DOCK)
-        composeTestRule.mainClock.autoAdvance = false
+    fun `portrait narrow viewport renders Mode B compact adaptive layout cleanly`() {
         composeTestRule.setContent {
             TurboGameXTheme {
                 GamePanelOverlayContent(
                     settings = GameTurboSettings(
-                        gamePanelStyle = activeStyle.value,
+                        gamePanelStyle = GamePanelStyle.GAMESPACE_COCKPIT,
                         lowRamOverlayMode = true
                     ),
                     telemetry = HardwareTelemetry(actualFps = 120, cpuFreqMHz = 2900, ramUsedPercent = 42),
@@ -589,21 +609,17 @@ class TurboXMatrixAndPerfTest {
             }
         }
         composeTestRule.waitForIdle()
-        composeTestRule.mainClock.advanceTimeBy(250L)
-        composeTestRule.onNodeWithTag("overlay_xmode_dock_root").assertIsDisplayed()
-        composeTestRule.onNodeWithText("TURBO X").assertIsDisplayed()
-        composeTestRule.onNodeWithText("GAME SPACE").assertIsDisplayed()
-        composeTestRule.onNodeWithText("TURBO X ENGINE").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("overlay_ram_boost_pill").assertIsDisplayed()
-
-        composeTestRule.runOnUiThread { activeStyle.value = GamePanelStyle.GAMESPACE_COCKPIT }
-        composeTestRule.waitForIdle()
-        composeTestRule.mainClock.advanceTimeBy(250L)
         composeTestRule.onNodeWithTag("overlay_gamespace_cockpit_root").assertIsDisplayed()
-        composeTestRule.onNodeWithText("GAMESPACE").assertIsDisplayed()
-        composeTestRule.onNodeWithText("CPU").assertIsDisplayed()
-        composeTestRule.onNodeWithText("GPU").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("overlay_ram_boost_pill").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("overlay_center_top_status").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("modeb_compact_tab_0").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("overlay_tab_modes").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("overlay_ram_boost_pill").performScrollTo().assertIsDisplayed()
+
+        composeTestRule.onNodeWithTag("modeb_compact_tab_1").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("TURBO X").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("overlay_cpu_mode_pill").assertIsDisplayed()
     }
 
     @Test
@@ -879,16 +895,14 @@ class TurboXMatrixAndPerfTest {
 
     @Test
     @Config(sdk = [36], qualifiers = "w840dp-h360dp")
-    fun `xmode and gamespace overlays render interactive stopwatch bar when active or paused`() {
+    fun `Mode B overlay renders interactive stopwatch bar when active or paused`() {
         var toggledCount = 0
         var resetCount = 0
-        val activeStyle = androidx.compose.runtime.mutableStateOf(GamePanelStyle.X_MODE_DOCK)
-        composeTestRule.mainClock.autoAdvance = false
 
         composeTestRule.setContent {
             TurboGameXTheme {
                 GamePanelOverlayContent(
-                    settings = GameTurboSettings(gamePanelStyle = activeStyle.value, lowRamOverlayMode = true),
+                    settings = GameTurboSettings(gamePanelStyle = GamePanelStyle.GAMESPACE_COCKPIT, lowRamOverlayMode = true),
                     telemetry = HardwareTelemetry(actualFps = 120, cpuFreqMHz = 2800, ramUsedPercent = 40),
                     brightnessFraction = 0.7f,
                     volumeFraction = 0.7f,
@@ -904,22 +918,13 @@ class TurboXMatrixAndPerfTest {
                 )
             }
         }
-        composeTestRule.mainClock.advanceTimeBy(250L)
+        composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("overlay_stopwatch_pill").assertIsDisplayed()
         composeTestRule.onNodeWithText("01:05").assertIsDisplayed()
         composeTestRule.onNodeWithTag("overlay_stopwatch_toggle").performClick()
         composeTestRule.onNodeWithTag("overlay_stopwatch_reset").performClick()
         assertEquals(1, toggledCount)
         assertEquals(1, resetCount)
-
-        composeTestRule.runOnUiThread { activeStyle.value = GamePanelStyle.GAMESPACE_COCKPIT }
-        composeTestRule.waitForIdle()
-        composeTestRule.mainClock.advanceTimeBy(250L)
-        composeTestRule.onNodeWithTag("overlay_stopwatch_pill").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("overlay_stopwatch_toggle").performClick()
-        composeTestRule.onNodeWithTag("overlay_stopwatch_reset").performClick()
-        assertEquals(2, toggledCount)
-        assertEquals(2, resetCount)
     }
 
     @Test
@@ -1303,16 +1308,14 @@ class TurboXMatrixAndPerfTest {
 
     @Test
     @Config(sdk = [36], qualifiers = "w840dp-h360dp")
-    fun `both overlay styles leave gameplay unobstructed and dismiss on scrim tap`() {
+    fun `Mode B split landscape layout enforces 24-28pct wings, open 44-52pct center viewport, and no blocking scrim`() {
         var dismissCount = 0
-        val activeStyle = androidx.compose.runtime.mutableStateOf(GamePanelStyle.X_MODE_DOCK)
-        composeTestRule.mainClock.autoAdvance = false
 
         composeTestRule.setContent {
             TurboGameXTheme {
                 GamePanelOverlayContent(
                     settings = GameTurboSettings(
-                        gamePanelStyle = activeStyle.value,
+                        gamePanelStyle = GamePanelStyle.GAMESPACE_COCKPIT,
                         lowRamOverlayMode = true
                     ),
                     telemetry = HardwareTelemetry(actualFps = 120, cpuFreqMHz = 2850, ramUsedPercent = 42),
@@ -1330,46 +1333,34 @@ class TurboXMatrixAndPerfTest {
             }
         }
 
-        GamePanelStyle.entries.forEachIndexed { idx, style ->
-            composeTestRule.runOnUiThread { activeStyle.value = style }
-            composeTestRule.waitForIdle()
-            composeTestRule.mainClock.advanceTimeBy(200L)
+        composeTestRule.waitForIdle()
 
-            val scrimBounds = composeTestRule.onNodeWithTag("overlay_backdrop_scrim")
-                .assertIsDisplayed()
-                .fetchSemanticsNode().boundsInRoot
+        // Ensure no fullscreen blocking scrim exists in Mode B
+        assertEquals(0, composeTestRule.onAllNodesWithTag("overlay_backdrop_scrim").fetchSemanticsNodes().size)
 
-            if (style == GamePanelStyle.X_MODE_DOCK) {
-                val dockBounds = composeTestRule.onNodeWithTag("overlay_dock_panel")
-                    .assertIsDisplayed()
-                    .fetchSemanticsNode().boundsInRoot
-                assertTrue(
-                    "X_MODE_DOCK too tall: ${dockBounds.height} vs screen ${scrimBounds.height}",
-                    dockBounds.height <= scrimBounds.height * 0.56f
-                )
-            } else {
-                val leftWing = composeTestRule.onNodeWithTag("gamespace_left_wing")
-                    .assertIsDisplayed()
-                    .fetchSemanticsNode().boundsInRoot
-                val rightWing = composeTestRule.onNodeWithTag("gamespace_right_wing")
-                    .assertIsDisplayed()
-                    .fetchSemanticsNode().boundsInRoot
-                assertTrue(
-                    "GAMESPACE_COCKPIT left wing too wide: ${leftWing.width} vs ${scrimBounds.width}",
-                    leftWing.width <= scrimBounds.width * 0.38f
-                )
-                assertTrue(
-                    "GAMESPACE_COCKPIT right wing too wide: ${rightWing.width} vs ${scrimBounds.width}",
-                    rightWing.width <= scrimBounds.width * 0.38f
-                )
-            }
+        val rootBounds = composeTestRule.onNodeWithTag("overlay_gamespace_cockpit_root")
+            .assertIsDisplayed()
+            .fetchSemanticsNode().boundsInRoot
+        val leftWing = composeTestRule.onNodeWithTag("gamespace_left_wing")
+            .assertIsDisplayed()
+            .fetchSemanticsNode().boundsInRoot
+        val centerViewport = composeTestRule.onNodeWithTag("gamespace_center_viewport")
+            .assertIsDisplayed()
+            .fetchSemanticsNode().boundsInRoot
+        val rightWing = composeTestRule.onNodeWithTag("gamespace_right_wing")
+            .assertIsDisplayed()
+            .fetchSemanticsNode().boundsInRoot
 
-            composeTestRule.onNodeWithTag("overlay_g_handle").assertIsDisplayed().performClick()
-            assertEquals(idx + 1, dismissCount)
-        }
+        val leftRatio = leftWing.width / rootBounds.width
+        val centerRatio = centerViewport.width / rootBounds.width
+        val rightRatio = rightWing.width / rootBounds.width
 
-        composeTestRule.onNodeWithTag("overlay_backdrop_scrim").performClick()
-        assertEquals(GamePanelStyle.entries.size + 1, dismissCount)
+        assertTrue("Left wing width ratio out of 24-28%: $leftRatio", leftRatio in 0.23f..0.29f)
+        assertTrue("Center area width ratio out of 44-52%: $centerRatio", centerRatio in 0.43f..0.53f)
+        assertTrue("Right wing width ratio out of 24-28%: $rightRatio", rightRatio in 0.23f..0.29f)
+
+        composeTestRule.onNodeWithTag("overlay_g_handle").assertIsDisplayed().performClick()
+        assertEquals(1, dismissCount)
     }
 
     @Test

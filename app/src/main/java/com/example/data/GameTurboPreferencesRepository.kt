@@ -478,10 +478,8 @@ class GameTurboPreferencesRepository(private val context: Context) {
         )
     }
 
-    private fun resolveGamePanelStyle(raw: String?): GamePanelStyle = when (raw) {
-        "GAMESPACE_COCKPIT", "REDMAGIC_STYLE" -> GamePanelStyle.GAMESPACE_COCKPIT
-        else -> GamePanelStyle.X_MODE_DOCK
-    }
+    private fun resolveGamePanelStyle(raw: String?): GamePanelStyle =
+        GamePanelStyle.GAMESPACE_COCKPIT
 
     private inline fun <reified T : Enum<T>> enumOrDefault(raw: String?, default: T): T {
         if (raw == null) return default

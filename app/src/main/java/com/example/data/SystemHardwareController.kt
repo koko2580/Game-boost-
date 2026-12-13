@@ -243,20 +243,25 @@ class SystemHardwareController(private val context: Context) {
             pm.queryIntentActivities(launcherIntent, 0)
         }
 
+        val versionByPkg: Map<String, String> = runCatching {
+            val installed = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pm.getInstalledPackages(PackageManager.PackageInfoFlags.of(0))
+            } else {
+                @Suppress("DEPRECATION")
+                pm.getInstalledPackages(0)
+            }
+            installed.associate { pkgInfo ->
+                pkgInfo.packageName to pkgInfo.versionName.orEmpty()
+            }
+        }.getOrDefault(emptyMap())
+
         val seen = HashSet<String>()
         resolveInfos.mapNotNull { info ->
             val pkg = info.activityInfo?.packageName ?: return@mapNotNull null
             if (pkg == context.packageName || !seen.add(pkg)) return@mapNotNull null
             val appInfo = info.activityInfo.applicationInfo
             val label = info.loadLabel(pm)?.toString()?.trim().orEmpty().ifEmpty { pkg }
-            val version = runCatching {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    pm.getPackageInfo(pkg, PackageManager.PackageInfoFlags.of(0)).versionName
-                } else {
-                    @Suppress("DEPRECATION")
-                    pm.getPackageInfo(pkg, 0).versionName
-                }
-            }.getOrNull().orEmpty().ifEmpty { "1.0" }
+            val version = versionByPkg[pkg].orEmpty().ifEmpty { "1.0" }
             val isSystem = (appInfo.flags and ApplicationInfo.FLAG_SYSTEM) != 0 &&
                 (appInfo.flags and ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) == 0
             InstalledAppInfo(
@@ -350,12 +355,7 @@ class SystemHardwareController(private val context: Context) {
     ): HardwareTelemetry {
         val coreCount = Runtime.getRuntime().availableProcessors().coerceAtLeast(1)
         val coreFreqs = readCpuCoreFrequenciesMHz(coreCount)
-        val activeFreq = coreFreqs.maxOrNull()?.takeIf { it > 0 } ?: when (cpuMode) {
-            CpuMode.ENERGY_SAVING -> 550
-            CpuMode.BALANCED -> 1150
-            CpuMode.ACCELERATION -> 1850
-            CpuMode.MAX_PERFORMANCE -> 2400
-        }
+        val activeFreq = coreFreqs.maxOrNull()?.takeIf { it > 0 } ?: 0
 
         val memInfo = ActivityManager.MemoryInfo()
         activityManager?.getMemoryInfo(memInfo)
@@ -368,9 +368,9 @@ class SystemHardwareController(private val context: Context) {
         val batteryIntent = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         val level = batteryIntent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
         val scale = batteryIntent?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
-        val batteryPct = if (level >= 0 && scale > 0) (level * 100) / scale else 80
-        val tempTenths = batteryIntent?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 325) ?: 325
-        val voltageMv = batteryIntent?.getIntExtra(BatteryManager.EXTRA_VOLTAGE, 3950) ?: 3950
+        val batteryPct = if (level >= 0 && scale > 0) ((level * 100) / scale).coerceIn(0, 100) else -1
+        val tempTenths = batteryIntent?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, -1) ?: -1
+        val voltageMv = batteryIntent?.getIntExtra(BatteryManager.EXTRA_VOLTAGE, -1) ?: -1
         val status = batteryIntent?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
         val isCharging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
             status == BatteryManager.BATTERY_STATUS_FULL
@@ -388,13 +388,13 @@ class SystemHardwareController(private val context: Context) {
         return HardwareTelemetry(
             cpuFreqMHz = activeFreq,
             cpuCoreCount = coreCount,
-            cpuCoreFreqsMHz = if (coreFreqs.isNotEmpty()) coreFreqs else List(coreCount) { activeFreq },
+            cpuCoreFreqsMHz = coreFreqs,
             ramUsedPercent = usedPercent,
             ramAvailableMb = availMb,
             ramTotalMb = totalMb,
             batteryPercent = batteryPct,
-            batteryTempCelsius = tempTenths / 10f,
-            batteryVoltageMv = voltageMv,
+            batteryTempCelsius = if (tempTenths > 0) tempTenths / 10f else 0f,
+            batteryVoltageMv = if (voltageMv > 0) voltageMv else 0,
             isCharging = isCharging,
             displayRefreshRateHz = refreshRate,
             supportedRefreshRates = supportedRates,

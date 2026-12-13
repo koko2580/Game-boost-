@@ -47,6 +47,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -78,119 +79,6 @@ import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import kotlinx.coroutines.delay
 import java.util.Locale
-
-/**
- * Bottom-docked cockpit shell for Design 1 (X-Mode Dock).
- * Anchors cleanly at BottomCenter so the upper battlefield remains unobstructed,
- * with spring slide-up entrance, tap-outside scrim dismiss, and swipe-down collapse.
- */
-@Composable
-internal fun RogBottomCockpitShell(
-    isWideLandscape: Boolean,
-    lowRamOverlayMode: Boolean,
-    rootTag: String,
-    onDismissToHandle: () -> Unit,
-    modifier: Modifier = Modifier,
-    maxLandscapeHeightFraction: Float = 0.54f,
-    maxLandscapeHeightDp: Dp = 200.dp,
-    maxPortraitHeightFraction: Float = 0.72f,
-    panelContent: @Composable BoxScope.(panelWidth: Dp, maxPanelHeight: Dp) -> Unit
-) {
-    val entrance = remember(rootTag, lowRamOverlayMode) {
-        Animatable(if (lowRamOverlayMode) 1f else 0f)
-    }
-    LaunchedEffect(rootTag, lowRamOverlayMode) {
-        if (lowRamOverlayMode) {
-            entrance.snapTo(1f)
-        } else {
-            entrance.animateTo(
-                targetValue = 1f,
-                animationSpec = spring(dampingRatio = 0.80f, stiffness = Spring.StiffnessMediumLow)
-            )
-        }
-    }
-
-    val scrimInteraction = remember { MutableInteractionSource() }
-    var dragAccumY by remember { mutableFloatStateOf(0f) }
-
-    BoxWithConstraints(
-        modifier = modifier
-            .testTag(rootTag)
-            .fillMaxSize()
-    ) {
-        Box(
-            modifier = Modifier
-                .testTag("overlay_backdrop_scrim")
-                .fillMaxSize()
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            Color.Black.copy(alpha = 0.08f),
-                            Color.Black.copy(alpha = 0.24f),
-                            Color.Black.copy(alpha = 0.42f)
-                        )
-                    )
-                )
-                .clickable(
-                    interactionSource = scrimInteraction,
-                    indication = null,
-                    onClick = onDismissToHandle
-                )
-        )
-
-        val targetWidth = if (isWideLandscape) {
-            (maxWidth * 0.92f).coerceIn(500.dp, 830.dp)
-        } else {
-            (maxWidth - 14.dp).coerceAtMost(450.dp)
-        }
-        val maxPanelHeight = if (isWideLandscape) {
-            (maxHeight * maxLandscapeHeightFraction).coerceIn(168.dp, maxLandscapeHeightDp)
-        } else {
-            (maxHeight * maxPortraitHeightFraction).coerceIn(320.dp, 540.dp)
-        }
-
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .safeDrawingPadding()
-                .padding(
-                    horizontal = if (isWideLandscape) 10.dp else 7.dp,
-                    vertical = if (isWideLandscape) 4.dp else 8.dp
-                ),
-            contentAlignment = Alignment.BottomCenter
-        ) {
-            Box(
-                modifier = Modifier
-                    .testTag("overlay_dock_panel")
-                    .width(targetWidth)
-                    .heightIn(max = maxPanelHeight)
-                    .graphicsLayer {
-                        val t = entrance.value.coerceIn(0f, 1f)
-                        alpha = 0.25f + (0.75f * t)
-                        translationY = 140f * (1f - t)
-                    }
-                    .pointerInput(Unit) {
-                        detectVerticalDragGestures(
-                            onDragEnd = { dragAccumY = 0f },
-                            onDragCancel = { dragAccumY = 0f }
-                        ) { change, dragAmount ->
-                            dragAccumY += dragAmount
-                            if (dragAccumY > 85f) {
-                                change.consume()
-                                dragAccumY = 0f
-                                onDismissToHandle()
-                            }
-                        }
-                    }
-                    .pointerInput(Unit) {
-                        detectTapGestures { /* shield panel surface from dismissing via scrim */ }
-                    }
-            ) {
-                panelContent(targetWidth, maxPanelHeight)
-            }
-        }
-    }
-}
 
 @Composable
 internal fun EsportsHorizontalSliderRow(
@@ -468,15 +356,27 @@ internal fun OverlayPluginTimersBar(
     modifier: Modifier = Modifier
 ) {
     var buffLeft by remember { mutableIntStateOf(0) }
+    var buffRunning by remember { mutableStateOf(false) }
     var turtleLeft by remember { mutableIntStateOf(0) }
+    var turtleRunning by remember { mutableStateOf(false) }
     var lordLeft by remember { mutableIntStateOf(0) }
+    var lordRunning by remember { mutableStateOf(false) }
 
-    LaunchedEffect(buffLeft > 0, turtleLeft > 0, lordLeft > 0) {
-        while (buffLeft > 0 || turtleLeft > 0 || lordLeft > 0) {
+    LaunchedEffect(buffRunning, turtleRunning, lordRunning) {
+        while (buffRunning || turtleRunning || lordRunning) {
             delay(1000L)
-            if (buffLeft > 0) buffLeft -= 1
-            if (turtleLeft > 0) turtleLeft -= 1
-            if (lordLeft > 0) lordLeft -= 1
+            if (buffRunning && buffLeft > 0) {
+                buffLeft -= 1
+                if (buffLeft == 0) buffRunning = false
+            }
+            if (turtleRunning && turtleLeft > 0) {
+                turtleLeft -= 1
+                if (turtleLeft == 0) turtleRunning = false
+            }
+            if (lordRunning && lordLeft > 0) {
+                lordLeft -= 1
+                if (lordLeft == 0) lordRunning = false
+            }
         }
     }
 
@@ -485,10 +385,10 @@ internal fun OverlayPluginTimersBar(
             .testTag("overlay_plugin_timers_bar")
             .fillMaxWidth()
             .clip(shape)
-            .background(Color(0xFF101724))
+            .background(Color(0xFF101117))
             .border(1.dp, accent.copy(alpha = 0.55f), shape)
-            .padding(horizontal = 8.dp, vertical = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(5.dp)
+            .padding(horizontal = 7.dp, vertical = 5.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -499,15 +399,15 @@ internal fun OverlayPluginTimersBar(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Icon(Icons.Rounded.Timer, contentDescription = null, tint = accent, modifier = Modifier.size(13.dp))
+                Icon(Icons.Rounded.Timer, contentDescription = null, tint = accent, modifier = Modifier.size(12.dp))
                 Text(
-                    text = "PLUGIN TIMERS (TAP TO START/RESET)",
+                    text = "PLUGIN TIMERS • MANUAL",
                     style = MaterialTheme.typography.labelSmall.copy(
                         fontFamily = RajdhaniFontFamily,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 9.5.sp
+                        fontSize = 9.sp
                     ),
-                    color = TextSecondary,
+                    color = Color(0xFF9699A5),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -515,41 +415,77 @@ internal fun OverlayPluginTimersBar(
         }
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(5.dp)
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             PluginCountdownChip(
                 label = "Buff",
                 defaultSec = 90,
                 secondsLeft = buffLeft,
+                isRunning = buffRunning,
                 accent = accent,
                 shape = shape,
                 testTag = "overlay_timer_buff",
-                modifier = Modifier.weight(1f)
-            ) {
-                buffLeft = if (buffLeft > 0) 0 else 90
-            }
+                resetTag = "overlay_timer_buff_reset",
+                modifier = Modifier.weight(1f),
+                onToggleStartPause = {
+                    if (buffLeft == 0) {
+                        buffLeft = 90
+                        buffRunning = true
+                    } else {
+                        buffRunning = !buffRunning
+                    }
+                },
+                onReset = {
+                    buffRunning = false
+                    buffLeft = 0
+                }
+            )
             PluginCountdownChip(
                 label = "Turtle",
                 defaultSec = 120,
                 secondsLeft = turtleLeft,
+                isRunning = turtleRunning,
                 accent = CyberAmber,
                 shape = shape,
                 testTag = "overlay_timer_turtle",
-                modifier = Modifier.weight(1f)
-            ) {
-                turtleLeft = if (turtleLeft > 0) 0 else 120
-            }
+                resetTag = "overlay_timer_turtle_reset",
+                modifier = Modifier.weight(1f),
+                onToggleStartPause = {
+                    if (turtleLeft == 0) {
+                        turtleLeft = 120
+                        turtleRunning = true
+                    } else {
+                        turtleRunning = !turtleRunning
+                    }
+                },
+                onReset = {
+                    turtleRunning = false
+                    turtleLeft = 0
+                }
+            )
             PluginCountdownChip(
                 label = "Lord",
                 defaultSec = 180,
                 secondsLeft = lordLeft,
-                accent = Color(0xFFFF4D6D),
+                isRunning = lordRunning,
+                accent = Color(0xFF00B8FF),
                 shape = shape,
                 testTag = "overlay_timer_lord",
-                modifier = Modifier.weight(1f)
-            ) {
-                lordLeft = if (lordLeft > 0) 0 else 180
-            }
+                resetTag = "overlay_timer_lord_reset",
+                modifier = Modifier.weight(1f),
+                onToggleStartPause = {
+                    if (lordLeft == 0) {
+                        lordLeft = 180
+                        lordRunning = true
+                    } else {
+                        lordRunning = !lordRunning
+                    }
+                },
+                onReset = {
+                    lordRunning = false
+                    lordLeft = 0
+                }
+            )
         }
     }
 }
@@ -559,11 +495,14 @@ private fun PluginCountdownChip(
     label: String,
     defaultSec: Int,
     secondsLeft: Int,
+    isRunning: Boolean,
     accent: Color,
     shape: Shape,
     testTag: String,
+    resetTag: String,
     modifier: Modifier = Modifier,
-    onClick: () -> Unit
+    onToggleStartPause: () -> Unit,
+    onReset: () -> Unit
 ) {
     val active = secondsLeft > 0
     val displayTime = if (active) {
@@ -575,16 +514,17 @@ private fun PluginCountdownChip(
         modifier = modifier
             .testTag(testTag)
             .clip(shape)
-            .background(if (active) accent.copy(alpha = 0.22f) else Color(0xFF182234))
+            .background(if (active) accent.copy(alpha = 0.20f) else Color(0xFF151822))
             .border(if (active) 1.2.dp else 1.dp, if (active) accent else CyberBorder.copy(alpha = 0.6f), shape)
-            .clickable { onClick() }
-            .padding(horizontal = 4.dp, vertical = 5.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+            .clickable { onToggleStartPause() }
+            .padding(horizontal = 3.dp, vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
         Text(
             text = label,
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
-            color = if (active) TextPrimary else TextSecondary,
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+            color = if (active) Color.White else Color(0xFF9699A5),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
@@ -593,10 +533,32 @@ private fun PluginCountdownChip(
             style = MaterialTheme.typography.labelSmall.copy(
                 fontFamily = RajdhaniFontFamily,
                 fontWeight = FontWeight.Bold,
-                fontSize = 11.5.sp
+                fontSize = 11.sp
             ),
-            color = if (active) accent else TextPrimary,
+            color = if (active) accent else Color.White,
             maxLines = 1
         )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Icon(
+                imageVector = if (isRunning) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                contentDescription = if (isRunning) "Pause $label timer" else "Start $label timer",
+                tint = if (active) accent else Color(0xFF9699A5),
+                modifier = Modifier.size(11.dp)
+            )
+            if (active) {
+                Icon(
+                    imageVector = Icons.Rounded.Refresh,
+                    contentDescription = "Reset $label timer",
+                    tint = Color(0xFF9699A5),
+                    modifier = Modifier
+                        .testTag(resetTag)
+                        .size(11.dp)
+                        .clickable { onReset() }
+                )
+            }
+        }
     }
 }

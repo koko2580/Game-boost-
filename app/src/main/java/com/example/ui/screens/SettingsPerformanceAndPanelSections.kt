@@ -877,24 +877,17 @@ fun GamePanelStyleSection(
 
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text(
-            text = "Choose between the two signature Pro Gaming Overlays for in-game control:",
+            text = "Active In-Game HUD Architecture (Mode B):",
             style = MaterialTheme.typography.bodyMedium,
             color = TextSecondary
         )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            GamePanelStyle.entries.forEach { style ->
-                GamePanelStyleCard(
-                    style = style,
-                    selected = style == selectedStyle,
-                    fallbackAccent = accent,
-                    onClick = { onSelectStyle(style) },
-                    modifier = Modifier.weight(1f)
-                )
-            }
-        }
+        GamePanelStyleCard(
+            style = GamePanelStyle.GAMESPACE_COCKPIT,
+            selected = selectedStyle == GamePanelStyle.GAMESPACE_COCKPIT,
+            fallbackAccent = accent,
+            onClick = { onSelectStyle(GamePanelStyle.GAMESPACE_COCKPIT) },
+            modifier = Modifier.fillMaxWidth()
+        )
     }
 }
 
@@ -907,12 +900,9 @@ private fun GamePanelStyleCard(
     modifier: Modifier = Modifier
 ) {
     val crimsonAccent = Color(0xFFFF1744)
-    val styleAccent = when (style) {
-        GamePanelStyle.X_MODE_DOCK -> crimsonAccent
-        GamePanelStyle.GAMESPACE_COCKPIT -> crimsonAccent.takeIf { it != Color.Unspecified } ?: fallbackAccent
-    }
+    val styleAccent = crimsonAccent.takeIf { it != Color.Unspecified } ?: fallbackAccent
     val cardScale by animateFloatAsState(
-        targetValue = if (selected) 1.02f else 1f,
+        targetValue = if (selected) 1.01f else 1f,
         animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMedium),
         label = "style_card_scale_${style.name}"
     )
@@ -921,10 +911,7 @@ private fun GamePanelStyleCard(
         animationSpec = tween(220),
         label = "style_card_border_${style.name}"
     )
-    val cardShape = when (style) {
-        GamePanelStyle.X_MODE_DOCK -> CutCornerShape(topStart = 14.dp, bottomEnd = 14.dp, topEnd = 6.dp, bottomStart = 6.dp)
-        GamePanelStyle.GAMESPACE_COCKPIT -> CutCornerShape(12.dp)
-    }
+    val cardShape = CutCornerShape(12.dp)
 
     Column(
         modifier = modifier
@@ -942,122 +929,70 @@ private fun GamePanelStyleCard(
                 shape = cardShape
             )
             .clickable { onClick() }
-            .padding(10.dp),
+            .padding(12.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(104.dp)
+                .height(112.dp)
                 .clip(RoundedCornerShape(8.dp))
-                .background(Color(0xFF070910))
+                .background(Color(0xFF08080C))
                 .padding(6.dp)
         ) {
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val w = size.width
                 val h = size.height
-                when (style) {
-                    GamePanelStyle.X_MODE_DOCK -> {
-                        // Top pull chevron tab
+                val leftWing = Path().apply {
+                    moveTo(0f, 0f); lineTo(w * 0.28f, 0f)
+                    lineTo(w * 0.24f, h); lineTo(0f, h); close()
+                }
+                val rightWing = Path().apply {
+                    moveTo(w * 0.72f, 0f); lineTo(w, 0f)
+                    lineTo(w, h); lineTo(w * 0.76f, h); close()
+                }
+                drawPath(leftWing, Color(0xFF101117))
+                drawPath(rightWing, Color(0xFF101117))
+                drawLine(crimsonAccent, Offset(w * 0.28f, 0f), Offset(w * 0.24f, h), strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
+                drawLine(crimsonAccent, Offset(w * 0.72f, 0f), Offset(w * 0.76f, h), strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
+                for (t in 0 until 5) {
+                    val ty = h * (0.64f + t * 0.07f)
+                    drawLine(crimsonAccent, Offset(w * 0.19f, ty), Offset(w * 0.24f, ty), strokeWidth = 1.4.dp.toPx())
+                    drawLine(crimsonAccent, Offset(w * 0.76f, ty), Offset(w * 0.81f, ty), strokeWidth = 1.4.dp.toPx())
+                }
+                // Center top & bottom narrow status strips (leaving middle gameplay open)
+                drawRoundRect(
+                    color = Color(0xFF151722),
+                    topLeft = Offset(w * 0.34f, h * 0.04f),
+                    size = Size(w * 0.32f, h * 0.11f),
+                    cornerRadius = CornerRadius(4.dp.toPx())
+                )
+                drawRoundRect(
+                    color = Color(0xFF151722),
+                    topLeft = Offset(w * 0.33f, h * 0.84f),
+                    size = Size(w * 0.34f, h * 0.12f),
+                    cornerRadius = CornerRadius(4.dp.toPx())
+                )
+                // CPU & GPU circular red reactor dials
+                drawCircle(crimsonAccent, radius = 6.dp.toPx(), center = Offset(w * 0.20f, h * 0.42f), style = Stroke(1.5.dp.toPx()))
+                drawCircle(crimsonAccent, radius = 6.dp.toPx(), center = Offset(w * 0.80f, h * 0.42f), style = Stroke(1.5.dp.toPx()))
+                // Left tuning bars & Right 2x5 quick grid tiles
+                for (b in 0 until 3) {
+                    drawRoundRect(
+                        color = Color(0xFF222A3D),
+                        topLeft = Offset(w * 0.03f, h * (0.26f + b * 0.18f)),
+                        size = Size(w * 0.11f, h * 0.11f),
+                        cornerRadius = CornerRadius(2.dp.toPx())
+                    )
+                }
+                for (r in 0 until 4) {
+                    for (c in 0 until 2) {
                         drawRoundRect(
-                            color = Color(0xFFD6193A),
-                            topLeft = Offset(w * 0.42f, h * 0.14f),
-                            size = Size(w * 0.16f, h * 0.06f),
-                            cornerRadius = CornerRadius(2.dp.toPx())
+                            color = if (r == 0 && c == 1) crimsonAccent else Color(0xFF232B3E),
+                            topLeft = Offset(w * (0.86f + c * 0.06f), h * (0.24f + r * 0.16f)),
+                            size = Size(w * 0.048f, h * 0.11f),
+                            cornerRadius = CornerRadius(1.5.dp.toPx())
                         )
-                        // Top telemetry crown bridge
-                        val crown = Path().apply {
-                            moveTo(w * 0.24f, h * 0.21f); lineTo(w * 0.76f, h * 0.21f)
-                            lineTo(w * 0.80f, h * 0.34f); lineTo(w * 0.20f, h * 0.34f); close()
-                        }
-                        drawPath(crown, Color(0xFF0C101C))
-                        drawPath(crown, crimsonAccent, style = Stroke(1.2.dp.toPx()))
-                        // Bottom trapezoid winged chassis
-                        val chassis = Path().apply {
-                            moveTo(w * 0.07f, h * 0.36f); lineTo(w * 0.93f, h * 0.36f)
-                            lineTo(w * 0.98f, h * 0.94f); lineTo(w * 0.02f, h * 0.94f); close()
-                        }
-                        drawPath(chassis, Color(0xFF0A0E19))
-                        drawPath(chassis, crimsonAccent, style = Stroke(1.6.dp.toPx()))
-                        // 4 crimson diagonal corner louvers on left and right outer slants
-                        for (i in 0 until 4) {
-                            val ly = h * (0.44f + i * 0.11f)
-                            drawLine(crimsonAccent, Offset(w * 0.03f, ly), Offset(w * 0.08f, ly + 2.dp.toPx()), strokeWidth = 1.7.dp.toPx(), cap = StrokeCap.Round)
-                            drawLine(crimsonAccent, Offset(w * 0.92f, ly + 2.dp.toPx()), Offset(w * 0.97f, ly), strokeWidth = 1.7.dp.toPx(), cap = StrokeCap.Round)
-                        }
-                        // Center X-MODE bar + TURBO X pod
-                        drawRoundRect(
-                            color = crimsonAccent,
-                            topLeft = Offset(w * 0.37f, h * 0.40f),
-                            size = Size(w * 0.26f, h * 0.12f),
-                            cornerRadius = CornerRadius(2.dp.toPx())
-                        )
-                        drawRoundRect(
-                            color = Color(0xFF1D2436),
-                            topLeft = Offset(w * 0.38f, h * 0.63f),
-                            size = Size(w * 0.24f, h * 0.11f),
-                            cornerRadius = CornerRadius(2.dp.toPx())
-                        )
-                        // Symmetrical 2x3 circular dark-glass wing toggles
-                        for (r in 0 until 2) {
-                            val cy = h * (0.52f + r * 0.21f)
-                            for (c in 0 until 3) {
-                                drawCircle(
-                                    color = if (r == 0 && c == 0) crimsonAccent else Color(0xFF283148),
-                                    radius = 2.8.dp.toPx(),
-                                    center = Offset(w * (0.14f + c * 0.085f), cy)
-                                )
-                                drawCircle(
-                                    color = if (r == 1 && c == 1) crimsonAccent else Color(0xFF283148),
-                                    radius = 2.8.dp.toPx(),
-                                    center = Offset(w * (0.69f + c * 0.085f), cy)
-                                )
-                            }
-                        }
-                    }
-                    GamePanelStyle.GAMESPACE_COCKPIT -> {
-                        // Left trapezoid wing + Open inverted-V center + Right trapezoid wing
-                        val leftWing = Path().apply {
-                            moveTo(0f, 0f); lineTo(w * 0.38f, 0f)
-                            lineTo(w * 0.27f, h); lineTo(0f, h); close()
-                        }
-                        val rightWing = Path().apply {
-                            moveTo(w * 0.62f, 0f); lineTo(w, 0f)
-                            lineTo(w, h); lineTo(w * 0.73f, h); close()
-                        }
-                        drawPath(leftWing, Color(0xFF0B0F1A))
-                        drawPath(rightWing, Color(0xFF0B0F1A))
-                        // Glowing red diagonal neon spine rails
-                        drawLine(crimsonAccent, Offset(w * 0.38f, 0f), Offset(w * 0.27f, h), strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
-                        drawLine(crimsonAccent, Offset(w * 0.62f, 0f), Offset(w * 0.73f, h), strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
-                        // Equalizer red ticks near inner bottom diagonals
-                        for (t in 0 until 5) {
-                            val ty = h * (0.64f + t * 0.07f)
-                            drawLine(crimsonAccent, Offset(w * 0.22f, ty), Offset(w * 0.28f, ty), strokeWidth = 1.4.dp.toPx())
-                            drawLine(crimsonAccent, Offset(w * 0.72f, ty), Offset(w * 0.78f, ty), strokeWidth = 1.4.dp.toPx())
-                        }
-                        // CPU & GPU circular red reactor dials
-                        drawCircle(crimsonAccent, radius = 6.5.dp.toPx(), center = Offset(w * 0.24f, h * 0.38f), style = Stroke(1.6.dp.toPx()))
-                        drawCircle(crimsonAccent, radius = 6.5.dp.toPx(), center = Offset(w * 0.76f, h * 0.38f), style = Stroke(1.6.dp.toPx()))
-                        // Left tuning bars & Right 2x4 grid dots
-                        for (b in 0 until 3) {
-                            drawRoundRect(
-                                color = Color(0xFF222A3D),
-                                topLeft = Offset(w * 0.04f, h * (0.28f + b * 0.17f)),
-                                size = Size(w * 0.11f, h * 0.11f),
-                                cornerRadius = CornerRadius(2.dp.toPx())
-                            )
-                        }
-                        for (r in 0 until 4) {
-                            for (c in 0 until 2) {
-                                drawRoundRect(
-                                    color = if (r == 0 && c == 1) crimsonAccent else Color(0xFF232B3E),
-                                    topLeft = Offset(w * (0.85f + c * 0.065f), h * (0.24f + r * 0.16f)),
-                                    size = Size(w * 0.05f, h * 0.11f),
-                                    cornerRadius = CornerRadius(1.5.dp.toPx())
-                                )
-                            }
-                        }
                     }
                 }
             }

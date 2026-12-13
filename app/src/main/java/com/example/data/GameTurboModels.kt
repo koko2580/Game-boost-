@@ -52,8 +52,7 @@ enum class ControlPanelLayout(val title: String, val subtitle: String) {
 }
 
 enum class GamePanelStyle(val label: String, val tagline: String) {
-    X_MODE_DOCK("X-Mode Dock", "Bottom crimson trapezoid HUD • Turbo X Game Space"),
-    GAMESPACE_COCKPIT("GameSpace Cockpit", "Split dual-wing HUD • Open center viewport")
+    GAMESPACE_COCKPIT("Full Landscape Game Space", "3-zone split HUD • Left Tuning, Open Center Game, Right Controls")
 }
 
 enum class FloatingPillStyle(val label: String, val tagline: String) {
@@ -281,7 +280,7 @@ data class GameTurboSettings(
     val customWallpaperUri: String? = null,
     // Control Panel & Game Panel
     val controlPanelLayout: ControlPanelLayout = ControlPanelLayout.RIGHT_EDGE_MENU,
-    val gamePanelStyle: GamePanelStyle = GamePanelStyle.X_MODE_DOCK,
+    val gamePanelStyle: GamePanelStyle = GamePanelStyle.GAMESPACE_COCKPIT,
     val floatingPillStyle: FloatingPillStyle = FloatingPillStyle.DYNAMIC_PILL,
     val radialOverlayWheelEnabled: Boolean = true,
     val gyroParallaxEnabled: Boolean = true,

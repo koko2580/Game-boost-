@@ -274,9 +274,11 @@ class MainActivity : ComponentActivity() {
                 telemetry.supportedRefreshRates
             ) {
                 if (!prefsLoaded || (showSplash && pendingRoute == null)) return@LaunchedEffect
-                delay(150L)
+                delay(520L)
                 viewModel.syncWindowPerformance(this@MainActivity)
-                val voteTarget = maxOf(settings.frameRateTarget, settings.systemRefreshTargetHz)
+                val maxSupportedHz = telemetry.supportedRefreshRates.maxOrNull() ?: 60
+                val rawVoteTarget = maxOf(settings.frameRateTarget, settings.systemRefreshTargetHz)
+                val voteTarget = if (maxSupportedHz > 60) rawVoteTarget.coerceAtMost(maxSupportedHz) else 60
                 viewModel.hardware.performanceEngine.applyViewFrameRateVote(
                     view = window.decorView,
                     targetHz = voteTarget,
@@ -306,9 +308,9 @@ class MainActivity : ComponentActivity() {
                             val currentRoute = backStackEntry?.destination?.route
 
                             var systemBarsHidden by remember { mutableStateOf(false) }
-                            LaunchedEffect(prefsLoaded, showSplash, pendingRoute, settings.screenScalingWide, currentRoute) {
+                            LaunchedEffect(prefsLoaded, showSplash, pendingRoute, settings.screenScalingWide, currentRoute, isOverlayOpen) {
                                 if (!prefsLoaded || (showSplash && pendingRoute == null)) return@LaunchedEffect
-                                val isXSpaceImmersive = currentRoute == ROUTE_X_SPACE_INTRO || currentRoute == ROUTE_X_GAME_SPACE
+                                val isXSpaceImmersive = currentRoute == ROUTE_X_SPACE_INTRO || currentRoute == ROUTE_X_GAME_SPACE || isOverlayOpen
                                 val shouldHide = settings.screenScalingWide || isXSpaceImmersive
                                 if (shouldHide != systemBarsHidden) {
                                     val controller = WindowCompat.getInsetsController(window, window.decorView)
@@ -322,10 +324,10 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
 
-                            LaunchedEffect(settings.rotationLock, currentRoute) {
+                            LaunchedEffect(settings.rotationLock, currentRoute, isOverlayOpen) {
                                 val targetOrientation = when {
                                     settings.rotationLock -> ActivityInfo.SCREEN_ORIENTATION_LOCKED
-                                    currentRoute == ROUTE_X_GAME_SPACE -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                                    isOverlayOpen || currentRoute == ROUTE_X_GAME_SPACE -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
                                     currentRoute == ROUTE_X_SPACE_INTRO -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
                                     else -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
                                 }
@@ -398,7 +400,9 @@ class MainActivity : ComponentActivity() {
                             }
 
                             Box(modifier = Modifier.fillMaxSize()) {
-                            if (!showSplash || launchingGameName != null || pendingRoute != null) {
+                            val needsPermissionOnboarding = prefsLoaded && !settings.hasCompletedPermissionSetup && pendingRoute == null
+                            val canRenderNavHost = (!showSplash && !needsPermissionOnboarding) || launchingGameName != null || pendingRoute != null
+                            if (canRenderNavHost) {
                             NavHost(
                                 navController = navController,
                                 startDestination = ROUTE_LAUNCHER
@@ -462,7 +466,8 @@ class MainActivity : ComponentActivity() {
                                 onNavigatePlugins = {
                                     navController.navigate(ROUTE_PLUGINS) { launchSingleTop = true }
                                 },
-                                lowRamMode = settings.lowRamOverlayMode || viewModel.isLowRamDevice
+                                lowRamMode = settings.lowRamOverlayMode || viewModel.isLowRamDevice,
+                                allowAdBanner = !showSplash && settings.hasCompletedPermissionSetup && isNetworkConnected
                             )
                         }
 

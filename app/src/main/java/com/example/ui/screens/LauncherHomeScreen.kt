@@ -215,7 +215,8 @@ fun LauncherHomeScreen(
     onCompleteSpotlightCoachmarks: () -> Unit = {},
     onSelectTutorialLanguage: (TutorialLanguage) -> Unit = {},
     onNavigatePlugins: () -> Unit = {},
-    lowRamMode: Boolean = settings.lowRamOverlayMode
+    lowRamMode: Boolean = settings.lowRamOverlayMode,
+    allowAdBanner: Boolean = true
 ) {
     val palette = LocalTurboAccent.current
     var selectedBottomTab by remember { mutableIntStateOf(0) } // 0 = Cockpit, 1 = Telemetry
@@ -1002,7 +1003,8 @@ fun LauncherHomeScreen(
                         modifier = Modifier
                             .widthIn(max = 520.dp)
                             .fillMaxWidth(),
-                        compact = isCompactHeight
+                        compact = isCompactHeight,
+                        allowAdLoad = allowAdBanner
                     )
                 }
             }

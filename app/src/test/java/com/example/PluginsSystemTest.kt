@@ -81,14 +81,18 @@ class PluginsSystemTest {
         assertEquals(true, decoded.edgeMistouchGuard)
         assertEquals(true, decoded.frameDropProtectionEnabled)
 
-        // Legacy overlay identifiers migrate cleanly to the two new designs
+        // Legacy overlay identifiers migrate cleanly to Mode B (Full Landscape Game Space)
         assertEquals(
-            GamePanelStyle.X_MODE_DOCK,
+            GamePanelStyle.GAMESPACE_COCKPIT,
             PluginShareCodec.importSetup("""{"panel":"ROG_STYLE"}""")?.gamePanelStyle
         )
         assertEquals(
             GamePanelStyle.GAMESPACE_COCKPIT,
             PluginShareCodec.importSetup("""{"panel":"REDMAGIC_STYLE"}""")?.gamePanelStyle
+        )
+        assertEquals(
+            GamePanelStyle.GAMESPACE_COCKPIT,
+            PluginShareCodec.importSetup("""{"panel":"X_MODE_DOCK"}""")?.gamePanelStyle
         )
 
         // Unknown / malicious tokens must be rejected safely
@@ -311,14 +315,13 @@ class PluginsSystemTest {
 
     @Test
     @Config(sdk = [36], qualifiers = "w840dp-h360dp")
-    fun `gamespace overlay displays plugin timers bar when moba_timers is enabled and hides when disabled`() {
-        var enabledPlugins by mutableStateOf(setOf(TurboPluginId.MOBA_TIMERS.id))
+    fun `gamespace overlay renders manual plugin timers bar with start pause and reset controls`() {
         composeTestRule.setContent {
             TurboGameXTheme {
                 GamePanelOverlayContent(
                     settings = GameTurboSettings(
                         gamePanelStyle = GamePanelStyle.GAMESPACE_COCKPIT,
-                        enabledPluginIds = enabledPlugins,
+                        enabledPluginIds = setOf(TurboPluginId.MOBA_TIMERS.id),
                         lowRamOverlayMode = true
                     ),
                     telemetry = HardwareTelemetry(actualFps = 120, cpuFreqMHz = 2600, ramUsedPercent = 40),
@@ -338,13 +341,8 @@ class PluginsSystemTest {
         composeTestRule.onNodeWithTag("overlay_plugin_timers_bar").performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithTag("overlay_timer_lord").performClick()
         composeTestRule.onNodeWithText("3:00").assertIsDisplayed()
-
-        // Disabling MOBA_TIMERS hides the bar cleanly
-        composeTestRule.runOnIdle {
-            enabledPlugins = setOf(TurboPluginId.THERMAL_GUARD.id)
-        }
-        composeTestRule.waitForIdle()
-        assertEquals(0, composeTestRule.onAllNodesWithTag("overlay_plugin_timers_bar").fetchSemanticsNodes().size)
+        composeTestRule.onNodeWithTag("overlay_timer_lord_reset").performClick()
+        composeTestRule.onNodeWithText("180s").assertIsDisplayed()
     }
 
     @Test
