@@ -576,7 +576,7 @@ fun Overlay120HzAssistantSheet(
         modifier = Modifier
             .fillMaxSize()
             .testTag("overlay_120hz_assistant_sheet")
-            .background(Color.Black.copy(alpha = 0.56f))
+            .background(Color.Black.copy(alpha = 0.72f))
             .safeDrawingPadding()
             .padding(14.dp),
         contentAlignment = Alignment.Center
@@ -586,7 +586,7 @@ fun Overlay120HzAssistantSheet(
                 .fillMaxWidth()
                 .heightIn(max = 430.dp)
                 .clip(sheetShape)
-                .background(ObsidianVoid.copy(alpha = 0.96f))
+                .background(ObsidianVoid)
                 .border(1.5.dp, accentColor.copy(alpha = 0.78f), sheetShape)
                 .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)

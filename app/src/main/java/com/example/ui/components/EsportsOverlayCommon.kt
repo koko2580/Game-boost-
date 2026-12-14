@@ -319,7 +319,7 @@ internal fun FrameDropAlertPill(
         modifier = modifier
             .testTag("frame_drop_alert_banner")
             .clip(RoundedCornerShape(999.dp))
-            .background(ObsidianVoid.copy(alpha = 0.94f))
+            .background(ObsidianVoid)
             .border(1.2.dp, color, RoundedCornerShape(999.dp))
             .padding(horizontal = 10.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,

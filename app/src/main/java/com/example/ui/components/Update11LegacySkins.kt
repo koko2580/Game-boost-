@@ -11,13 +11,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -77,6 +77,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
@@ -122,6 +123,7 @@ internal fun Update11LegacySkinOverlay(
     settings: GameTurboSettings,
     telemetry: HardwareTelemetry,
     overlayPerfState: GamingOverlayPerfUiState,
+    showFrameDropBanner: Boolean = false,
     brightnessFraction: Float,
     volumeFraction: Float,
     stopwatchSeconds: Long,
@@ -202,7 +204,7 @@ internal fun Update11LegacySkinOverlay(
             modifier = Modifier
                 .fillMaxSize()
                 .testTag("overlay_backdrop_scrim")
-                .background(Color.Black.copy(alpha = 0.44f))
+                .background(Color.Black.copy(alpha = 0.62f))
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null
@@ -213,20 +215,20 @@ internal fun Update11LegacySkinOverlay(
             modifier = Modifier
                 .align(Alignment.Center)
                 .safeDrawingPadding()
-                .padding(horizontal = 12.dp, vertical = 10.dp)
+                .padding(horizontal = 12.dp, vertical = if (isWideLandscape) 6.dp else 10.dp)
                 .widthIn(max = if (isWideLandscape) 780.dp else 440.dp)
                 .fillMaxWidth()
-                .heightIn(max = if (isWideLandscape) 370.dp else 560.dp)
+                .heightIn(max = if (isWideLandscape) 342.dp else 560.dp)
                 .clip(outerShape)
-                .background(Brush.verticalGradient(listOf(Color(0xF60F131E), Color(0xFA080A10))))
+                .background(Brush.verticalGradient(listOf(Color(0xFF0E121D), Color(0xFF080A11))))
                 .border(
                     width = 1.6.dp,
                     brush = Brush.horizontalGradient(listOf(primaryAccent, secondaryAccent)),
                     shape = outerShape
                 )
                 .pointerInput(Unit) { detectTapGestures { /* shield */ } }
-                .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+                .padding(horizontal = 12.dp, vertical = if (isWideLandscape) 8.dp else 12.dp),
+            verticalArrangement = Arrangement.spacedBy(if (isWideLandscape) 6.dp else 8.dp)
         ) {
             // Top Bar (Home, Settings, Games, Power + Brand Badge + Perf Suite Trigger)
             Row(
@@ -296,6 +298,19 @@ internal fun Update11LegacySkinOverlay(
                 }
             }
 
+            if (showFrameDropBanner) {
+                Box(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentAlignment = Alignment.Center
+                ) {
+                    FrameDropAlertPill(
+                        riskLevel = overlayPerfState.frameDropRisk.level,
+                        onMitigateOneTap = callbacks.onApplyFrameDropMitigation,
+                        onSnooze = callbacks.onSnoozeFrameDropWarning
+                    )
+                }
+            }
+
             if (statusMessage != null) {
                 OverlayStatusPill(statusMessage, primaryAccent, tileShape)
             }
@@ -328,7 +343,10 @@ internal fun Update11LegacySkinOverlay(
                             secondaryAccent = secondaryAccent,
                             shape = tileShape,
                             callbacks = callbacks,
-                            modifier = Modifier.weight(0.42f)
+                            modifier = Modifier
+                                .weight(0.42f)
+                                .fillMaxHeight()
+                                .verticalScroll(rememberScrollState())
                         )
                         LegacyToolsGridPanel(
                             style = style,
@@ -342,7 +360,10 @@ internal fun Update11LegacySkinOverlay(
                             stopwatchSeconds = stopwatchSeconds,
                             isStopwatchRunning = isStopwatchRunning,
                             callbacks = callbacks,
-                            modifier = Modifier.weight(0.58f)
+                            modifier = Modifier
+                                .weight(0.58f)
+                                .fillMaxHeight()
+                                .verticalScroll(rememberScrollState())
                         )
                     }
                 } else {
@@ -567,8 +588,8 @@ private fun LegacyTelemetryAndSlidersCard(
             .clip(shape)
             .background(Color(0xFF10131E))
             .border(1.dp, CyberBorder, shape)
-            .padding(10.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text("CPU FREQUENCY", style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp), color = TextMuted)
@@ -679,10 +700,10 @@ private fun LegacyToolsGridPanel(
                                 .testTag(tile.testTag)
                                 .minimumInteractiveComponentSize()
                                 .clip(shape)
-                                .background(if (tile.active) tile.accent.copy(alpha = 0.2f) else Color(0xFF141824))
+                                .background(if (tile.active) tile.accent.copy(alpha = 0.22f).compositeOver(Color(0xFF141824)) else Color(0xFF141824))
                                 .border(1.dp, if (tile.active) tile.accent else CyberBorder, shape)
                                 .clickable { tile.onClick() }
-                                .padding(horizontal = 4.dp, vertical = 6.dp),
+                                .padding(horizontal = 4.dp, vertical = 5.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(3.dp)
                         ) {
@@ -706,10 +727,6 @@ private fun LegacyToolsGridPanel(
             EsportsStopwatchBar(stopwatchSeconds, isStopwatchRunning, primaryAccent, shape, callbacks.onToggleStopwatch, callbacks.onResetStopwatch)
         }
 
-        Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            Box(modifier = Modifier.weight(1f, fill = false)) {
-                EsportsQuickAppBar(shape = shape, callbacks = callbacks)
-            }
-        }
+        EsportsQuickAppBar(shape = shape, callbacks = callbacks)
     }
 }

@@ -218,6 +218,10 @@ fun GamePanelOverlayContent(
             }
         }
 
+        val showFrameDropBanner = overlayPerfState.frameDropRisk.bannerVisible &&
+            !showPerfSuite &&
+            activeSheet == ModeBActiveSheet.NONE
+
         when (settings.gamePanelStyle) {
             GamePanelStyle.GAMESPACE_COCKPIT -> {
                 GameSpaceCockpitOverlayContent(
@@ -245,6 +249,7 @@ fun GamePanelOverlayContent(
                     settings = settings,
                     telemetry = telemetry,
                     overlayPerfState = overlayPerfState,
+                    showFrameDropBanner = showFrameDropBanner,
                     brightnessFraction = brightnessFraction,
                     volumeFraction = volumeFraction,
                     autoBrightness = autoBrightness,
@@ -269,6 +274,7 @@ fun GamePanelOverlayContent(
                     settings = settings,
                     telemetry = telemetry,
                     overlayPerfState = overlayPerfState,
+                    showFrameDropBanner = showFrameDropBanner,
                     brightnessFraction = brightnessFraction,
                     volumeFraction = volumeFraction,
                     stopwatchSeconds = stopwatchSeconds,
@@ -335,7 +341,7 @@ fun GamePanelOverlayContent(
             )
         }
 
-        if (overlayPerfState.frameDropRisk.bannerVisible) {
+        if (showFrameDropBanner && settings.gamePanelStyle == GamePanelStyle.GAMESPACE_COCKPIT) {
             FrameDropAlertPill(
                 riskLevel = overlayPerfState.frameDropRisk.level,
                 onMitigateOneTap = callbacks.onApplyFrameDropMitigation,

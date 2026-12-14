@@ -9,8 +9,10 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -73,6 +75,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
@@ -100,7 +103,7 @@ import com.example.ui.theme.TextSecondary
 import java.util.Locale
 
 private val DockCrimson = Color(0xFFFF1E3C)
-private val DockObsidian = Color(0xF50A0C12)
+private val DockObsidian = Color(0xFF0A0C12)
 private val DockCardDark = Color(0xFF12151F)
 
 internal data class DockToolTile(
@@ -126,6 +129,7 @@ internal fun Update11TacticalDockOverlay(
     settings: GameTurboSettings,
     telemetry: HardwareTelemetry,
     overlayPerfState: GamingOverlayPerfUiState,
+    showFrameDropBanner: Boolean = false,
     brightnessFraction: Float,
     volumeFraction: Float,
     autoBrightness: Boolean,
@@ -329,7 +333,7 @@ internal fun Update11TacticalDockOverlay(
             modifier = Modifier
                 .fillMaxSize()
                 .testTag("overlay_backdrop_scrim")
-                .background(Color.Black.copy(alpha = 0.36f))
+                .background(Color.Black.copy(alpha = 0.56f))
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null
@@ -362,6 +366,14 @@ internal fun Update11TacticalDockOverlay(
                 )
             }
 
+            if (showFrameDropBanner) {
+                FrameDropAlertPill(
+                    riskLevel = overlayPerfState.frameDropRisk.level,
+                    onMitigateOneTap = callbacks.onApplyFrameDropMitigation,
+                    onSnooze = callbacks.onSnoozeFrameDropWarning
+                )
+            }
+
             // Floating Top Telemetry & X-Mode Bar directly above the dock wings
             Update11TelemetryTopPill(
                 settings = settings,
@@ -374,11 +386,11 @@ internal fun Update11TacticalDockOverlay(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = if (isWideLandscape) 296.dp else 390.dp)
+                    .heightIn(max = if (isWideLandscape) 258.dp else 390.dp)
                     .clip(dockShape)
                     .background(
                         Brush.verticalGradient(
-                            listOf(Color(0xF511131D), DockObsidian, Color(0xFA07080D))
+                            listOf(Color(0xFF11131D), DockObsidian, Color(0xFF07080D))
                         )
                     )
                     .border(1.4.dp, DockCrimson.copy(alpha = 0.85f), dockShape)
@@ -391,7 +403,7 @@ internal fun Update11TacticalDockOverlay(
                             strokeWidth = 3.dp.toPx()
                         )
                     }
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                    .padding(horizontal = 10.dp, vertical = 7.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Column(
@@ -413,7 +425,9 @@ internal fun Update11TacticalDockOverlay(
 
                     if (isWideLandscape) {
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(IntrinsicSize.Max),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -425,7 +439,9 @@ internal fun Update11TacticalDockOverlay(
                                 onTogglePage = { coreToolsPage = (coreToolsPage + 1) % 2 },
                                 tiles = if (coreToolsPage == 0) corePage0 else corePage1,
                                 columns = 2,
-                                modifier = Modifier.weight(1.05f)
+                                modifier = Modifier
+                                    .weight(1.05f)
+                                    .fillMaxHeight()
                             )
 
                             // Center: TURBO X + BOOST XX% + Mode Switcher
@@ -435,7 +451,9 @@ internal fun Update11TacticalDockOverlay(
                                 onBoostRam = callbacks.onBoostRam,
                                 onToggleTurboX = callbacks.onToggleTurboX,
                                 onOpenPerfSuite = { onOpenPerfSuite(Update11PerfTab.COOLING) },
-                                modifier = Modifier.weight(0.9f)
+                                modifier = Modifier
+                                    .weight(0.9f)
+                                    .fillMaxHeight()
                             )
 
                             // Right: SYSTEM CONTROLS (Paginated 1/2, 2/2)
@@ -446,7 +464,9 @@ internal fun Update11TacticalDockOverlay(
                                 onTogglePage = { sysToolsPage = (sysToolsPage + 1) % 2 },
                                 tiles = if (sysToolsPage == 0) sysPage0 else sysPage1,
                                 columns = 3,
-                                modifier = Modifier.weight(1.35f)
+                                modifier = Modifier
+                                    .weight(1.35f)
+                                    .fillMaxHeight()
                             )
                         }
                     } else {
@@ -513,65 +533,79 @@ private fun Update11TelemetryTopPill(
     val pingStr = telemetry.pingMs?.let { "${it}ms" } ?: telemetry.networkType.ifBlank { "NET" }
     val batStr = if (telemetry.batteryPercent >= 0) "${telemetry.batteryPercent}%" else "N/A"
 
+    val pillShape = CutCornerShape(topStart = 12.dp, topEnd = 12.dp, bottomStart = 4.dp, bottomEnd = 4.dp)
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(CutCornerShape(topStart = 12.dp, topEnd = 12.dp, bottomStart = 4.dp, bottomEnd = 4.dp))
-            .background(Color(0xEA0C0E16))
-            .border(1.dp, DockCrimson.copy(alpha = 0.65f), CutCornerShape(topStart = 12.dp, topEnd = 12.dp, bottomStart = 4.dp, bottomEnd = 4.dp))
-            .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 8.dp, vertical = 4.dp),
+            .clip(pillShape)
+            .background(Color(0xFF0C0E16))
+            .border(1.dp, DockCrimson.copy(alpha = 0.65f), pillShape)
+            .padding(horizontal = 10.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(7.dp)
+        horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Text(fpsStr, style = MaterialTheme.typography.labelSmall.copy(fontFamily = RajdhaniFontFamily, fontWeight = FontWeight.Bold), color = DockCrimson)
-        Text("•", color = TextMuted, fontSize = 10.sp)
-        Text(tempStr, style = MaterialTheme.typography.labelSmall.copy(fontFamily = RajdhaniFontFamily, fontWeight = FontWeight.Bold), color = if (telemetry.batteryTempCelsius >= 40f) CyberAmber else TextPrimary)
-        Text("•", color = TextMuted, fontSize = 10.sp)
-        Text(pingStr, style = MaterialTheme.typography.labelSmall.copy(fontFamily = RajdhaniFontFamily, fontWeight = FontWeight.Bold), color = EmeraldBright)
-        Text("•", color = TextMuted, fontSize = 10.sp)
-        Text(cpuStr, style = MaterialTheme.typography.labelSmall.copy(fontFamily = RajdhaniFontFamily, fontWeight = FontWeight.Bold), color = ElectricCyan)
-        Text("•", color = TextMuted, fontSize = 10.sp)
-        Text("BAT $batStr", style = MaterialTheme.typography.labelSmall.copy(fontFamily = RajdhaniFontFamily, fontWeight = FontWeight.Bold), color = TextSecondary)
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .horizontalScroll(rememberScrollState()),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
+            Text(fpsStr, style = MaterialTheme.typography.labelSmall.copy(fontFamily = RajdhaniFontFamily, fontWeight = FontWeight.Bold), color = DockCrimson)
+            Text("•", color = TextMuted, fontSize = 10.sp)
+            Text(tempStr, style = MaterialTheme.typography.labelSmall.copy(fontFamily = RajdhaniFontFamily, fontWeight = FontWeight.Bold), color = if (telemetry.batteryTempCelsius >= 40f) CyberAmber else TextPrimary)
+            Text("•", color = TextMuted, fontSize = 10.sp)
+            Text(pingStr, style = MaterialTheme.typography.labelSmall.copy(fontFamily = RajdhaniFontFamily, fontWeight = FontWeight.Bold), color = EmeraldBright)
+            Text("•", color = TextMuted, fontSize = 10.sp)
+            Text(cpuStr, style = MaterialTheme.typography.labelSmall.copy(fontFamily = RajdhaniFontFamily, fontWeight = FontWeight.Bold), color = ElectricCyan)
+            Text("•", color = TextMuted, fontSize = 10.sp)
+            Text("BAT $batStr", style = MaterialTheme.typography.labelSmall.copy(fontFamily = RajdhaniFontFamily, fontWeight = FontWeight.Bold), color = TextSecondary)
+        }
 
-        Spacer(modifier = Modifier.width(4.dp))
+        Spacer(modifier = Modifier.width(8.dp))
 
-        CpuMode.entries.forEach { mode ->
-            val selected = settings.cpuMode == mode
-            Box(
+        Row(
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            CpuMode.entries.forEach { mode ->
+                val selected = settings.cpuMode == mode
+                Box(
+                    modifier = Modifier
+                        .testTag("overlay_cpu_${mode.name}")
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(if (selected) DockCrimson else Color(0xFF161A26))
+                        .border(0.8.dp, if (selected) Color(0xFFFF8899) else CyberBorder, RoundedCornerShape(6.dp))
+                        .clickable { onSelectCpuMode(mode) }
+                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                ) {
+                    Text(
+                        text = mode.compactChipLabel,
+                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = RajdhaniFontFamily, fontWeight = FontWeight.Bold, fontSize = 9.5.sp),
+                        color = Color.White
+                    )
+                }
+            }
+
+            Row(
                 modifier = Modifier
-                    .testTag("overlay_cpu_${mode.name}")
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(if (selected) DockCrimson else Color(0xFF161A26))
-                    .border(0.8.dp, if (selected) Color(0xFFFF8899) else CyberBorder, RoundedCornerShape(6.dp))
-                    .clickable { onSelectCpuMode(mode) }
-                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                    .testTag("perf_suite_trigger_chip")
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(DockCrimson.copy(alpha = 0.24f).compositeOver(Color(0xFF0C0E16)))
+                    .border(1.dp, DockCrimson, RoundedCornerShape(999.dp))
+                    .clickable { onOpenPerfSuite() }
+                    .padding(horizontal = 8.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(3.dp)
             ) {
+                Icon(Icons.Rounded.Tune, contentDescription = "7 Modes Perf Suite", tint = DockCrimson, modifier = Modifier.size(11.dp))
                 Text(
-                    text = mode.compactChipLabel,
+                    text = "7 MODES",
                     style = MaterialTheme.typography.labelSmall.copy(fontFamily = RajdhaniFontFamily, fontWeight = FontWeight.Bold, fontSize = 9.5.sp),
                     color = Color.White
                 )
             }
-        }
-
-        Row(
-            modifier = Modifier
-                .testTag("perf_suite_trigger_chip")
-                .clip(RoundedCornerShape(999.dp))
-                .background(DockCrimson.copy(alpha = 0.20f))
-                .border(1.dp, DockCrimson, RoundedCornerShape(999.dp))
-                .clickable { onOpenPerfSuite() }
-                .padding(horizontal = 8.dp, vertical = 2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(3.dp)
-        ) {
-            Icon(Icons.Rounded.Tune, contentDescription = "7 Modes Perf Suite", tint = DockCrimson, modifier = Modifier.size(11.dp))
-            Text(
-                text = "7 MODES",
-                style = MaterialTheme.typography.labelSmall.copy(fontFamily = RajdhaniFontFamily, fontWeight = FontWeight.Bold, fontSize = 9.5.sp),
-                color = Color.White
-            )
         }
     }
 }
@@ -592,7 +626,7 @@ private fun Update11CenterHub(
             .border(1.dp, DockCrimson.copy(alpha = 0.55f), CutCornerShape(10.dp))
             .padding(horizontal = 10.dp, vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+        verticalArrangement = Arrangement.SpaceBetween
     ) {
         Text(
             text = "TURBO X",
@@ -683,7 +717,7 @@ private fun Update11PaginatedToolSection(
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(10.dp))
-            .background(Color(0x99121520))
+            .background(Color(0xFF121520))
             .border(0.9.dp, CyberBorder.copy(alpha = 0.7f), RoundedCornerShape(10.dp))
             .padding(6.dp),
         verticalArrangement = Arrangement.spacedBy(5.dp)
@@ -730,7 +764,7 @@ private fun Update11PaginatedToolSection(
                             .testTag(tile.testTag)
                             .minimumInteractiveComponentSize()
                             .clip(RoundedCornerShape(8.dp))
-                            .background(if (tile.active) tile.accent.copy(alpha = 0.16f) else DockCardDark)
+                            .background(if (tile.active) tile.accent.copy(alpha = 0.22f).compositeOver(DockCardDark) else DockCardDark)
                             .border(1.dp, if (tile.active) tile.accent else CyberBorder.copy(alpha = 0.7f), RoundedCornerShape(8.dp))
                             .clickable { tile.onClick() }
                             .padding(horizontal = 3.dp, vertical = 4.dp),

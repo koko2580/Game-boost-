@@ -19,11 +19,14 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
+import android.os.PowerManager
 import com.example.data.CpuMode
 import com.example.data.DisplayModeOption
 import com.example.data.GameAudioEnhancer
 import com.example.data.GamePanelStyle
 import com.example.data.GameTurboSettings
+import com.example.data.GamingOverlayPerfController
+import com.example.data.GamingOverlayPerfUiState
 import com.example.data.HardwareTelemetry
 import com.example.data.InstalledAppInfo
 import com.example.viewmodel.GameTurboViewModel
@@ -2037,6 +2040,90 @@ class TurboXMatrixAndPerfTest {
             composeTestRule.runOnUiThread { currentStyle = skin }
             composeTestRule.waitForIdle()
             composeTestRule.onNodeWithTag("overlay_legacy_skin_${skin.name}").assertIsDisplayed()
+        }
+    }
+
+    @Test
+    @Config(sdk = [36], qualifiers = "w840dp-h360dp")
+    fun `landscape overlays keep frame drop banner non-overlapping and perf suite tabs unclipped`() {
+        var currentStyle by mutableStateOf(GamePanelStyle.X_MODE_DOCK)
+        val highRiskPerfState = GamingOverlayPerfUiState(
+            frameDropRisk = GamingOverlayPerfController.evaluateFrameDropRisk(
+                HardwareTelemetry(batteryTempCelsius = 42.7f, ramUsedPercent = 87),
+                PerformanceEngineStatus(thermalStatusCode = PowerManager.THERMAL_STATUS_SEVERE, thermalStatusLabel = "HIGH"),
+                GameTurboSettings(frameDropProtectionEnabled = true)
+            )
+        )
+
+        composeTestRule.setContent {
+            TurboGameXTheme {
+                GamePanelOverlayContent(
+                    settings = GameTurboSettings(
+                        gamePanelStyle = currentStyle,
+                        cpuMode = CpuMode.ACCELERATION,
+                        frameRateTarget = 60,
+                        lowRamOverlayMode = true
+                    ),
+                    telemetry = HardwareTelemetry(
+                        actualFps = 48,
+                        cpuFreqMHz = 1050,
+                        batteryTempCelsius = 42.7f,
+                        pingMs = 28,
+                        displayRefreshRateHz = 60,
+                        ramUsedPercent = 67
+                    ),
+                    overlayPerfState = highRiskPerfState,
+                    brightnessFraction = 0.8f,
+                    volumeFraction = 0.4f,
+                    autoBrightness = false,
+                    autoRotate = true,
+                    stopwatchSeconds = 0L,
+                    isStopwatchRunning = false,
+                    statusMessage = null,
+                    callbacks = testOverlayCallbacks()
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        // 1. In X_MODE_DOCK, FrameDropAlertPill sits cleanly above the telemetry bar (never overlapping top bar or dock)
+        val dockBannerBounds = composeTestRule.onNodeWithTag("frame_drop_alert_banner")
+            .assertIsDisplayed()
+            .fetchSemanticsNode().boundsInRoot
+        val perfTriggerBounds = composeTestRule.onNodeWithTag("perf_suite_trigger_chip")
+            .assertIsDisplayed()
+            .fetchSemanticsNode().boundsInRoot
+        assertTrue(
+            "Dock frame drop banner (${dockBannerBounds.bottom}) overlapped telemetry bar (${perfTriggerBounds.top})",
+            dockBannerBounds.bottom <= perfTriggerBounds.top + 1f
+        )
+
+        // 2. Opening Perf Suite hides the floating frame drop banner and wraps all 10 tabs cleanly without right-edge clipping
+        composeTestRule.onNodeWithTag("perf_suite_trigger_chip").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("perf_suite_sheet_root").assertIsDisplayed()
+        assertEquals(0, composeTestRule.onAllNodesWithTag("frame_drop_alert_banner").fetchSemanticsNodes().size)
+        composeTestRule.onNodeWithTag("perf_suite_tab_AUDIO_PRO").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("perf_suite_tab_STORAGE").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("perf_suite_close_btn").performClick()
+        composeTestRule.waitForIdle()
+
+        // 3. In ROG / Xiaomi / RedMagic skins, FrameDropAlertPill sits cleanly below the top navigation bar without colliding
+        listOf(GamePanelStyle.ROG_STYLE, GamePanelStyle.XIAOMI_STYLE, GamePanelStyle.REDMAGIC_STYLE).forEach { skin ->
+            composeTestRule.runOnUiThread { currentStyle = skin }
+            composeTestRule.waitForIdle()
+            val homeBounds = composeTestRule.onNodeWithTag("overlay_home")
+                .assertIsDisplayed()
+                .fetchSemanticsNode().boundsInRoot
+            val skinBannerBounds = composeTestRule.onNodeWithTag("frame_drop_alert_banner")
+                .assertIsDisplayed()
+                .fetchSemanticsNode().boundsInRoot
+            assertTrue(
+                "${skin.name} frame drop banner (${skinBannerBounds.top}) collided with top bar (${homeBounds.bottom})",
+                skinBannerBounds.top >= homeBounds.bottom - 1f
+            )
+            composeTestRule.onNodeWithTag("overlay_purge_boost_btn").performScrollTo().assertIsDisplayed()
+            composeTestRule.onNodeWithText("Browser").performScrollTo().assertIsDisplayed()
         }
     }
 

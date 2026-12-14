@@ -9,6 +9,8 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -53,6 +55,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -94,6 +97,7 @@ internal enum class Update11PerfTab(val label: String, val icon: ImageVector) {
     STORAGE("Storage", Icons.Rounded.Storage)
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun Update11PerfSuiteSheet(
     visible: Boolean,
@@ -116,6 +120,7 @@ internal fun Update11PerfSuiteSheet(
         String.format(Locale.US, "%.1f°C", telemetry.batteryTempCelsius)
     } else "N/A"
     val hzText = if (telemetry.displayRefreshRateHz > 0) "${telemetry.displayRefreshRateHz}Hz" else "N/A"
+    val sheetSurface = Color(0xFF0A0D16)
 
     Box(
         modifier = Modifier.fillMaxSize(),
@@ -124,7 +129,7 @@ internal fun Update11PerfSuiteSheet(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.62f))
+                .background(Color.Black.copy(alpha = 0.74f))
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null
@@ -133,13 +138,13 @@ internal fun Update11PerfSuiteSheet(
         Column(
             modifier = Modifier
                 .safeDrawingPadding()
-                .padding(horizontal = 14.dp, vertical = 12.dp)
+                .padding(horizontal = 14.dp, vertical = 10.dp)
                 .testTag("perf_suite_sheet_root")
-                .widthIn(max = 580.dp)
+                .widthIn(max = 600.dp)
                 .fillMaxWidth()
                 .heightIn(max = 460.dp)
                 .clip(RoundedCornerShape(18.dp))
-                .background(Color(0xF8090B12))
+                .background(sheetSurface)
                 .border(1.5.dp, accentColor, RoundedCornerShape(18.dp))
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
@@ -156,7 +161,7 @@ internal fun Update11PerfSuiteSheet(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "PERFORMANCE SUITE · 7 MODES",
+                        text = "PERFORMANCE SUITE • PRO MODES",
                         style = MaterialTheme.typography.titleSmall.copy(
                             fontFamily = RajdhaniFontFamily,
                             fontWeight = FontWeight.Bold,
@@ -182,12 +187,11 @@ internal fun Update11PerfSuiteSheet(
                 }
             }
 
-            // Tab Strip
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            // Wrapped Mode Chips (all modes visible cleanly without horizontal clipping)
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp)
             ) {
                 Update11PerfTab.entries.forEach { tab ->
                     val selected = tab == selectedTab
@@ -196,30 +200,35 @@ internal fun Update11PerfSuiteSheet(
                         (tab == Update11PerfTab.FPS_60 && settings.fps60StableEnabled) ||
                         (tab == Update11PerfTab.BOOST && settings.performanceBoostActive) ||
                         (tab == Update11PerfTab.DROP_GUARD && settings.frameDropProtectionEnabled)
+                    val chipBg = if (selected) {
+                        accentColor.copy(alpha = 0.20f).compositeOver(Color(0xFF131723))
+                    } else {
+                        Color(0xFF151926)
+                    }
                     Row(
                         modifier = Modifier
                             .testTag("perf_suite_tab_${tab.name}")
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(if (selected) accentColor.copy(alpha = 0.16f) else Color(0xFF151926))
+                            .clip(RoundedCornerShape(9.dp))
+                            .background(chipBg)
                             .border(
                                 width = if (selected) 1.3.dp else 0.9.dp,
                                 color = if (selected) accentColor else CyberBorder,
-                                shape = RoundedCornerShape(10.dp)
+                                shape = RoundedCornerShape(9.dp)
                             )
                             .clickable { onSelectTab(tab) }
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                            .padding(horizontal = 9.dp, vertical = 5.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Icon(
                             imageVector = tab.icon,
                             contentDescription = tab.label,
                             tint = if (selected) accentColor else ElectricCyan,
-                            modifier = Modifier.size(13.dp)
+                            modifier = Modifier.size(12.dp)
                         )
                         Text(
                             text = tab.label,
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold, fontSize = 10.5.sp),
                             color = if (selected) Color.White else TextSecondary,
                             maxLines = 1
                         )
@@ -601,12 +610,13 @@ private fun FpsOptTabContent(
                 CapabilityStatus.WARNING, CapabilityStatus.REQUIRES_SETTINGS -> CyberAmber
                 CapabilityStatus.UNSUPPORTED -> Color(0xFFFF5252)
             }
+            val selectedBg = accentColor.copy(alpha = 0.22f).compositeOver(Color(0xFF131723))
             Column(
                 modifier = Modifier
                     .weight(1f)
                     .testTag("fps_opt_tier_$tier")
                     .clip(RoundedCornerShape(10.dp))
-                    .background(if (selected) accentColor.copy(alpha = 0.2f) else Color(0xFF131723))
+                    .background(if (selected) selectedBg else Color(0xFF131723))
                     .border(1.dp, if (selected) accentColor else CyberBorder, RoundedCornerShape(10.dp))
                     .clickable { callbacks.onSelectFpsOptTarget(if (selected) 0 else tier) }
                     .padding(vertical = 8.dp, horizontal = 4.dp),
@@ -639,11 +649,12 @@ private fun HighFpsTabContent(
         listOf(60, 90, 120).forEach { hz ->
             val cap = overlayPerfState.highFpsStates[hz] ?: CapabilityStatus.UNSUPPORTED
             val active = settings.highFpsModeEnabled && settings.highFpsTargetHz == hz
+            val activeBg = accentColor.copy(alpha = 0.22f).compositeOver(Color(0xFF131723))
             Column(
                 modifier = Modifier
                     .weight(1f)
                     .clip(RoundedCornerShape(10.dp))
-                    .background(if (active) accentColor.copy(alpha = 0.22f) else Color(0xFF131723))
+                    .background(if (active) activeBg else Color(0xFF131723))
                     .border(1.dp, if (active) accentColor else CyberBorder, RoundedCornerShape(10.dp))
                     .clickable { callbacks.onConfigureHighFps(!active, hz) }
                     .padding(vertical = 10.dp),
