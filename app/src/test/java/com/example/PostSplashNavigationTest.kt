@@ -120,6 +120,7 @@ class PostSplashNavigationTest {
 
         // 2. Once prefsLoaded = true and splash finishes, PermissionsScreen onboarding MUST appear (never blank)
         composeTestRule.runOnUiThread { prefsLoaded = true }
+        composeTestRule.waitForIdle()
         composeTestRule.mainClock.advanceTimeBy(800L)
         composeTestRule.waitForIdle()
         assertFalse(showSplash)
@@ -129,15 +130,18 @@ class PostSplashNavigationTest {
 
         // 3. Offline state after splash must show NetworkGateOverlay even during onboarding
         composeTestRule.runOnUiThread { isNetworkConnected = false }
+        composeTestRule.waitForIdle()
         composeTestRule.mainClock.advanceTimeBy(300L)
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("retry_network_check_btn").assertIsDisplayed().performClick()
+        composeTestRule.waitForIdle()
         composeTestRule.mainClock.advanceTimeBy(300L)
         composeTestRule.waitForIdle()
         assertEquals(0, composeTestRule.onAllNodesWithTag("retry_network_check_btn").fetchSemanticsNodes().size)
 
         // 4. Completing onboarding transitions cleanly to LauncherHomeScreen
         composeTestRule.onNodeWithTag("skip_permissions_btn").performClick()
+        composeTestRule.waitForIdle()
         composeTestRule.mainClock.advanceTimeBy(350L)
         composeTestRule.waitForIdle()
         assertTrue(hasCompletedPermissionSetup)
