@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
@@ -58,33 +60,33 @@ internal fun ModeBCenterFramePassThroughLayer(
         val rxTop = w * rightRatio
         val rxBot = w * (rightRatio + 0.036f)
 
-        // Symmetrical neon-red center bevel framing lines
+        // Clean low-glare center bevel framing lines
         drawLine(
-            color = ModeBColors.PrimaryRed.copy(alpha = 0.28f),
+            color = ModeBColors.PrimaryRed.copy(alpha = 0.14f),
             start = Offset(lxTop, 0f),
             end = Offset(lxBot, h),
-            strokeWidth = 4.dp.toPx(),
+            strokeWidth = 3.dp.toPx(),
             cap = StrokeCap.Round
         )
         drawLine(
-            color = ModeBColors.PrimaryRed,
+            color = ModeBColors.PrimaryRed.copy(alpha = 0.62f),
             start = Offset(lxTop, 0f),
             end = Offset(lxBot, h),
-            strokeWidth = 1.6.dp.toPx(),
+            strokeWidth = 1.2.dp.toPx(),
             cap = StrokeCap.Round
         )
         drawLine(
-            color = ModeBColors.PrimaryRed.copy(alpha = 0.28f),
+            color = ModeBColors.PrimaryRed.copy(alpha = 0.14f),
             start = Offset(rxTop, 0f),
             end = Offset(rxBot, h),
-            strokeWidth = 4.dp.toPx(),
+            strokeWidth = 3.dp.toPx(),
             cap = StrokeCap.Round
         )
         drawLine(
-            color = ModeBColors.PrimaryRed,
+            color = ModeBColors.PrimaryRed.copy(alpha = 0.62f),
             start = Offset(rxTop, 0f),
             end = Offset(rxBot, h),
-            strokeWidth = 1.6.dp.toPx(),
+            strokeWidth = 1.2.dp.toPx(),
             cap = StrokeCap.Round
         )
     }
@@ -107,10 +109,11 @@ internal fun ModeBTopStatusStrip(
         modifier = modifier
             .testTag("overlay_center_top_status")
             .clip(RoundedCornerShape(999.dp))
-            .background(ModeBColors.PanelBackground.copy(alpha = 0.88f))
-            .border(0.9.dp, ModeBColors.PrimaryRed.copy(alpha = 0.65f), RoundedCornerShape(999.dp))
-            .padding(horizontal = 10.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+            .background(ModeBColors.PanelBackground.copy(alpha = 0.84f))
+            .border(0.8.dp, ModeBColors.PrimaryRed.copy(alpha = 0.42f), RoundedCornerShape(999.dp))
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 9.dp, vertical = 3.dp),
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         StatusBadgeText(batText, ModeBColors.SecondaryBlue)
@@ -154,7 +157,7 @@ internal fun ModeBBottomStatusArea(
     val brightText = if (autoBrightness) "AUTO" else "BRI ${(brightnessFraction * 100).toInt()}%"
 
     Column(
-        modifier = modifier,
+        modifier = modifier.padding(horizontal = 12.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
@@ -185,11 +188,12 @@ internal fun ModeBBottomStatusArea(
             modifier = Modifier
                 .testTag("overlay_center_bottom_status")
                 .clip(RoundedCornerShape(999.dp))
-                .background(ModeBColors.PanelBackground.copy(alpha = 0.90f))
-                .border(0.9.dp, ModeBColors.PrimaryRed.copy(alpha = 0.65f), RoundedCornerShape(999.dp))
-                .padding(horizontal = 8.dp, vertical = 3.dp),
+                .background(ModeBColors.PanelBackground.copy(alpha = 0.84f))
+                .border(0.8.dp, ModeBColors.PrimaryRed.copy(alpha = 0.42f), RoundedCornerShape(999.dp))
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 8.dp, vertical = 2.5.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp)
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             StatusBadgeText(clockLabel, ModeBColors.TextPrimary)
             StatusDividerDot()
@@ -243,11 +247,11 @@ private fun ModeBNoGameArmedPill(
         modifier = Modifier
             .testTag("overlay_no_game_armed")
             .clip(RoundedCornerShape(999.dp))
-            .background(ModeBColors.Background.copy(alpha = 0.88f))
-            .border(0.9.dp, ModeBColors.SecondaryBlue.copy(alpha = 0.65f), RoundedCornerShape(999.dp))
-            .padding(horizontal = 8.dp, vertical = 3.dp),
+            .background(ModeBColors.Background.copy(alpha = 0.80f))
+            .border(0.8.dp, ModeBColors.SubtleBorder, RoundedCornerShape(999.dp))
+            .padding(horizontal = 7.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
     ) {
         Icon(
             imageVector = Icons.Rounded.SportsEsports,

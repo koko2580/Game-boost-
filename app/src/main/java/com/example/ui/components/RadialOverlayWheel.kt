@@ -1,12 +1,7 @@
 package com.example.ui.components
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -45,7 +40,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -53,6 +53,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -79,6 +80,7 @@ import com.example.ui.theme.ObsidianVoid
 import com.example.ui.theme.RajdhaniFontFamily
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
+import kotlinx.coroutines.delay
 import java.util.Locale
 import kotlin.math.cos
 import kotlin.math.roundToInt
@@ -106,30 +108,46 @@ fun SmartFloatingTriggerPill(
         telemetry.batteryTempCelsius >= 36f -> CyberAmber
         else -> EmeraldBright
     }
-    val animatePulse = !settings.lowRamOverlayMode
-    val pulseAlpha = if (animatePulse) {
-        val transition = rememberInfiniteTransition(label = "pill_pulse")
-        transition.animateFloat(
-            initialValue = 0.55f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(900, easing = LinearEasing),
-                repeatMode = RepeatMode.Reverse
-            ),
-            label = "pill_dot_alpha"
-        ).value
-    } else 0.9f
+
+    var interactionTick by remember { mutableIntStateOf(0) }
+    var isStealthIdle by remember { mutableStateOf(false) }
+    LaunchedEffect(interactionTick) {
+        isStealthIdle = false
+        delay(3500L)
+        isStealthIdle = true
+    }
+    val idleTargetAlpha = if (isStealthIdle) {
+        when (style) {
+            FloatingPillStyle.EDGE_BLADE, FloatingPillStyle.DOT_RING -> 0.34f
+            else -> 0.44f
+        }
+    } else {
+        0.94f
+    }
+    val containerAlpha by animateFloatAsState(
+        targetValue = idleTargetAlpha,
+        animationSpec = tween(durationMillis = 450),
+        label = "pill_stealth_alpha"
+    )
 
     val gestureMod = modifier
+        .graphicsLayer { alpha = containerAlpha }
         .pointerInput(style) {
             detectDragGestures { change, dragAmount ->
                 change.consume()
+                interactionTick++
                 onDrag(dragAmount.x, dragAmount.y)
             }
         }
         .combinedClickable(
-            onClick = onPrimaryTap,
-            onLongClick = onOpenFullPanel
+            onClick = {
+                interactionTick++
+                onPrimaryTap()
+            },
+            onLongClick = {
+                interactionTick++
+                onOpenFullPanel()
+            }
         )
 
     when (style) {
@@ -141,26 +159,26 @@ fun SmartFloatingTriggerPill(
                     .clip(RoundedCornerShape(24.dp))
                     .background(
                         Brush.horizontalGradient(
-                            colors = listOf(ObsidianVoid.copy(alpha = 0.92f), MidnightSurface.copy(alpha = 0.94f))
+                            colors = listOf(ObsidianVoid.copy(alpha = 0.84f), MidnightSurface.copy(alpha = 0.86f))
                         )
                     )
-                    .border(1.2.dp, accentColor.copy(alpha = 0.85f), RoundedCornerShape(24.dp))
-                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                    .border(0.8.dp, accentColor.copy(alpha = 0.52f), RoundedCornerShape(24.dp))
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
             ) {
                 Box(
                     modifier = Modifier
-                        .size(8.dp)
+                        .size(7.dp)
                         .clip(CircleShape)
-                        .background(thermalColor.copy(alpha = pulseAlpha))
+                        .background(thermalColor.copy(alpha = 0.88f))
                 )
                 Text(
                     text = "${telemetry.actualFps} FPS",
                     style = MaterialTheme.typography.labelLarge.copy(
                         fontFamily = RajdhaniFontFamily,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 13.sp
+                        fontSize = 12.sp
                     ),
                     color = TextPrimary
                 )
@@ -168,15 +186,16 @@ fun SmartFloatingTriggerPill(
                     text = "${String.format(Locale.US, "%.0f", telemetry.batteryTempCelsius)}°C",
                     style = MaterialTheme.typography.labelSmall.copy(
                         fontFamily = RajdhaniFontFamily,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 11.sp
                     ),
                     color = thermalColor
                 )
                 Icon(
                     imageVector = Icons.Rounded.Bolt,
                     contentDescription = "Open Turbo Wheel",
-                    tint = accentColor,
-                    modifier = Modifier.size(15.dp)
+                    tint = accentColor.copy(alpha = 0.85f),
+                    modifier = Modifier.size(14.dp)
                 )
             }
         }
@@ -188,26 +207,28 @@ fun SmartFloatingTriggerPill(
                     .testTag("floating_pill_DUAL_SPEEDOMETER")
                     .minimumInteractiveComponentSize()
                     .clip(chipShape)
-                    .background(ObsidianVoid.copy(alpha = 0.90f))
-                    .border(1.2.dp, ElectricCyan.copy(alpha = 0.85f), chipShape)
-                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                    .background(ObsidianVoid.copy(alpha = 0.82f))
+                    .border(0.8.dp, ElectricCyan.copy(alpha = 0.52f), chipShape)
+                    .padding(horizontal = 9.dp, vertical = 5.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(7.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Text(
                     text = "${telemetry.actualFps}F",
                     style = MaterialTheme.typography.labelLarge.copy(
                         fontFamily = RajdhaniFontFamily,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp
                     ),
                     color = EmeraldBright
                 )
-                Box(modifier = Modifier.width(1.dp).height(14.dp).background(CyberBorder))
+                Box(modifier = Modifier.width(1.dp).height(12.dp).background(CyberBorder.copy(alpha = 0.6f)))
                 Text(
                     text = "${telemetry.cpuFreqMHz}",
                     style = MaterialTheme.typography.labelMedium.copy(
                         fontFamily = RajdhaniFontFamily,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 11.sp
                     ),
                     color = accentColor
                 )
@@ -217,30 +238,26 @@ fun SmartFloatingTriggerPill(
         FloatingPillStyle.EDGE_BLADE -> {
             val isLeft = layout == ControlPanelLayout.LEFT_EDGE_SWIPE || layout == ControlPanelLayout.LEFT_EDGE_MINIMAL
             val bladeShape = if (isLeft) {
-                RoundedCornerShape(topEnd = 14.dp, bottomEnd = 14.dp)
+                RoundedCornerShape(topEnd = 12.dp, bottomEnd = 12.dp)
             } else {
-                RoundedCornerShape(topStart = 14.dp, bottomStart = 14.dp)
+                RoundedCornerShape(topStart = 12.dp, bottomStart = 12.dp)
             }
             Box(
                 modifier = gestureMod
                     .testTag("floating_pill_EDGE_BLADE")
-                    .size(width = 24.dp, height = 74.dp)
+                    .size(width = 18.dp, height = 58.dp)
                     .clip(bladeShape)
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(accentColor.copy(alpha = 0.85f), MidnightSurface.copy(alpha = 0.95f), ElectricCyan.copy(alpha = 0.75f))
-                        )
-                    )
-                    .border(1.dp, Color.White.copy(alpha = 0.65f), bladeShape),
+                    .background(ObsidianVoid.copy(alpha = 0.76f))
+                    .border(0.8.dp, accentColor.copy(alpha = 0.55f), bladeShape),
                 contentAlignment = Alignment.Center
             ) {
-                Text(
-                    text = "X",
-                    style = MaterialTheme.typography.labelLarge.copy(
-                        fontFamily = RajdhaniFontFamily,
-                        fontWeight = FontWeight.Bold
-                    ),
-                    color = Color.White
+                Box(
+                    modifier = Modifier
+                        .align(if (isLeft) Alignment.CenterEnd else Alignment.CenterStart)
+                        .width(2.5.dp)
+                        .height(26.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(accentColor.copy(alpha = 0.82f))
                 )
             }
         }
@@ -254,17 +271,17 @@ fun SmartFloatingTriggerPill(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(34.dp)
+                        .size(28.dp)
                         .clip(CircleShape)
-                        .background(ObsidianVoid.copy(alpha = 0.82f))
-                        .border(2.dp, accentColor.copy(alpha = pulseAlpha), CircleShape),
+                        .background(ObsidianVoid.copy(alpha = 0.70f))
+                        .border(1.2.dp, accentColor.copy(alpha = 0.65f), CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(12.dp)
+                            .size(9.dp)
                             .clip(CircleShape)
-                            .background(thermalColor)
+                            .background(thermalColor.copy(alpha = 0.85f))
                     )
                 }
             }

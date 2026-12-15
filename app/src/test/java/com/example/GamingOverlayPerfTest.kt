@@ -290,6 +290,29 @@ class GamingOverlayPerfTest {
         val afterSnooze = GamingOverlayPerfController.evaluateFrameDropRisk(stressedTelemetry, stressedPerf, settings, now + 11 * 60_000L)
         assertTrue(afterSnooze.bannerVisible)
 
+        // Normal gaming temperatures/RAM (e.g. 42.4°C, 74% RAM) must NOT trigger distracting alert banner
+        val normalGamingRisk = GamingOverlayPerfController.evaluateFrameDropRisk(
+            HardwareTelemetry(batteryTempCelsius = 42.4f, ramUsedPercent = 74, supportedRefreshRates = listOf(60, 120)),
+            PerformanceEngineStatus(thermalStatusLabel = "MODERATE", thermalStatusCode = PowerManager.THERMAL_STATUS_MODERATE),
+            GameTurboSettings(frameDropProtectionEnabled = true),
+            now
+        )
+        assertFalse(normalGamingRisk.bannerVisible)
+
+        // Warm session with normal UI frame jitter (41.0°C, 75% RAM, 0.85f headroom, 14ms jitter) must stay quiet
+        val warmSessionRisk = GamingOverlayPerfController.evaluateFrameDropRisk(
+            HardwareTelemetry(batteryTempCelsius = 41.0f, ramUsedPercent = 75, supportedRefreshRates = listOf(60, 120)),
+            PerformanceEngineStatus(
+                thermalStatusLabel = "MODERATE",
+                thermalStatusCode = PowerManager.THERMAL_STATUS_MODERATE,
+                thermalHeadroomSeconds = 0.85f,
+                framePacingJitterMs = 14.0f
+            ),
+            GameTurboSettings(frameDropProtectionEnabled = true),
+            now
+        )
+        assertFalse(warmSessionRisk.bannerVisible)
+
         // Capability checks distinguish unsupported high-Hz vs supported vs app-pacing 30FPS
         assertEquals(CapabilityStatus.APP_PACING, GamingOverlayPerfController.evaluateFpsOptTierCapability(30, listOf(60)))
         assertEquals(CapabilityStatus.UNSUPPORTED, GamingOverlayPerfController.evaluateFpsOptTierCapability(120, listOf(60)))

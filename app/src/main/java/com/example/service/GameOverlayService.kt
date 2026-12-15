@@ -430,7 +430,6 @@ class GameOverlayService : Service() {
                         refreshLockStateFlow.value = restored
                         systemRefreshLockedByService = false
                         repo.updateSettings { it.copy(systemRefreshRestoreSnapshot = "") }
-                        showTransientStatus("Exited game • Default refresh restored")
                     }
                 } else if (fgPkg != null && fgPkg in settings.addedGamePackages) {
                     activeGamePkgForAssistant = fgPkg
@@ -484,8 +483,6 @@ class GameOverlayService : Service() {
                             cacheLimitIndex = settings.cacheLimitIndex
                         )
                     }
-                    val gameLabel = appLabelsByPackage[triggeredGame] ?: triggeredGame
-                    showTransientStatus("Auto-detected $gameLabel: Boost Active")
                 }
 
                 delay(1200L)
@@ -951,13 +948,6 @@ class GameOverlayService : Service() {
                             onUnlock = { callbacks.onToggleEdgeMistouchGuard(false) }
                         )
                     }
-                    if (overlayPerfState.frameDropRisk.bannerVisible) {
-                        FrameDropAlertPill(
-                            riskLevel = overlayPerfState.frameDropRisk.level,
-                            onMitigateOneTap = callbacks.onApplyFrameDropMitigation,
-                            onSnooze = callbacks.onSnoozeFrameDropWarning
-                        )
-                    }
                 }
             }
         }
@@ -1330,7 +1320,7 @@ class GameOverlayService : Service() {
                 WindowManager.LayoutParams.MATCH_PARENT,
                 WindowManager.LayoutParams.MATCH_PARENT,
                 overlayWindowType(),
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                 PixelFormat.TRANSLUCENT
             ).apply {
                 gravity = Gravity.CENTER
@@ -1360,7 +1350,7 @@ class GameOverlayService : Service() {
     private fun showTransientStatus(msg: String) {
         serviceScope.launch {
             statusMsgFlow.value = msg
-            delay(2200L)
+            delay(1500L)
             if (statusMsgFlow.value == msg) statusMsgFlow.value = null
         }
     }
@@ -2143,14 +2133,14 @@ private fun rememberServiceReactorPulse(lowRam: Boolean): Float {
     return if (!lowRam) {
         val inf = rememberInfiniteTransition(label = "service_modeb_reactor")
         val p by inf.animateFloat(
-            initialValue = 0.68f,
+            initialValue = 0.86f,
             targetValue = 1f,
-            animationSpec = infiniteRepeatable(tween(1300, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+            animationSpec = infiniteRepeatable(tween(2400, easing = FastOutSlowInEasing), RepeatMode.Reverse),
             label = "service_modeb_pulse"
         )
         p
     } else {
-        0.88f
+        0.92f
     }
 }
 
@@ -2178,16 +2168,6 @@ private fun PersistentHudPassThroughLayer(
             .fillMaxSize()
             .background(tint)
     ) {
-        val isWideLandscape = maxWidth >= 500.dp
-
-        if (isExpanded && isWideLandscape && settings.gamePanelStyle == GamePanelStyle.GAMESPACE_COCKPIT) {
-            ModeBCenterFramePassThroughLayer(
-                leftRatio = 0.26f,
-                rightRatio = 0.74f,
-                modifier = Modifier.fillMaxSize()
-            )
-        }
-
         CrosshairOverlay(
             style = settings.crosshairStyle,
             colorIndex = settings.crosshairColorIndex,
@@ -2205,55 +2185,49 @@ private fun PersistentHudPassThroughLayer(
             Box(
                 modifier = Modifier
                     .align(Alignment.Center)
-                    .size(118.dp)
+                    .size(110.dp)
                     .graphicsLayer(
                         scaleX = 1f + (settings.zoomScale - 1f) * 0.14f,
                         scaleY = 1f + (settings.zoomScale - 1f) * 0.14f
                     )
-                    .border(2.dp, ModeBColors.SecondaryBlue.copy(alpha = 0.85f), CircleShape)
-                    .background(ModeBColors.SecondaryBlue.copy(alpha = 0.10f), CircleShape),
+                    .border(1.dp, ModeBColors.SecondaryBlue.copy(alpha = 0.45f), CircleShape)
+                    .background(ModeBColors.SecondaryBlue.copy(alpha = 0.05f), CircleShape),
                 contentAlignment = Alignment.BottomCenter
             ) {
                 Text(
-                    text = "${settings.zoomScale}x SCOPE",
+                    text = "${settings.zoomScale}x",
                     style = MaterialTheme.typography.labelSmall,
-                    color = ModeBColors.SecondaryBlue,
-                    modifier = Modifier.padding(bottom = 8.dp)
+                    color = ModeBColors.SecondaryBlue.copy(alpha = 0.8f),
+                    modifier = Modifier.padding(bottom = 6.dp)
                 )
             }
         }
 
-        if (settings.esportsModeEnabled) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .border(2.dp, ModeBColors.PrimaryRed.copy(alpha = 0.45f))
-            )
-        }
-
         if (!isExpanded && (settings.activeInfoHud || settings.dataPanelVisible)) {
             val fpsStr = if (telemetry.actualFps > 0) "${telemetry.actualFps} FPS" else "N/A"
-            val cpuStr = if (telemetry.cpuFreqMHz > 0) "${telemetry.cpuFreqMHz} MHz" else "N/A"
-            val tempStr = if (telemetry.batteryTempCelsius > 0f) "${telemetry.batteryTempCelsius}°C" else "N/A"
-            Column(
+            val tempStr = if (telemetry.batteryTempCelsius > 0f) "${telemetry.batteryTempCelsius.toInt()}°C" else null
+            val pingStr = telemetry.pingMs?.let { "${it}ms" }
+            val summary = listOfNotNull(fpsStr, tempStr, pingStr).joinToString(" • ")
+            Row(
                 modifier = Modifier
                     .align(Alignment.TopStart)
-                    .padding(start = 16.dp, top = 42.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(ObsidianVoid.copy(alpha = 0.78f))
-                    .border(1.dp, CyberBorder, RoundedCornerShape(10.dp))
-                    .padding(horizontal = 10.dp, vertical = 6.dp)
+                    .safeDrawingPadding()
+                    .padding(start = 10.dp, top = 6.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(ObsidianVoid.copy(alpha = 0.52f))
+                    .border(0.7.dp, CyberBorder.copy(alpha = 0.45f), RoundedCornerShape(999.dp))
+                    .padding(horizontal = 9.dp, vertical = 3.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
                 Text(
-                    text = "$fpsStr • $cpuStr",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = EmeraldBright
-                )
-                Text(
-                    text = "RAM ${telemetry.ramUsedPercent}% • $tempStr" +
-                        (telemetry.pingMs?.let { " • ${it}ms" } ?: ""),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = TextSecondary
+                    text = summary,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontFamily = RajdhaniFontFamily,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 11.sp
+                    ),
+                    color = EmeraldBright.copy(alpha = 0.92f)
                 )
             }
         }
@@ -2264,16 +2238,21 @@ private fun PersistentHudPassThroughLayer(
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(end = 16.dp, top = 42.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(ObsidianVoid.copy(alpha = 0.8f))
-                    .border(1.dp, CyberAmber, RoundedCornerShape(10.dp))
-                    .padding(horizontal = 10.dp, vertical = 5.dp)
+                    .safeDrawingPadding()
+                    .padding(end = 10.dp, top = 6.dp)
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(ObsidianVoid.copy(alpha = 0.52f))
+                    .border(0.7.dp, CyberAmber.copy(alpha = 0.45f), RoundedCornerShape(999.dp))
+                    .padding(horizontal = 9.dp, vertical = 3.dp)
             ) {
                 Text(
                     text = String.format(Locale.US, "%02d:%02d", mins, secs),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = CyberAmber
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontFamily = RajdhaniFontFamily,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 11.sp
+                    ),
+                    color = CyberAmber.copy(alpha = 0.92f)
                 )
             }
         }

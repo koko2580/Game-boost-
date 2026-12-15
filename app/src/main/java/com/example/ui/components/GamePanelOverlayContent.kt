@@ -1,11 +1,5 @@
 package com.example.ui.components
 
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -50,7 +44,6 @@ import com.example.data.ScreenColorMode
 import com.example.data.StorageRamHealthSnapshot
 import com.example.data.SystemRefreshLockState
 import com.example.ui.theme.ElectricCyan
-import com.example.ui.theme.LocalTurboAccent
 import kotlin.math.roundToInt
 
 data class OverlayCallbacks(
@@ -141,7 +134,6 @@ fun GamePanelOverlayContent(
     activeGamePackage: String? = null,
     activeGameLabel: String? = null
 ) {
-    val palette = LocalTurboAccent.current
     val haptics = LocalHapticFeedback.current
     val panelAccent = ModeBColors.PrimaryRed
 
@@ -152,21 +144,6 @@ fun GamePanelOverlayContent(
     var keyL1Y by remember { mutableFloatStateOf(0f) }
     var keyR1X by remember { mutableFloatStateOf(70f) }
     var keyR1Y by remember { mutableFloatStateOf(0f) }
-
-    val esportsBorderAlpha = if (settings.esportsModeEnabled && !settings.lowRamOverlayMode) {
-        val inf = rememberInfiniteTransition(label = "esports_overlay_border")
-        val a by inf.animateFloat(
-            initialValue = 0.28f,
-            targetValue = 0.72f,
-            animationSpec = infiniteRepeatable(tween(1150, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-            label = "esports_border_alpha"
-        )
-        a
-    } else if (settings.esportsModeEnabled) {
-        0.55f
-    } else {
-        0f
-    }
 
     val screenTintColor = when (settings.screenColorMode) {
         ScreenColorMode.DEFAULT -> Color.Transparent
@@ -229,6 +206,7 @@ fun GamePanelOverlayContent(
                     settings = settings,
                     telemetry = telemetry,
                     overlayPerfState = overlayPerfState,
+                    showFrameDropBanner = showFrameDropBanner,
                     brightnessFraction = brightnessFraction,
                     volumeFraction = volumeFraction,
                     autoBrightness = autoBrightness,
@@ -331,26 +309,6 @@ fun GamePanelOverlayContent(
             ) {
                 Text("R1", style = MaterialTheme.typography.labelLarge, color = Color.White, fontWeight = FontWeight.Bold)
             }
-        }
-
-        if (esportsBorderAlpha > 0f) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .border(2.dp, palette.accent.copy(alpha = esportsBorderAlpha))
-            )
-        }
-
-        if (showFrameDropBanner && settings.gamePanelStyle == GamePanelStyle.GAMESPACE_COCKPIT) {
-            FrameDropAlertPill(
-                riskLevel = overlayPerfState.frameDropRisk.level,
-                onMitigateOneTap = callbacks.onApplyFrameDropMitigation,
-                onSnooze = callbacks.onSnoozeFrameDropWarning,
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .safeDrawingPadding()
-                    .padding(top = 34.dp)
-            )
         }
 
         when (activeSheet) {

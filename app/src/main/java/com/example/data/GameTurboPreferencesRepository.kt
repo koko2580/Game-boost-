@@ -382,7 +382,7 @@ class GameTurboPreferencesRepository(private val context: Context) {
             controlPanelLayout = enumOrDefault(prefs[Keys.CONTROL_PANEL_LAYOUT], ControlPanelLayout.RIGHT_EDGE_MENU),
             gamePanelStyle = resolveGamePanelStyle(prefs[Keys.GAME_PANEL_STYLE]),
             floatingPillStyle = enumOrDefault(prefs[Keys.FLOATING_PILL_STYLE], FloatingPillStyle.DYNAMIC_PILL),
-            radialOverlayWheelEnabled = prefs[Keys.RADIAL_OVERLAY_WHEEL] ?: true,
+            radialOverlayWheelEnabled = prefs[Keys.RADIAL_OVERLAY_WHEEL] ?: false,
             gyroParallaxEnabled = prefs[Keys.GYRO_PARALLAX_ENABLED] ?: true,
             notificationMuteMode = prefs[Keys.NOTIF_MUTE_MODE] ?: false,
             dndMode = prefs[Keys.DND_MODE] ?: false,

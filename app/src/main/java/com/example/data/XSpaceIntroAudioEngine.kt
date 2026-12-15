@@ -7,9 +7,10 @@ import android.media.AudioManager
 import android.media.AudioTrack
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import kotlin.math.PI
 import kotlin.math.exp
 import kotlin.math.sin
@@ -25,9 +26,10 @@ import kotlin.math.tanh
  *  5. Suction / vortex Doppler swirl (2.08s - 2.95s)
  *  6. Final warp transition impact & crystal tail (2.92s - 3.35s)
  *
- * Uses zero external asset dependencies, runs synthesis off the UI thread,
+ * Uses zero external asset dependencies, runs synthesis and AudioTrack IPC off the UI thread,
  * honors user mute preference and device STREAM_MUSIC volume, and cleans up safely.
  */
+@OptIn(ExperimentalCoroutinesApi::class)
 class XSpaceIntroAudioEngine(private val context: Context) {
 
     companion object {
@@ -187,13 +189,16 @@ class XSpaceIntroAudioEngine(private val context: Context) {
         }
     }
 
+    private val audioDispatcher = Dispatchers.IO.limitedParallelism(1)
+    private val audioScope = CoroutineScope(SupervisorJob() + audioDispatcher)
+
     private var audioTrack: AudioTrack? = null
     private var prepJob: Job? = null
     private var prepared = false
-    private var isMuted = false
-    private var isPaused = false
-    private var isReleased = false
-    private var lastProgress = 0f
+    @Volatile private var isMuted = false
+    @Volatile private var isPaused = false
+    @Volatile private var isReleased = false
+    @Volatile private var lastProgress = 0f
 
     fun start(
         scope: CoroutineScope,
@@ -203,32 +208,37 @@ class XSpaceIntroAudioEngine(private val context: Context) {
         isReleased = false
         isMuted = initialMuted
         lastProgress = startProgress.coerceIn(0f, 1f)
-        if (isMuted || !hasAudibleDeviceVolume()) {
-            return
+        if (isMuted) return
+        audioScope.launch {
+            if (isReleased || isMuted || !hasAudibleDeviceVolume()) return@launch
+            ensurePreparedAndPlayOnAudioThread(lastProgress)
         }
-        ensurePreparedAndPlay(scope, lastProgress)
     }
 
     fun setMuted(muted: Boolean, scope: CoroutineScope, currentProgress: Float) {
         isMuted = muted
         lastProgress = currentProgress.coerceIn(0f, 1f)
-        if (muted) {
-            runCatching {
-                audioTrack?.apply {
-                    setVolume(0f)
-                    if (playState == AudioTrack.PLAYSTATE_PLAYING) pause()
+        audioScope.launch {
+            if (muted) {
+                runCatching {
+                    audioTrack?.apply {
+                        setVolume(0f)
+                        if (playState == AudioTrack.PLAYSTATE_PLAYING) pause()
+                    }
                 }
+            } else if (!isPaused && !isReleased && hasAudibleDeviceVolume()) {
+                ensurePreparedAndPlayOnAudioThread(lastProgress)
             }
-        } else if (!isPaused && !isReleased && hasAudibleDeviceVolume()) {
-            ensurePreparedAndPlay(scope, lastProgress)
         }
     }
 
     fun pause() {
         isPaused = true
-        runCatching {
-            audioTrack?.apply {
-                if (playState == AudioTrack.PLAYSTATE_PLAYING) pause()
+        audioScope.launch {
+            runCatching {
+                audioTrack?.apply {
+                    if (playState == AudioTrack.PLAYSTATE_PLAYING) pause()
+                }
             }
         }
     }
@@ -236,8 +246,11 @@ class XSpaceIntroAudioEngine(private val context: Context) {
     fun resume(scope: CoroutineScope, currentProgress: Float) {
         isPaused = false
         lastProgress = currentProgress.coerceIn(0f, 1f)
-        if (!isMuted && !isReleased && hasAudibleDeviceVolume()) {
-            ensurePreparedAndPlay(scope, lastProgress)
+        if (isMuted || isReleased) return
+        audioScope.launch {
+            if (!isMuted && !isPaused && !isReleased && hasAudibleDeviceVolume()) {
+                ensurePreparedAndPlayOnAudioThread(lastProgress)
+            }
         }
     }
 
@@ -245,15 +258,17 @@ class XSpaceIntroAudioEngine(private val context: Context) {
         isReleased = true
         prepJob?.cancel()
         prepJob = null
-        runCatching {
-            audioTrack?.apply {
-                if (playState == AudioTrack.PLAYSTATE_PLAYING) stop()
-                flush()
-                release()
+        audioScope.launch {
+            runCatching {
+                audioTrack?.apply {
+                    if (playState == AudioTrack.PLAYSTATE_PLAYING) stop()
+                    flush()
+                    release()
+                }
             }
+            audioTrack = null
+            prepared = false
         }
-        audioTrack = null
-        prepared = false
     }
 
     private fun hasAudibleDeviceVolume(): Boolean {
@@ -263,7 +278,7 @@ class XSpaceIntroAudioEngine(private val context: Context) {
         }.getOrDefault(true)
     }
 
-    private fun ensurePreparedAndPlay(scope: CoroutineScope, progress: Float) {
+    private fun ensurePreparedAndPlayOnAudioThread(progress: Float) {
         val existing = audioTrack
         if (prepared && existing != null) {
             playTrackFromProgress(existing, progress)
@@ -271,10 +286,8 @@ class XSpaceIntroAudioEngine(private val context: Context) {
         }
         if (prepJob?.isActive == true) return
 
-        prepJob = scope.launch {
-            val pcm = withContext(Dispatchers.Default) {
-                synthesizeSoundscapePcm()
-            }
+        prepJob = audioScope.launch {
+            val pcm = synthesizeSoundscapePcm()
             if (isReleased || isMuted || isPaused) return@launch
             runCatching {
                 val byteCount = pcm.size * 2

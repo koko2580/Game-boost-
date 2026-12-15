@@ -148,6 +148,7 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
 
     private val _statusMessage = MutableStateFlow<String?>(null)
     val statusMessage: StateFlow<String?> = _statusMessage.asStateFlow()
+    private var statusDismissJob: Job? = null
 
     private val _sessionHistory = MutableStateFlow<List<GameSessionRecord>>(emptyList())
     val sessionHistory: StateFlow<List<GameSessionRecord>> = _sessionHistory.asStateFlow()
@@ -256,8 +257,8 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
                 ),
                 hardwareApplied = false
             )
-            val decodedProfiles = PerGameEngineProfile.decodeMap(loaded.perGameProfilesJson)
-            val (lockResult, refreshState) = withContext(Dispatchers.IO) {
+            val (decodedProfiles, lockResult, refreshState) = withContext(Dispatchers.IO) {
+                val decoded = PerGameEngineProfile.decodeMap(loaded.perGameProfilesJson)
                 val lockPair = if (loaded.wifiLowLatencyLockEnabled) {
                     hyperPerfEngine.setWifiLowLatencyLock(true)
                 } else {
@@ -267,7 +268,7 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
                     lockEnabled = loaded.systemRefreshLockEnabled,
                     targetHz = loaded.systemRefreshTargetHz
                 )
-                lockPair to refresh
+                Triple(decoded, lockPair, refresh)
             }
             val (lockHeld, lockLabel) = lockResult
             _hyperPerfState.value = _hyperPerfState.value.copy(
@@ -2250,6 +2251,7 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun openInAppOverlay() {
         hardware.audioEnhancer.pulseHaptic(false)
+        _statusMessage.value = null
         overlayPerfController.refreshDiagnostics(
             settings = settings.value,
             telemetry = _telemetry.value,
@@ -2483,8 +2485,7 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
         }
         val ctx = getApplication<Application>()
         if (!hardware.checkPermissions().overlayGranted) {
-            showStatus("Grant 'Allow floating windows' permission for system overlay")
-            _isInAppOverlayOpen.value = true
+            openInAppOverlay()
             return
         }
         val intent = Intent(ctx, GameOverlayService::class.java)
@@ -2725,9 +2726,17 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun showStatus(message: String) {
         _statusMessage.value = message
+        statusDismissJob?.cancel()
+        statusDismissJob = viewModelScope.launch {
+            delay(2600L)
+            if (_statusMessage.value == message) {
+                _statusMessage.value = null
+            }
+        }
     }
 
     fun clearStatus() {
+        statusDismissJob?.cancel()
         _statusMessage.value = null
     }
 

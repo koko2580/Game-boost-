@@ -56,6 +56,7 @@ internal fun GameSpaceCockpitOverlayContent(
     settings: GameTurboSettings,
     telemetry: HardwareTelemetry,
     overlayPerfState: GamingOverlayPerfUiState,
+    showFrameDropBanner: Boolean = false,
     brightnessFraction: Float,
     volumeFraction: Float,
     autoBrightness: Boolean,
@@ -86,14 +87,14 @@ internal fun GameSpaceCockpitOverlayContent(
     val reactorPulse = if (!settings.lowRamOverlayMode) {
         val inf = rememberInfiniteTransition(label = "modeb_reactor_pulse")
         val p by inf.animateFloat(
-            initialValue = 0.68f,
+            initialValue = 0.86f,
             targetValue = 1f,
-            animationSpec = infiniteRepeatable(tween(1300, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+            animationSpec = infiniteRepeatable(tween(2400, easing = FastOutSlowInEasing), RepeatMode.Reverse),
             label = "modeb_pulse_alpha"
         )
         p
     } else {
-        0.88f
+        0.92f
     }
 
     var leftTab by remember { mutableIntStateOf(0) }
@@ -105,13 +106,6 @@ internal fun GameSpaceCockpitOverlayContent(
             .fillMaxSize()
     ) {
         if (isWideLandscape) {
-            // Symmetrical glowing neon-red geometric side rails framing open center gameplay
-            ModeBCenterFramePassThroughLayer(
-                leftRatio = 0.26f,
-                rightRatio = 0.74f,
-                modifier = Modifier.fillMaxSize()
-            )
-
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -145,7 +139,7 @@ internal fun GameSpaceCockpitOverlayContent(
                         .align(Alignment.Center)
                         .fillMaxWidth(0.48f)
                         .fillMaxHeight()
-                        .padding(horizontal = 6.dp, vertical = 6.dp)
+                        .padding(horizontal = 14.dp, vertical = 6.dp)
                 ) {
                     Column(
                         modifier = Modifier.align(Alignment.TopCenter),
@@ -156,6 +150,13 @@ internal fun GameSpaceCockpitOverlayContent(
                             settings = settings,
                             telemetry = telemetry
                         )
+                        if (showFrameDropBanner) {
+                            FrameDropAlertPill(
+                                riskLevel = overlayPerfState.frameDropRisk.level,
+                                onMitigateOneTap = callbacks.onApplyFrameDropMitigation,
+                                onSnooze = callbacks.onSnoozeFrameDropWarning
+                            )
+                        }
                         if (settings.edgeMistouchGuard) {
                             ModeBTouchLockBadge(
                                 onUnlock = { callbacks.onToggleEdgeMistouchGuard(false) }
@@ -217,6 +218,14 @@ internal fun GameSpaceCockpitOverlayContent(
                     telemetry = telemetry,
                     modifier = Modifier.align(Alignment.CenterHorizontally)
                 )
+                if (showFrameDropBanner) {
+                    FrameDropAlertPill(
+                        riskLevel = overlayPerfState.frameDropRisk.level,
+                        onMitigateOneTap = callbacks.onApplyFrameDropMitigation,
+                        onSnooze = callbacks.onSnoozeFrameDropWarning,
+                        modifier = Modifier.align(Alignment.CenterHorizontally)
+                    )
+                }
 
                 Spacer(modifier = Modifier.weight(1f))
 

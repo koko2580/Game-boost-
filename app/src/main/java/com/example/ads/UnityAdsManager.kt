@@ -30,6 +30,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -53,10 +54,14 @@ import com.unity3d.ads.UnityAdsShowOptions
 import com.unity3d.services.banners.BannerErrorInfo
 import com.unity3d.services.banners.BannerView
 import com.unity3d.services.banners.UnityBannerSize
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicBoolean
 
 object UnityAdUnitIds {
@@ -149,6 +154,7 @@ class UnityAdsManager(private val appContext: Context) {
     }
 
     private val mainHandler = Handler(Looper.getMainLooper())
+    private val bgScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private val gameId: String by lazy {
         runCatching { appContext.getString(R.string.unity_game_id).trim() }
@@ -236,7 +242,7 @@ class UnityAdsManager(private val appContext: Context) {
             return
         }
         val now = SystemClock.elapsedRealtime()
-        if (now < tlsBlockedUntilElapsedMs || !isNetworkAvailable()) {
+        if (now < tlsBlockedUntilElapsedMs) {
             _rewardedAdLoading.value = false
             return
         }
@@ -252,88 +258,104 @@ class UnityAdsManager(private val appContext: Context) {
 
         if (!isInitializing.compareAndSet(false, true)) return
 
-        val runOnMain = Runnable {
-            var handoffToAsyncSdkCallback = false
-            try {
-                if (!hasUsableWebView() || !runCatching { UnityAds.isSupported }.getOrDefault(false)) {
-                    _adHostHealthy.value = false
-                    tlsBlockedUntilElapsedMs = SystemClock.elapsedRealtime() + AdLoadPolicy.SSL_CIRCUIT_BREAKER_MS
+        bgScope.launch {
+            val networkOk = isNetworkAvailable()
+            if (!networkOk) {
+                isInitializing.set(false)
+                _rewardedAdLoading.value = false
+                return@launch
+            }
+            val webViewReady = hasUsableWebView() && runCatching { UnityAds.isSupported }.getOrDefault(false)
+            if (!webViewReady) {
+                isInitializing.set(false)
+                _adHostHealthy.value = false
+                tlsBlockedUntilElapsedMs = SystemClock.elapsedRealtime() + AdLoadPolicy.SSL_CIRCUIT_BREAKER_MS
+                _rewardedAdLoading.value = false
+                _rewardedAdError.value = "Ad services unavailable on this device."
+                return@launch
+            }
+
+            val startInitOnMain = Runnable {
+                var handoffToAsyncSdkCallback = false
+                try {
+                    if (isInitialized || UnityAds.isInitialized) {
+                        isInitialized = true
+                        isInitializing.set(false)
+                        _adHostHealthy.value = true
+                        _isSdkInitialized.value = true
+                        scheduleInitialAdLoads()
+                        return@Runnable
+                    }
+
+                    val initTimeoutGuard = Runnable {
+                        if (!isInitialized) {
+                            isInitializing.set(false)
+                        }
+                    }
+                    mainHandler.postDelayed(initTimeoutGuard, INIT_TIMEOUT_GUARD_MS)
+                    handoffToAsyncSdkCallback = true
+
+                    UnityAds.initialize(
+                        appContext,
+                        gameId,
+                        UnityAdUnitIds.isTestMode(),
+                        object : IUnityAdsInitializationListener {
+                            override fun onInitializationComplete() {
+                                mainHandler.removeCallbacks(initTimeoutGuard)
+                                isInitialized = true
+                                isInitializing.set(false)
+                                _adHostHealthy.value = true
+                                _isSdkInitialized.value = true
+                                if (BuildConfig.DEBUG) Log.d(TAG, "UnityAds initialized (testMode=${UnityAdUnitIds.isTestMode()})")
+                                scheduleInitialAdLoads()
+                            }
+
+                            override fun onInitializationFailed(
+                                error: UnityAds.UnityAdsInitializationError?,
+                                message: String?
+                            ) {
+                                mainHandler.removeCallbacks(initTimeoutGuard)
+                                isInitializing.set(false)
+                                val isSsl = AdLoadPolicy.isSslOrWebViewError(message)
+                                if (isSsl) {
+                                    markSslOrWebViewCircuitBreaker(message)
+                                } else {
+                                    _adHostHealthy.value = false
+                                    mainHandler.post {
+                                        _rewardedAdLoading.value = false
+                                        _rewardedAdError.value = AdLoadPolicy.sanitizeUserErrorMessage(
+                                            AdLoadPolicy.ERROR_CODE_INTERNAL,
+                                            message
+                                        )
+                                    }
+                                }
+                                if (BuildConfig.DEBUG) {
+                                    Log.w(TAG, "UnityAds init failed: $error ($message)")
+                                }
+                            }
+                        }
+                    )
+                } catch (t: Throwable) {
+                    handoffToAsyncSdkCallback = false
+                    if (BuildConfig.DEBUG) Log.e(TAG, "UnityAds init exception", t)
                     _rewardedAdLoading.value = false
-                    _rewardedAdError.value = "Ad services unavailable on this device."
-                    return@Runnable
-                }
-
-                if (UnityAds.isInitialized) {
-                    isInitialized = true
-                    isInitializing.set(false)
-                    _adHostHealthy.value = true
-                    _isSdkInitialized.value = true
-                    scheduleInitialAdLoads()
-                    return@Runnable
-                }
-
-                val initTimeoutGuard = Runnable {
-                    if (!isInitialized) {
+                } finally {
+                    if (!handoffToAsyncSdkCallback) {
                         isInitializing.set(false)
                     }
                 }
-                mainHandler.postDelayed(initTimeoutGuard, INIT_TIMEOUT_GUARD_MS)
-                handoffToAsyncSdkCallback = true
+            }
 
-                UnityAds.initialize(
-                    appContext,
-                    gameId,
-                    UnityAdUnitIds.isTestMode(),
-                    object : IUnityAdsInitializationListener {
-                        override fun onInitializationComplete() {
-                            mainHandler.removeCallbacks(initTimeoutGuard)
-                            isInitialized = true
-                            isInitializing.set(false)
-                            _adHostHealthy.value = true
-                            _isSdkInitialized.value = true
-                            if (BuildConfig.DEBUG) Log.d(TAG, "UnityAds initialized (testMode=${UnityAdUnitIds.isTestMode()})")
-                            scheduleInitialAdLoads()
-                        }
-
-                        override fun onInitializationFailed(
-                            error: UnityAds.UnityAdsInitializationError?,
-                            message: String?
-                        ) {
-                            mainHandler.removeCallbacks(initTimeoutGuard)
-                            isInitializing.set(false)
-                            val isSsl = AdLoadPolicy.isSslOrWebViewError(message)
-                            if (isSsl) {
-                                markSslOrWebViewCircuitBreaker(message)
-                            } else {
-                                _adHostHealthy.value = false
-                                mainHandler.post {
-                                    _rewardedAdLoading.value = false
-                                    _rewardedAdError.value = AdLoadPolicy.sanitizeUserErrorMessage(
-                                        AdLoadPolicy.ERROR_CODE_INTERNAL,
-                                        message
-                                    )
-                                }
-                            }
-                            if (BuildConfig.DEBUG) {
-                                Log.w(TAG, "UnityAds init failed: $error ($message)")
-                            }
-                        }
+            mainHandler.post {
+                if (userInitiated) {
+                    startInitOnMain.run()
+                } else {
+                    Looper.myQueue().addIdleHandler {
+                        startInitOnMain.run()
+                        false
                     }
-                )
-            } catch (t: Throwable) {
-                handoffToAsyncSdkCallback = false
-                if (BuildConfig.DEBUG) Log.e(TAG, "UnityAds init exception", t)
-                _rewardedAdLoading.value = false
-            } finally {
-                if (!handoffToAsyncSdkCallback) {
-                    isInitializing.set(false)
                 }
             }
-        }
-        if (Looper.myLooper() == Looper.getMainLooper()) {
-            runOnMain.run()
-        } else {
-            mainHandler.post(runOnMain)
         }
     }
 
@@ -870,7 +892,8 @@ fun UnityAdsBannerBar(
     LaunchedEffect(allowAdLoad, sdkReady, hostHealthy) {
         bannerStabilized = false
         if (allowAdLoad && sdkReady && hostHealthy) {
-            delay(900L)
+            delay(1600L)
+            withFrameNanos { }
             bannerStabilized = true
         }
     }
@@ -945,9 +968,12 @@ fun UnityAdsBannerBar(
             }
         }
 
+        val mainHandler = remember { Handler(Looper.getMainLooper()) }
         DisposableEffect(bannerView) {
             onDispose {
-                runCatching { bannerView.destroy() }
+                mainHandler.post {
+                    runCatching { bannerView.destroy() }
+                }
             }
         }
 

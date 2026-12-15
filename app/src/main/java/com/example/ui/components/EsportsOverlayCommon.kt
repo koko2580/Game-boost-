@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Forum
@@ -216,17 +217,19 @@ internal fun OverlayStatusPill(
     shape: Shape
 ) {
     Surface(
-        color = Color(0xFF131826),
+        color = Color(0xFF10141F),
         shape = shape,
+        shadowElevation = 6.dp,
         modifier = Modifier
-            .fillMaxWidth()
-            .border(1.dp, accent.copy(alpha = 0.7f), shape)
+            .widthIn(max = 420.dp)
+            .border(1.dp, accent.copy(alpha = 0.75f), shape)
     ) {
         Text(
             text = message,
             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
             color = accent,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
         )
@@ -314,36 +317,36 @@ internal fun FrameDropAlertPill(
     onSnooze: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val color = if (riskLevel == FrameDropRiskLevel.HIGH) Color(0xFFFF3D57) else CyberAmber
+    val color = if (riskLevel == FrameDropRiskLevel.HIGH) Color(0xFFE84A5F) else CyberAmber
     Row(
         modifier = modifier
             .testTag("frame_drop_alert_banner")
             .clip(RoundedCornerShape(999.dp))
-            .background(ObsidianVoid)
-            .border(1.2.dp, color, RoundedCornerShape(999.dp))
-            .padding(horizontal = 10.dp, vertical = 5.dp),
+            .background(ObsidianVoid.copy(alpha = 0.88f))
+            .border(0.9.dp, color.copy(alpha = 0.72f), RoundedCornerShape(999.dp))
+            .padding(horizontal = 9.dp, vertical = 3.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Icon(Icons.Rounded.WarningAmber, contentDescription = "Frame drop risk", tint = color, modifier = Modifier.size(15.dp))
+        Icon(Icons.Rounded.WarningAmber, contentDescription = "Frame drop risk", tint = color, modifier = Modifier.size(13.dp))
         Text(
             text = "Drop Risk: ${riskLevel.label} • Fix 1-Tap",
-            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold, fontSize = 10.sp),
             color = TextPrimary,
             modifier = Modifier
                 .clip(RoundedCornerShape(6.dp))
                 .clickable { onMitigateOneTap() }
-                .padding(horizontal = 3.dp, vertical = 2.dp)
+                .padding(horizontal = 3.dp, vertical = 1.dp)
                 .testTag("frame_drop_banner_open")
         )
         Text(
             text = "Snooze",
-            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold, fontSize = 10.sp),
             color = color,
             modifier = Modifier
                 .clip(RoundedCornerShape(6.dp))
                 .clickable { onSnooze() }
-                .padding(horizontal = 4.dp, vertical = 2.dp)
+                .padding(horizontal = 4.dp, vertical = 1.dp)
                 .testTag("frame_drop_banner_snooze")
         )
     }

@@ -60,7 +60,7 @@ import com.example.ui.theme.RajdhaniFontFamily
 
 internal object ModeBColors {
     val Background = Color(0xFF08080C)
-    val PanelBackground = Color(0xF0101117)
+    val PanelBackground = Color(0xFF0E1017)
     val CardBackground = Color(0xFF151722)
     val PrimaryRed = Color(0xFFFF1744)
     val CrimsonDeep = Color(0xFFB7092E)

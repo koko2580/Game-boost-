@@ -856,10 +856,10 @@ fun EdgeMistouchGuardOverlay(
                 .testTag("edge_guard_right")
         )
         Canvas(modifier = Modifier.fillMaxSize()) {
-            val bracketLen = 20.dp.toPx()
+            val bracketLen = 10.dp.toPx()
             val inset = 8.dp.toPx()
-            val stroke = 2.dp.toPx()
-            val color = accentColor.copy(alpha = 0.55f)
+            val stroke = 1.dp.toPx()
+            val color = accentColor.copy(alpha = 0.16f)
             // Top-left
             drawLine(color, Offset(inset, inset), Offset(inset + bracketLen, inset), stroke, cap = StrokeCap.Round)
             drawLine(color, Offset(inset, inset), Offset(inset, inset + bracketLen), stroke, cap = StrokeCap.Round)

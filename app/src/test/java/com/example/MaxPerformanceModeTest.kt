@@ -265,4 +265,30 @@ class MaxPerformanceModeTest {
         assertEquals(ActivityInfo.COLOR_MODE_DEFAULT, activity.window.colorMode)
         assertEquals(initialColorMode, activity.window.colorMode)
     }
+
+    @Test
+    @Config(sdk = [36])
+    fun `applyProfileAsync avoids forced displayModeId and refreshRate override on default 60Hz settings`() {
+        val controller = Robolectric.buildActivity(Activity::class.java).setup()
+        val activity = controller.get()
+        val engine = PerformanceTuningEngine(activity.applicationContext)
+
+        val status = runBlocking {
+            engine.applyProfileAsync(
+                settings = GameTurboSettings(
+                    cpuMode = CpuMode.BALANCED,
+                    frameRateTarget = 60,
+                    optimizeFramePacing = true,
+                    displayResolutionOpt = false
+                ),
+                supportedRates = listOf(60, 120),
+                activity = activity,
+                batteryPercent = 85
+            )
+        }
+
+        assertEquals(0, activity.window.attributes.preferredDisplayModeId)
+        assertEquals(0f, activity.window.attributes.preferredRefreshRate, 0.001f)
+        assertEquals(false, status.minimalPostProcessingActive)
+    }
 }

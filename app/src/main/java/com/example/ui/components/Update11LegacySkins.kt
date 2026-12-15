@@ -1,11 +1,5 @@
 package com.example.ui.components
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -27,6 +21,7 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CutCornerShape
@@ -45,6 +40,7 @@ import androidx.compose.material.icons.rounded.DataUsage
 import androidx.compose.material.icons.rounded.Gamepad
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.MonitorHeart
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.NetworkCheck
@@ -78,7 +74,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.compositeOver
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
@@ -204,7 +199,7 @@ internal fun Update11LegacySkinOverlay(
             modifier = Modifier
                 .fillMaxSize()
                 .testTag("overlay_backdrop_scrim")
-                .background(Color.Black.copy(alpha = 0.62f))
+                .background(Color.Transparent)
                 .clickable(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null
@@ -213,22 +208,22 @@ internal fun Update11LegacySkinOverlay(
 
         Column(
             modifier = Modifier
-                .align(Alignment.Center)
+                .align(Alignment.BottomCenter)
                 .safeDrawingPadding()
-                .padding(horizontal = 12.dp, vertical = if (isWideLandscape) 6.dp else 10.dp)
-                .widthIn(max = if (isWideLandscape) 780.dp else 440.dp)
+                .padding(horizontal = 14.dp, vertical = if (isWideLandscape) 4.dp else 10.dp)
+                .widthIn(max = if (isWideLandscape) 660.dp else 430.dp)
                 .fillMaxWidth()
-                .heightIn(max = if (isWideLandscape) 342.dp else 560.dp)
+                .heightIn(max = if (isWideLandscape) 248.dp else 390.dp)
                 .clip(outerShape)
-                .background(Brush.verticalGradient(listOf(Color(0xFF0E121D), Color(0xFF080A11))))
+                .background(Brush.verticalGradient(listOf(Color(0xF20E121D), Color(0xF5080A11))))
                 .border(
-                    width = 1.6.dp,
-                    brush = Brush.horizontalGradient(listOf(primaryAccent, secondaryAccent)),
+                    width = 1.1.dp,
+                    brush = Brush.horizontalGradient(listOf(primaryAccent.copy(alpha = 0.75f), secondaryAccent.copy(alpha = 0.75f))),
                     shape = outerShape
                 )
                 .pointerInput(Unit) { detectTapGestures { /* shield */ } }
-                .padding(horizontal = 12.dp, vertical = if (isWideLandscape) 8.dp else 12.dp),
-            verticalArrangement = Arrangement.spacedBy(if (isWideLandscape) 6.dp else 8.dp)
+                .padding(horizontal = 10.dp, vertical = if (isWideLandscape) 6.dp else 10.dp),
+            verticalArrangement = Arrangement.spacedBy(if (isWideLandscape) 4.dp else 7.dp)
         ) {
             // Top Bar (Home, Settings, Games, Power + Brand Badge + Perf Suite Trigger)
             Row(
@@ -244,18 +239,10 @@ internal fun Update11LegacySkinOverlay(
                 }
 
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (style == GamePanelStyle.REDMAGIC_STYLE && !settings.lowRamOverlayMode) {
-                        val inf = rememberInfiniteTransition(label = "redmagic_rotor")
-                        val rot by inf.animateFloat(
-                            initialValue = 0f,
-                            targetValue = 360f,
-                            animationSpec = infiniteRepeatable(tween(2600, easing = LinearEasing), RepeatMode.Restart),
-                            label = "rotor_deg"
-                        )
-                        Canvas(modifier = Modifier.size(22.dp).graphicsLayer { rotationZ = rot }) {
-                            drawCircle(secondaryAccent, radius = size.minDimension / 2f, style = androidx.compose.ui.graphics.drawscope.Stroke(1.5.dp.toPx()))
-                            drawLine(primaryAccent, start = center, end = center.copy(x = size.width), strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
-                            drawLine(secondaryAccent, start = center, end = center.copy(x = 0f), strokeWidth = 2.dp.toPx(), cap = StrokeCap.Round)
+                    if (style == GamePanelStyle.REDMAGIC_STYLE) {
+                        Canvas(modifier = Modifier.size(18.dp)) {
+                            drawCircle(secondaryAccent.copy(alpha = 0.75f), radius = size.minDimension / 2f, style = androidx.compose.ui.graphics.drawscope.Stroke(1.2.dp.toPx()))
+                            drawCircle(primaryAccent.copy(alpha = 0.85f), radius = 2.5.dp.toPx())
                         }
                     }
 
@@ -286,7 +273,7 @@ internal fun Update11LegacySkinOverlay(
                             .clip(tileShape)
                             .background(if (style == GamePanelStyle.XIAOMI_STYLE) Color(0xFF10242A) else primaryAccent)
                             .border(1.dp, if (style == GamePanelStyle.XIAOMI_STYLE) secondaryAccent else Color(0xFFFF8AA0), tileShape)
-                            .padding(horizontal = 10.dp, vertical = 5.dp)
+                            .padding(horizontal = 9.dp, vertical = 4.dp)
                     ) {
                         Text(
                             text = brandTitle,
@@ -295,6 +282,8 @@ internal fun Update11LegacySkinOverlay(
                             maxLines = 1
                         )
                     }
+
+                    LegacyNavIcon(Icons.Rounded.KeyboardArrowDown, "Hide", "overlay_hide_btn", tileShape, primaryAccent, callbacks.onMinimizeClick)
                 }
             }
 
@@ -311,13 +300,10 @@ internal fun Update11LegacySkinOverlay(
                 }
             }
 
-            if (statusMessage != null) {
-                OverlayStatusPill(statusMessage, primaryAccent, tileShape)
-            }
-
             // Skin-specific Top Mode Banner
             LegacyModeBanner(
                 style = style,
+                isWideLandscape = isWideLandscape,
                 settings = settings,
                 telemetry = telemetry,
                 primaryAccent = primaryAccent,
@@ -334,6 +320,7 @@ internal fun Update11LegacySkinOverlay(
                         modifier = bodyMod.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
+                        val leftScrollState = remember(style) { ScrollState(0) }
                         LegacyTelemetryAndSlidersCard(
                             settings = settings,
                             telemetry = telemetry,
@@ -346,10 +333,11 @@ internal fun Update11LegacySkinOverlay(
                             modifier = Modifier
                                 .weight(0.42f)
                                 .fillMaxHeight()
-                                .verticalScroll(rememberScrollState())
+                                .verticalScroll(leftScrollState)
                         )
                         LegacyToolsGridPanel(
                             style = style,
+                            isWideLandscape = true,
                             rightTab = rightTab,
                             onSelectTab = { rightTab = it },
                             tacticalTiles = tacticalTiles,
@@ -363,7 +351,6 @@ internal fun Update11LegacySkinOverlay(
                             modifier = Modifier
                                 .weight(0.58f)
                                 .fillMaxHeight()
-                                .verticalScroll(rememberScrollState())
                         )
                     }
                 } else {
@@ -386,6 +373,7 @@ internal fun Update11LegacySkinOverlay(
                         )
                         LegacyToolsGridPanel(
                             style = style,
+                            isWideLandscape = false,
                             rightTab = rightTab,
                             onSelectTab = { rightTab = it },
                             tacticalTiles = tacticalTiles,
@@ -404,6 +392,17 @@ internal fun Update11LegacySkinOverlay(
 
             bodyContent(Modifier.weight(1f))
         }
+
+        if (statusMessage != null) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .safeDrawingPadding()
+                    .padding(top = 6.dp)
+            ) {
+                OverlayStatusPill(statusMessage, primaryAccent, RoundedCornerShape(999.dp))
+            }
+        }
     }
 }
 
@@ -419,20 +418,21 @@ private fun LegacyNavIcon(
     Box(
         modifier = Modifier
             .testTag(tag)
-            .size(30.dp)
+            .size(28.dp)
             .clip(shape)
             .background(Color(0xFF141824))
             .border(1.dp, accent.copy(alpha = 0.6f), shape)
             .clickable { onClick() },
         contentAlignment = Alignment.Center
     ) {
-        Icon(icon, contentDescription = desc, tint = TextPrimary, modifier = Modifier.size(15.dp))
+        Icon(icon, contentDescription = desc, tint = TextPrimary, modifier = Modifier.size(14.dp))
     }
 }
 
 @Composable
 private fun LegacyModeBanner(
     style: GamePanelStyle,
+    isWideLandscape: Boolean,
     settings: GameTurboSettings,
     telemetry: HardwareTelemetry,
     primaryAccent: Color,
@@ -522,11 +522,15 @@ private fun LegacyModeBanner(
         else -> {
             val cpuStr = if (telemetry.cpuFreqMHz > 0) "${telemetry.cpuFreqMHz} MHz" else "N/A"
             val tempStr = if (telemetry.batteryTempCelsius > 0f) String.format(Locale.US, "%.1f°C FAN", telemetry.batteryTempCelsius) else "THERMAL N/A"
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (isWideLandscape) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     Row(
                         modifier = Modifier
-                            .weight(1f)
+                            .weight(1.35f)
                             .clip(shape)
                             .background(Color(0xFF131520))
                             .border(1.dp, primaryAccent, shape)
@@ -534,29 +538,88 @@ private fun LegacyModeBanner(
                                 val next = if (settings.cpuMode == CpuMode.MAX_PERFORMANCE) CpuMode.ACCELERATION else CpuMode.MAX_PERFORMANCE
                                 onSelectCpuMode(next)
                             }
-                            .padding(horizontal = 10.dp, vertical = 5.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween
+                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(if (settings.cpuMode == CpuMode.BALANCED) "BALANCE" else "DIABLO TURBO", style = MaterialTheme.typography.labelMedium.copy(fontFamily = RajdhaniFontFamily, fontWeight = FontWeight.Bold), color = primaryAccent)
                         Text(cpuStr, style = MaterialTheme.typography.labelSmall, color = TextPrimary)
                     }
                     Box(
                         modifier = Modifier
-                            .weight(0.75f)
+                            .weight(0.85f)
                             .testTag("overlay_ram_boost_pill")
                             .clip(shape)
                             .background(Color(0xFF0E1B24))
                             .border(1.dp, secondaryAccent, shape)
                             .clickable { onBoostRam() }
-                            .padding(vertical = 5.dp),
+                            .padding(vertical = 4.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Text("TURBO ${telemetry.ramUsedPercent}%", style = MaterialTheme.typography.labelMedium.copy(fontFamily = RajdhaniFontFamily, fontWeight = FontWeight.Bold), color = secondaryAccent)
                     }
+                    Text(
+                        tempStr,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = primaryAccent,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .weight(0.75f)
+                            .clip(shape)
+                            .background(Color(0x28FF1E42))
+                            .border(0.8.dp, primaryAccent.copy(alpha = 0.6f), shape)
+                            .padding(vertical = 4.dp)
+                    )
+                    Text(
+                        "${telemetry.displayRefreshRateHz}Hz",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = secondaryAccent,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .weight(0.45f)
+                            .clip(shape)
+                            .background(Color(0x2200E5FF))
+                            .border(0.8.dp, secondaryAccent.copy(alpha = 0.6f), shape)
+                            .padding(vertical = 4.dp)
+                    )
                 }
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(tempStr, style = MaterialTheme.typography.labelSmall, color = primaryAccent, textAlign = TextAlign.Center, modifier = Modifier.weight(1f).clip(shape).background(Color(0x28FF1E42)).border(0.8.dp, primaryAccent.copy(alpha = 0.6f), shape).padding(vertical = 2.dp))
-                    Text("${telemetry.displayRefreshRateHz}Hz", style = MaterialTheme.typography.labelSmall, color = secondaryAccent, textAlign = TextAlign.Center, modifier = Modifier.weight(1f).clip(shape).background(Color(0x2200E5FF)).border(0.8.dp, secondaryAccent.copy(alpha = 0.6f), shape).padding(vertical = 2.dp))
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(shape)
+                                .background(Color(0xFF131520))
+                                .border(1.dp, primaryAccent, shape)
+                                .clickable {
+                                    val next = if (settings.cpuMode == CpuMode.MAX_PERFORMANCE) CpuMode.ACCELERATION else CpuMode.MAX_PERFORMANCE
+                                    onSelectCpuMode(next)
+                                }
+                                .padding(horizontal = 10.dp, vertical = 5.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(if (settings.cpuMode == CpuMode.BALANCED) "BALANCE" else "DIABLO TURBO", style = MaterialTheme.typography.labelMedium.copy(fontFamily = RajdhaniFontFamily, fontWeight = FontWeight.Bold), color = primaryAccent)
+                            Text(cpuStr, style = MaterialTheme.typography.labelSmall, color = TextPrimary)
+                        }
+                        Box(
+                            modifier = Modifier
+                                .weight(0.75f)
+                                .testTag("overlay_ram_boost_pill")
+                                .clip(shape)
+                                .background(Color(0xFF0E1B24))
+                                .border(1.dp, secondaryAccent, shape)
+                                .clickable { onBoostRam() }
+                                .padding(vertical = 5.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text("TURBO ${telemetry.ramUsedPercent}%", style = MaterialTheme.typography.labelMedium.copy(fontFamily = RajdhaniFontFamily, fontWeight = FontWeight.Bold), color = secondaryAccent)
+                        }
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(tempStr, style = MaterialTheme.typography.labelSmall, color = primaryAccent, textAlign = TextAlign.Center, modifier = Modifier.weight(1f).clip(shape).background(Color(0x28FF1E42)).border(0.8.dp, primaryAccent.copy(alpha = 0.6f), shape).padding(vertical = 2.dp))
+                        Text("${telemetry.displayRefreshRateHz}Hz", style = MaterialTheme.typography.labelSmall, color = secondaryAccent, textAlign = TextAlign.Center, modifier = Modifier.weight(1f).clip(shape).background(Color(0x2200E5FF)).border(0.8.dp, secondaryAccent.copy(alpha = 0.6f), shape).padding(vertical = 2.dp))
+                    }
                 }
             }
         }
@@ -638,6 +701,7 @@ private fun LegacyTelemetryAndSlidersCard(
 @Composable
 private fun LegacyToolsGridPanel(
     style: GamePanelStyle,
+    isWideLandscape: Boolean,
     rightTab: Int,
     onSelectTab: (Int) -> Unit,
     tacticalTiles: List<DockToolTile>,
@@ -656,10 +720,11 @@ private fun LegacyToolsGridPanel(
         else -> "TACTICAL TOOLS" to "SYSTEM CONTROLS"
     }
     val shownTiles = if (rightTab == 0) tacticalTiles else systemTiles
+    val gridScrollState = remember(style) { ScrollState(0) }
 
     Column(
         modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+        verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
         Row(
             modifier = Modifier
@@ -690,7 +755,17 @@ private fun LegacyToolsGridPanel(
             }
         }
 
-        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Column(
+            modifier = if (isWideLandscape) {
+                Modifier
+                    .weight(1f, fill = false)
+                    .fillMaxWidth()
+                    .verticalScroll(gridScrollState)
+            } else {
+                Modifier.fillMaxWidth()
+            },
+            verticalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
             shownTiles.chunked(3).forEach { row ->
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     row.forEach { tile ->
@@ -721,12 +796,12 @@ private fun LegacyToolsGridPanel(
                     repeat(3 - row.size) { Spacer(modifier = Modifier.weight(1f)) }
                 }
             }
-        }
 
-        if (isStopwatchRunning || stopwatchSeconds > 0L) {
-            EsportsStopwatchBar(stopwatchSeconds, isStopwatchRunning, primaryAccent, shape, callbacks.onToggleStopwatch, callbacks.onResetStopwatch)
-        }
+            if (isStopwatchRunning || stopwatchSeconds > 0L) {
+                EsportsStopwatchBar(stopwatchSeconds, isStopwatchRunning, primaryAccent, shape, callbacks.onToggleStopwatch, callbacks.onResetStopwatch)
+            }
 
-        EsportsQuickAppBar(shape = shape, callbacks = callbacks)
+            EsportsQuickAppBar(shape = shape, callbacks = callbacks)
+        }
     }
 }

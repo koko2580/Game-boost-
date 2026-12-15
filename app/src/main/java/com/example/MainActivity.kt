@@ -5,6 +5,7 @@ import android.content.pm.ActivityInfo
 import android.graphics.Color as AndroidColor
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.view.Choreographer
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -45,6 +46,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -53,6 +55,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
@@ -192,11 +195,11 @@ class MainActivity : ComponentActivity() {
             val storageHealth by viewModel.storageRamHealth.collectAsStateWithLifecycle()
             val storageCleanState by viewModel.storageCleanState.collectAsStateWithLifecycle()
             val audioFxStatus by viewModel.audioFxStatus.collectAsStateWithLifecycle()
-            val hyperPerfState by viewModel.hyperPerfState.collectAsStateWithLifecycle()
             val activeTutorialModal by viewModel.activeTutorialModal.collectAsStateWithLifecycle()
             var activeProStudioTab by remember { mutableStateOf<ProToolkitStudioTab?>(null) }
             var autoWelcomeShownThisSession by remember { mutableStateOf(false) }
             var autoSpotlightShownThisSession by remember { mutableStateOf(false) }
+            var lastOrientationChangeElapsedMs by remember { mutableLongStateOf(0L) }
 
             val lifecycleOwner = LocalLifecycleOwner.current
             val isRobolectricEnv = Build.FINGERPRINT.equals("robolectric", ignoreCase = true)
@@ -250,6 +253,10 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
+            val maxSupportedHz = remember(telemetry.supportedRefreshRates) {
+                telemetry.supportedRefreshRates.maxOrNull() ?: 60
+            }
+
             // Apply real Window refresh rate, ADPF hint, unbuffered touch, GPU pipeline, orientation, brightness & immersive scaling
             LaunchedEffect(
                 prefsLoaded,
@@ -278,19 +285,28 @@ class MainActivity : ComponentActivity() {
                 settings.overlaySurfaceVoteEnabled,
                 settings.adpfContinuousGuardEnabled,
                 settings.systemRefreshTargetHz,
-                telemetry.supportedRefreshRates
+                maxSupportedHz
             ) {
                 if (!prefsLoaded || (showSplash && pendingRoute == null)) return@LaunchedEffect
-                delay(520L)
+                val elapsedSinceRotate = SystemClock.elapsedRealtime() - lastOrientationChangeElapsedMs
+                val settleDelayMs = if (elapsedSinceRotate in 0L..599L) {
+                    maxOf(520L, 620L - elapsedSinceRotate)
+                } else {
+                    520L
+                }
+                delay(settleDelayMs)
                 viewModel.syncWindowPerformance(this@MainActivity)
-                val maxSupportedHz = telemetry.supportedRefreshRates.maxOrNull() ?: 60
                 val rawVoteTarget = maxOf(settings.frameRateTarget, settings.systemRefreshTargetHz)
                 val voteTarget = if (maxSupportedHz > 60) rawVoteTarget.coerceAtMost(maxSupportedHz) else 60
-                viewModel.hardware.performanceEngine.applyViewFrameRateVote(
-                    view = window.decorView,
-                    targetHz = voteTarget,
-                    enabled = settings.overlaySurfaceVoteEnabled
-                )
+                window.decorView.post {
+                    if (!isFinishing && !isDestroyed) {
+                        viewModel.hardware.performanceEngine.applyViewFrameRateVote(
+                            view = window.decorView,
+                            targetHz = voteTarget,
+                            enabled = settings.overlaySurfaceVoteEnabled
+                        )
+                    }
+                }
             }
             LaunchedEffect(settings.lockBrightness, brightness) {
                 val targetBrightness = if (settings.lockBrightness) brightness else WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
@@ -322,6 +338,7 @@ class MainActivity : ComponentActivity() {
                                     else -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
                                 }
                                 if (requestedOrientation != targetOrientation) {
+                                    lastOrientationChangeElapsedMs = SystemClock.elapsedRealtime()
                                     requestedOrientation = targetOrientation
                                 }
                             }
@@ -332,13 +349,23 @@ class MainActivity : ComponentActivity() {
                                 val isXSpaceImmersive = currentRoute == ROUTE_X_SPACE_INTRO || currentRoute == ROUTE_X_GAME_SPACE || isOverlayOpen
                                 val shouldHide = settings.screenScalingWide || isXSpaceImmersive
                                 if (shouldHide != systemBarsHidden) {
-                                    delay(90L)
-                                    val controller = WindowCompat.getInsetsController(window, window.decorView)
-                                    controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-                                    if (shouldHide) {
-                                        controller.hide(WindowInsetsCompat.Type.systemBars())
+                                    val elapsedSinceRotate = SystemClock.elapsedRealtime() - lastOrientationChangeElapsedMs
+                                    val settleWaitMs = if (elapsedSinceRotate in 0L..449L) {
+                                        (450L - elapsedSinceRotate).coerceAtLeast(120L)
                                     } else {
-                                        controller.show(WindowInsetsCompat.Type.systemBars())
+                                        120L
+                                    }
+                                    delay(settleWaitMs)
+                                    window.decorView.post {
+                                        if (!isFinishing && !isDestroyed) {
+                                            val controller = WindowCompat.getInsetsController(window, window.decorView)
+                                            controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                                            if (shouldHide) {
+                                                controller.hide(WindowInsetsCompat.Type.systemBars())
+                                            } else {
+                                                controller.show(WindowInsetsCompat.Type.systemBars())
+                                            }
+                                        }
                                     }
                                     systemBarsHidden = shouldHide
                                 }
@@ -417,9 +444,13 @@ class MainActivity : ComponentActivity() {
                                 navHostContent = {
                             NavHost(
                                 navController = navController,
-                                startDestination = ROUTE_LAUNCHER
+                                startDestination = ROUTE_LAUNCHER,
+                                modifier = Modifier.graphicsLayer {
+                                    alpha = if (isOverlayOpen) 0f else 1f
+                                }
                             ) {
                         composable(ROUTE_LAUNCHER) {
+                            val hyperPerfState by viewModel.hyperPerfState.collectAsStateWithLifecycle()
                             LauncherHomeScreen(
                                 settings = settings,
                                 telemetry = telemetry,
@@ -427,7 +458,7 @@ class MainActivity : ComponentActivity() {
                                 addedGames = addedGames,
                                 sessionHistory = sessionHistory,
                                 remainingTurboSeconds = remainingTurboSeconds,
-                                statusMessage = statusMessage,
+                                statusMessage = if (isOverlayOpen) null else statusMessage,
                                 isOverlayServiceRunning = isOverlayServiceRunning,
                                 peekAppIcon = viewModel::peekAppIcon,
                                 loadAppIconAsync = viewModel::loadAppIconAsync,
@@ -479,7 +510,7 @@ class MainActivity : ComponentActivity() {
                                     navController.navigate(ROUTE_PLUGINS) { launchSingleTop = true }
                                 },
                                 lowRamMode = settings.lowRamOverlayMode || viewModel.isLowRamDevice,
-                                allowAdBanner = !showSplash && settings.hasCompletedPermissionSetup && isNetworkConnected
+                                allowAdBanner = !showSplash && settings.hasCompletedPermissionSetup && isNetworkConnected && !isOverlayOpen && launchingGameName == null && currentRoute == ROUTE_LAUNCHER
                             )
                         }
 
@@ -544,6 +575,7 @@ class MainActivity : ComponentActivity() {
                             enterTransition = { fadeIn(tween(340)) },
                             exitTransition = { fadeOut(tween(220)) }
                         ) {
+                            val hyperPerfState by viewModel.hyperPerfState.collectAsStateWithLifecycle()
                             LaunchedEffect(Unit) {
                                 viewModel.markXGameSpaceVisited()
                             }
@@ -559,7 +591,7 @@ class MainActivity : ComponentActivity() {
                                 autoBrightness = autoBrightness,
                                 autoRotate = autoRotate,
                                 isOverlayServiceRunning = isOverlayServiceRunning,
-                                statusMessage = statusMessage,
+                                statusMessage = if (isOverlayOpen) null else statusMessage,
                                 peekAppIcon = viewModel::peekAppIcon,
                                 loadAppIconAsync = viewModel::loadAppIconAsync,
                                 onBack = { navController.popBackStack() },
@@ -738,6 +770,7 @@ class MainActivity : ComponentActivity() {
                         }
 
                         composable(ROUTE_HYPER_PERF_LAB) {
+                            val hyperPerfState by viewModel.hyperPerfState.collectAsStateWithLifecycle()
                             HyperPerformanceLabScreen(
                                 settings = settings,
                                 telemetry = telemetry,
@@ -779,6 +812,7 @@ class MainActivity : ComponentActivity() {
                         }
 
                         composable(ROUTE_PLUGINS) {
+                            val hyperPerfState by viewModel.hyperPerfState.collectAsStateWithLifecycle()
                             LaunchedEffect(Unit) {
                                 viewModel.refreshStorageHealth()
                                 viewModel.refreshRamHogs()
@@ -842,9 +876,15 @@ class MainActivity : ComponentActivity() {
                             animationSpec = tween(180)
                         )
                     ) {
+                        val hyperPerfState by viewModel.hyperPerfState.collectAsStateWithLifecycle()
                         BackHandler(enabled = isOverlayOpen) {
                             viewModel.closeInAppOverlay()
                         }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(ObsidianVoid.copy(alpha = 0.94f))
+                        ) {
                         GamePanelOverlayContent(
                             settings = settings,
                             telemetry = telemetry,
@@ -963,6 +1003,7 @@ class MainActivity : ComponentActivity() {
                             activeGamePackage = settings.selectedGamePackage,
                             activeGameLabel = addedGames.find { it.packageName == settings.selectedGamePackage }?.appName
                         )
+                        }
                     }
 
                     // Cyber Warp Tunnel 0.6s Launch Animation Overlay (#10)

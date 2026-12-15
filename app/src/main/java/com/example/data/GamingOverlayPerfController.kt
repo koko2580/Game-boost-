@@ -635,14 +635,9 @@ class GamingOverlayPerfController(
             }
 
             val headroom = perfStatus.thermalHeadroomSeconds
-            if (headroom != null) {
-                if (headroom >= 0.95f) {
-                    score += 2
-                    reasons += "Low thermal headroom (${String.format(Locale.US, "%.2fx", headroom)})"
-                } else if (headroom >= 0.80f) {
-                    score += 1
-                    reasons += "Warming thermal headroom (${String.format(Locale.US, "%.2fx", headroom)})"
-                }
+            if (headroom != null && headroom >= 0.95f) {
+                score += 1
+                reasons += "Low thermal headroom (${String.format(Locale.US, "%.2fx", headroom)})"
             }
 
             if (telemetry.ramUsedPercent >= 86) {
@@ -658,9 +653,9 @@ class GamingOverlayPerfController(
                 reasons += "Android Battery Saver is limiting background/CPU clocks"
             }
 
-            if (perfStatus.framePacingJitterMs >= 8.0f) {
+            if (perfStatus.framePacingJitterMs >= 28.0f) {
                 score += 1
-                reasons += "UI frame jitter ${String.format(Locale.US, "%.1f", perfStatus.framePacingJitterMs)}ms"
+                reasons += "Severe frame jitter ${String.format(Locale.US, "%.1f", perfStatus.framePacingJitterMs)}ms"
             }
 
             val level = when {
@@ -675,7 +670,8 @@ class GamingOverlayPerfController(
             val snoozedMs = (settings.frameDropAlertSnoozedUntilMs - nowMs).coerceAtLeast(0L)
             val snoozedMins = ((snoozedMs + 59_999L) / 60_000L).toInt()
             val showBanner = settings.frameDropProtectionEnabled &&
-                level != FrameDropRiskLevel.LOW &&
+                level == FrameDropRiskLevel.HIGH &&
+                score >= 4 &&
                 nowMs >= settings.frameDropAlertSnoozedUntilMs
 
             return FrameDropRiskAssessment(

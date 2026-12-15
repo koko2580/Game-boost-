@@ -1981,6 +1981,7 @@ class TurboXMatrixAndPerfTest {
     fun `update 1_1 X_MODE_DOCK renders paginated tools quick control drawer and 7-mode perf suite`() {
         var currentStyle by mutableStateOf(GamePanelStyle.X_MODE_DOCK)
         var boosted = false
+        var minimized = false
         composeTestRule.setContent {
             TurboGameXTheme {
                 GamePanelOverlayContent(
@@ -2005,35 +2006,55 @@ class TurboXMatrixAndPerfTest {
                     isStopwatchRunning = false,
                     statusMessage = null,
                     callbacks = testOverlayCallbacks(
-                        onBoostRam = { boosted = true }
+                        onBoostRam = { boosted = true },
+                        onMinimizeClick = { minimized = true }
                     )
                 )
             }
         }
         composeTestRule.waitForIdle()
 
-        // Default Update 1.1 Dock renders and triggers Boost + Quick Control + Core Tools pagination + 7 Modes Perf Suite
-        composeTestRule.onNodeWithTag("overlay_update11_dock_root").assertIsDisplayed()
+        // Default Update 1.1 Dock renders compactly at bottom leaving upper gameplay open, plus Boost, Quick Control, Pagination & 7 Modes
+        val rootBounds = composeTestRule.onNodeWithTag("overlay_update11_dock_root")
+            .assertIsDisplayed()
+            .fetchSemanticsNode().boundsInRoot
+        val dockBounds = composeTestRule.onNodeWithTag("update11_dock_surface")
+            .assertIsDisplayed()
+            .fetchSemanticsNode().boundsInRoot
+        assertTrue(
+            "Dock (${dockBounds.top}) should stay compact in lower half of screen (${rootBounds.height})",
+            dockBounds.top >= rootBounds.height * 0.45f
+        )
+        assertTrue(
+            "Dock width (${dockBounds.width}) should remain narrower than full screen (${rootBounds.width})",
+            dockBounds.width < rootBounds.width * 0.90f
+        )
+
         composeTestRule.onNodeWithTag("overlay_ram_boost_pill").performClick()
         assertTrue(boosted)
 
         composeTestRule.onNodeWithTag("update11_quick_control_pill").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("update11_quick_control_drawer").assertIsDisplayed()
+        assertEquals(0, composeTestRule.onAllNodesWithText("CORE TOOLS").fetchSemanticsNodes().size)
         composeTestRule.onNodeWithTag("update11_quick_control_pill").performClick()
         composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithText("CORE TOOLS").assertIsDisplayed()
 
         composeTestRule.onAllNodesWithText("1/2 >")[0].performScrollTo().performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("overlay_tool_cooling").performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithTag("overlay_tool_120hz_fix").performScrollTo().assertIsDisplayed()
 
-        composeTestRule.onNodeWithTag("perf_suite_trigger_chip").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("perf_suite_trigger_chip").assertIsDisplayed().performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("perf_suite_sheet_root").assertIsDisplayed()
         composeTestRule.onNodeWithTag("perf_suite_close_btn").performClick()
         composeTestRule.waitForIdle()
         assertEquals(0, composeTestRule.onAllNodesWithTag("perf_suite_sheet_root").fetchSemanticsNodes().size)
+
+        composeTestRule.onNodeWithTag("overlay_hide_btn").assertIsDisplayed().performClick()
+        assertTrue(minimized)
 
         // Verify legacy Update 1.1 skins render cleanly too
         listOf(GamePanelStyle.ROG_STYLE, GamePanelStyle.XIAOMI_STYLE, GamePanelStyle.REDMAGIC_STYLE).forEach { skin ->
@@ -2047,6 +2068,7 @@ class TurboXMatrixAndPerfTest {
     @Config(sdk = [36], qualifiers = "w840dp-h360dp")
     fun `landscape overlays keep frame drop banner non-overlapping and perf suite tabs unclipped`() {
         var currentStyle by mutableStateOf(GamePanelStyle.X_MODE_DOCK)
+        var currentStatus by mutableStateOf<String?>(null)
         val highRiskPerfState = GamingOverlayPerfUiState(
             frameDropRisk = GamingOverlayPerfController.evaluateFrameDropRisk(
                 HardwareTelemetry(batteryTempCelsius = 42.7f, ramUsedPercent = 87),
@@ -2079,7 +2101,7 @@ class TurboXMatrixAndPerfTest {
                     autoRotate = true,
                     stopwatchSeconds = 0L,
                     isStopwatchRunning = false,
-                    statusMessage = null,
+                    statusMessage = currentStatus,
                     callbacks = testOverlayCallbacks()
                 )
             }
@@ -2110,7 +2132,10 @@ class TurboXMatrixAndPerfTest {
 
         // 3. In ROG / Xiaomi / RedMagic skins, FrameDropAlertPill sits cleanly below the top navigation bar without colliding
         listOf(GamePanelStyle.ROG_STYLE, GamePanelStyle.XIAOMI_STYLE, GamePanelStyle.REDMAGIC_STYLE).forEach { skin ->
-            composeTestRule.runOnUiThread { currentStyle = skin }
+            composeTestRule.runOnUiThread {
+                currentStyle = skin
+                currentStatus = if (skin == GamePanelStyle.REDMAGIC_STYLE) "Boosted! Freed 12 MB" else null
+            }
             composeTestRule.waitForIdle()
             val homeBounds = composeTestRule.onNodeWithTag("overlay_home")
                 .assertIsDisplayed()
@@ -2122,6 +2147,10 @@ class TurboXMatrixAndPerfTest {
                 "${skin.name} frame drop banner (${skinBannerBounds.top}) collided with top bar (${homeBounds.bottom})",
                 skinBannerBounds.top >= homeBounds.bottom - 1f
             )
+            if (skin == GamePanelStyle.REDMAGIC_STYLE) {
+                composeTestRule.onNodeWithText("ESPORTS PLUGINS").assertIsDisplayed()
+                composeTestRule.onNodeWithText("SYSTEM MATRIX").assertIsDisplayed()
+            }
             composeTestRule.onNodeWithTag("overlay_purge_boost_btn").performScrollTo().assertIsDisplayed()
             composeTestRule.onNodeWithText("Browser").performScrollTo().assertIsDisplayed()
         }

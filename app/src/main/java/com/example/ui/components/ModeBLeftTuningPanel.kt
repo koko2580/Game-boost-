@@ -97,20 +97,22 @@ internal fun ModeBLeftTuningPanel(
             }
             val topInnerX = size.width * 0.99f
             val botInnerX = size.width * 0.86f
-            val fillBrush = Brush.verticalGradient(listOf(ModeBColors.PanelBackground, ModeBColors.Background))
-            val glowStroke = 3.dp.toPx()
-            val coreStroke = 1.6.dp.toPx()
+            val fillBrush = Brush.verticalGradient(
+                listOf(ModeBColors.PanelBackground.copy(alpha = 0.95f), ModeBColors.Background.copy(alpha = 0.96f))
+            )
+            val glowStroke = 2.5.dp.toPx()
+            val coreStroke = 1.2.dp.toPx()
             onDrawBehind {
                 if (wingPath != null) {
                     drawPath(wingPath, brush = fillBrush)
                     drawLine(
-                        color = ModeBColors.PrimaryRed.copy(alpha = 0.34f),
+                        color = ModeBColors.PrimaryRed.copy(alpha = 0.16f),
                         start = Offset(topInnerX, 0f),
                         end = Offset(botInnerX, size.height),
                         strokeWidth = glowStroke
                     )
                     drawLine(
-                        color = ModeBColors.PrimaryRed,
+                        color = ModeBColors.PrimaryRed.copy(alpha = 0.68f),
                         start = Offset(topInnerX, 0f),
                         end = Offset(botInnerX, size.height),
                         strokeWidth = coreStroke
@@ -123,12 +125,12 @@ internal fun ModeBLeftTuningPanel(
                         val y = tickBaseY + i * dy
                         val frac = y / size.height
                         val railX = topInnerX + (botInnerX - topInnerX) * frac
-                        val barLen = (8.dp.toPx() + (i % 4) * 3.dp.toPx()).coerceAtMost(20.dp.toPx())
+                        val barLen = (6.dp.toPx() + (i % 4) * 2.5.dp.toPx()).coerceAtMost(16.dp.toPx())
                         drawLine(
-                            color = if (i % 3 == 0) Color(0xFFFF6D84) else ModeBColors.PrimaryRed.copy(alpha = 0.85f),
+                            color = if (i % 3 == 0) Color(0xFFFF6D84).copy(alpha = 0.45f) else ModeBColors.PrimaryRed.copy(alpha = 0.32f),
                             start = Offset(railX - barLen - 4.dp.toPx(), y),
                             end = Offset(railX - 4.dp.toPx(), y),
-                            strokeWidth = 1.9.dp.toPx(),
+                            strokeWidth = 1.4.dp.toPx(),
                             cap = StrokeCap.Round
                         )
                     }

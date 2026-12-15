@@ -722,34 +722,35 @@ class PerformanceTuningEngine(private val context: Context) {
             return false
         }
 
-        val currentTid = Process.myTid()
-        return synchronized(adpfLock) {
-            runCatching {
-                val phm = context.getSystemService(PerformanceHintManager::class.java) ?: return@synchronized false
-                if (adpfSession != null && adpfSessionTid != currentTid) {
+        val targetTid = Process.myTid()
+        val preferPowerEfficiency = settings.cpuMode == CpuMode.ENERGY_SAVING && !perfBoosted
+        adpfReportHandler.post {
+            synchronized(adpfLock) {
+                runCatching {
+                    val phm = context.getSystemService(PerformanceHintManager::class.java) ?: return@synchronized
+                    if (adpfSession != null && adpfSessionTid != targetTid) {
+                        closeSessionLocked()
+                    }
+                    var session = adpfSession as? PerformanceHintManager.Session
+                    if (session == null) {
+                        session = phm.createHintSession(intArrayOf(targetTid), targetNs)
+                        adpfSession = session
+                        adpfSessionTid = targetTid
+                        lastAdpfTargetNs = targetNs
+                    } else if (lastAdpfTargetNs != targetNs) {
+                        session.updateTargetWorkDuration(targetNs)
+                        lastAdpfTargetNs = targetNs
+                    }
+                    if (session != null && Build.VERSION.SDK_INT >= 35) {
+                        session.setPreferPowerEfficiency(preferPowerEfficiency)
+                    }
+                }.onFailure {
+                    adpfDisabledByFailure.set(true)
                     closeSessionLocked()
                 }
-                var session = adpfSession as? PerformanceHintManager.Session
-                if (session == null) {
-                    session = phm.createHintSession(intArrayOf(currentTid), targetNs)
-                    adpfSession = session
-                    adpfSessionTid = currentTid
-                    lastAdpfTargetNs = targetNs
-                } else if (lastAdpfTargetNs != targetNs) {
-                    session.updateTargetWorkDuration(targetNs)
-                    lastAdpfTargetNs = targetNs
-                }
-                if (session != null && Build.VERSION.SDK_INT >= 35) {
-                    val preferPowerEfficiency = settings.cpuMode == CpuMode.ENERGY_SAVING && !perfBoosted
-                    session.setPreferPowerEfficiency(preferPowerEfficiency)
-                }
-                session != null
-            }.getOrElse {
-                adpfDisabledByFailure.set(true)
-                closeSessionLocked()
-                false
             }
         }
+        return true
     }
 
     fun setClockGuardWakeLock(acquire: Boolean): Boolean {
@@ -927,6 +928,11 @@ class PerformanceTuningEngine(private val context: Context) {
             val supportedModes = display?.supportedModes
             val displayMaxHz = supportedModes?.maxOfOrNull { it.refreshRate } ?: (currentMode?.refreshRate ?: 60f)
             val wantExplicitMode = settings.displayResolutionOpt && settings.preferredDisplayModeId > 0
+            val wantRateOverride = wantExplicitMode ||
+                targetHz > 60 ||
+                settings.highPerfFpsControl ||
+                settings.systemRefreshLockEnabled ||
+                isMaxPerf
             if (display != null && !supportedModes.isNullOrEmpty()) {
                 val explicitMode = if (wantExplicitMode) {
                     supportedModes.firstOrNull { it.modeId == settings.preferredDisplayModeId }
@@ -937,11 +943,16 @@ class PerformanceTuningEngine(private val context: Context) {
                 if (bestMode != null) {
                     appliedHz = bestMode.refreshRate.toInt()
                     appliedModeId = bestMode.modeId
-                    val differsFromActiveMode = currentMode == null || currentMode.modeId != bestMode.modeId
-                    if ((wantExplicitMode || differsFromActiveMode || params.preferredDisplayModeId != 0) &&
-                        params.preferredDisplayModeId != bestMode.modeId
-                    ) {
-                        params.preferredDisplayModeId = bestMode.modeId
+                    if (wantRateOverride) {
+                        val differsFromActiveMode = currentMode == null || currentMode.modeId != bestMode.modeId
+                        if ((wantExplicitMode || differsFromActiveMode || params.preferredDisplayModeId != 0) &&
+                            params.preferredDisplayModeId != bestMode.modeId
+                        ) {
+                            params.preferredDisplayModeId = bestMode.modeId
+                            attrsChanged = true
+                        }
+                    } else if (params.preferredDisplayModeId != 0) {
+                        params.preferredDisplayModeId = 0
                         attrsChanged = true
                     }
                 }
@@ -952,19 +963,22 @@ class PerformanceTuningEngine(private val context: Context) {
                 minOf(targetHz.toFloat(), displayMaxHz)
             }
             val activeHz = currentMode?.refreshRate ?: 60f
-            val needRefreshOverride = (params.preferredRefreshRate > 0f) ||
-                (resolvedRefresh > 60.5f && abs(activeHz - resolvedRefresh) > 1f)
+            val needRefreshOverride = wantRateOverride &&
+                ((params.preferredRefreshRate > 0f) || (resolvedRefresh > 60.5f && abs(activeHz - resolvedRefresh) > 1f))
             if (needRefreshOverride && abs(params.preferredRefreshRate - resolvedRefresh) > 0.5f) {
                 params.preferredRefreshRate = resolvedRefresh
+                attrsChanged = true
+            } else if (!wantRateOverride && params.preferredRefreshRate != 0f) {
+                params.preferredRefreshRate = 0f
                 attrsChanged = true
             }
             if (attrsChanged) {
                 window.attributes = params
             }
 
-            // 3. Minimal Post-Processing for low-jitter Frame Pacing (API 30+; skip on emulators to avoid wmsSync stalls)
+            // 3. Minimal Post-Processing for low-jitter Frame Pacing (API 30+; apply only for high-perf/Max Perf to avoid launcher wmsSync stalls)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !isEmulatorEnvironment()) {
-                val wantMinPostProc = settings.optimizeFramePacing || isMaxPerf
+                val wantMinPostProc = isMaxPerf || settings.highPerfFpsControl
                 if (lastMinimalPostProc != wantMinPostProc &&
                     (lastMinimalPostProc != null || wantMinPostProc)
                 ) {
@@ -1192,10 +1206,18 @@ class PerformanceTuningEngine(private val context: Context) {
 
     fun closeSession() {
         setClockGuardWakeLock(false)
-        synchronized(adpfLock) {
-            closeSessionLocked()
-        }
         adpfReportsPerSecMeasured = 0
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || isRobolectric()) {
+            synchronized(adpfLock) {
+                closeSessionLocked()
+            }
+            return
+        }
+        adpfReportHandler.post {
+            synchronized(adpfLock) {
+                closeSessionLocked()
+            }
+        }
     }
 
     private fun closeSessionLocked() {

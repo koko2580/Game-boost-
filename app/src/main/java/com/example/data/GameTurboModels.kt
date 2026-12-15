@@ -286,7 +286,7 @@ data class GameTurboSettings(
     val controlPanelLayout: ControlPanelLayout = ControlPanelLayout.RIGHT_EDGE_MENU,
     val gamePanelStyle: GamePanelStyle = GamePanelStyle.X_MODE_DOCK,
     val floatingPillStyle: FloatingPillStyle = FloatingPillStyle.DYNAMIC_PILL,
-    val radialOverlayWheelEnabled: Boolean = true,
+    val radialOverlayWheelEnabled: Boolean = false,
     val gyroParallaxEnabled: Boolean = true,
     // Other Options
     val notificationMuteMode: Boolean = false,
