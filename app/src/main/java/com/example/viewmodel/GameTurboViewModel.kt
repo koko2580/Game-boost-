@@ -280,6 +280,7 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
             refreshStorageHealth()
         }
         viewModelScope.launch(Dispatchers.IO) {
+            hardware.isLowRamDevice
             _permissions.value = hardware.checkPermissions()
             _brightnessFraction.value = hardware.getBrightnessFraction()
             _volumeFraction.value = hardware.getVolumeFraction()
@@ -358,7 +359,7 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     private fun applyNetworkPostCheck(wasOnline: Boolean, online: Boolean, forceAdInit: Boolean) {
-        val pastColdLaunchWindow = (android.os.SystemClock.elapsedRealtime() - createdElapsedMs) >= 3500L
+        val pastColdLaunchWindow = (android.os.SystemClock.elapsedRealtime() - createdElapsedMs) >= 6000L
         if (!online) {
             hardware.audioEnhancer.pulseHaptic(false)
         } else if (!wasOnline) {
@@ -389,7 +390,7 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
             hardware.performanceEngine.reportFrameDurationNanos(deltaNs, curSettings)
             hyperPerfEngine.recordFrameSampleNs(deltaNs)
             val sampleStride = if (hardware.isLowRamDevice) 60 else 45
-            if (frameCountWindow % sampleStride == 0) {
+            if (!_showSplash.value && frameCountWindow % sampleStride == 0) {
                 val snap = _telemetry.value
                 val stability = hyperPerfEngine.snapshotFrameStability(
                     targetFps = curSettings.frameRateTarget.coerceAtLeast(60),

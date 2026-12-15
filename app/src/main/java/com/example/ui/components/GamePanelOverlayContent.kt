@@ -11,10 +11,12 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -132,7 +134,10 @@ fun GamePanelOverlayContent(
     storageHealth: StorageRamHealthSnapshot = StorageRamHealthSnapshot(),
     refreshLockState: SystemRefreshLockState = SystemRefreshLockState(),
     activeGamePackage: String? = null,
-    activeGameLabel: String? = null
+    activeGameLabel: String? = null,
+    compactWindowMode: Boolean = false,
+    forceWideLandscape: Boolean? = null,
+    onModalVisibilityChanged: (Boolean) -> Unit = {}
 ) {
     val haptics = LocalHapticFeedback.current
     val panelAccent = ModeBColors.PrimaryRed
@@ -144,6 +149,71 @@ fun GamePanelOverlayContent(
     var keyL1Y by remember { mutableFloatStateOf(0f) }
     var keyR1X by remember { mutableFloatStateOf(70f) }
     var keyR1Y by remember { mutableFloatStateOf(0f) }
+
+    val hasFullScreenModal = activeSheet != ModeBActiveSheet.NONE || showPerfSuite || settings.keyMapTriggerVisible
+    LaunchedEffect(hasFullScreenModal) {
+        onModalVisibilityChanged(hasFullScreenModal)
+    }
+
+    val useCompactBottomWindow = compactWindowMode &&
+        !hasFullScreenModal &&
+        settings.gamePanelStyle != GamePanelStyle.GAMESPACE_COCKPIT
+
+    if (useCompactBottomWindow) {
+        val wideLayout = forceWideLandscape ?: true
+        Box(modifier = modifier.wrapContentSize()) {
+            when (settings.gamePanelStyle) {
+                GamePanelStyle.X_MODE_DOCK -> {
+                    Update11TacticalDockOverlay(
+                        isWideLandscape = wideLayout,
+                        settings = settings,
+                        telemetry = telemetry,
+                        overlayPerfState = overlayPerfState,
+                        showFrameDropBanner = overlayPerfState.frameDropRisk.bannerVisible,
+                        brightnessFraction = brightnessFraction,
+                        volumeFraction = volumeFraction,
+                        autoBrightness = autoBrightness,
+                        autoRotate = autoRotate,
+                        stopwatchSeconds = stopwatchSeconds,
+                        isStopwatchRunning = isStopwatchRunning,
+                        statusMessage = statusMessage,
+                        callbacks = callbacks,
+                        onOpenPerfSuite = { tab ->
+                            selectedPerfTab = tab
+                            showPerfSuite = true
+                        },
+                        onOpen120HzAssistant = { activeSheet = ModeBActiveSheet.FIX_120HZ },
+                        compactWindowMode = true
+                    )
+                }
+                GamePanelStyle.ROG_STYLE,
+                GamePanelStyle.XIAOMI_STYLE,
+                GamePanelStyle.REDMAGIC_STYLE -> {
+                    Update11LegacySkinOverlay(
+                        style = settings.gamePanelStyle,
+                        isWideLandscape = wideLayout,
+                        settings = settings,
+                        telemetry = telemetry,
+                        overlayPerfState = overlayPerfState,
+                        showFrameDropBanner = overlayPerfState.frameDropRisk.bannerVisible,
+                        brightnessFraction = brightnessFraction,
+                        volumeFraction = volumeFraction,
+                        stopwatchSeconds = stopwatchSeconds,
+                        isStopwatchRunning = isStopwatchRunning,
+                        statusMessage = statusMessage,
+                        callbacks = callbacks,
+                        onOpenPerfSuite = { tab ->
+                            selectedPerfTab = tab
+                            showPerfSuite = true
+                        },
+                        compactWindowMode = true
+                    )
+                }
+                GamePanelStyle.GAMESPACE_COCKPIT -> Unit
+            }
+        }
+        return
+    }
 
     val screenTintColor = when (settings.screenColorMode) {
         ScreenColorMode.DEFAULT -> Color.Transparent
@@ -157,7 +227,7 @@ fun GamePanelOverlayContent(
             .fillMaxSize()
             .background(screenTintColor)
     ) {
-        val isWideLandscape = maxWidth >= 500.dp
+        val isWideLandscape = forceWideLandscape ?: (maxWidth >= 500.dp)
 
         CrosshairOverlay(
             style = settings.crosshairStyle,

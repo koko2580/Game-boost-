@@ -57,7 +57,7 @@ class TurboGameApplication :
                         false
                     }
                 }
-            }, 4_500L)
+            }, 6_000L)
         }
     }
 

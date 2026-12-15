@@ -904,14 +904,17 @@ class PerformanceTuningEngine(private val context: Context) {
 
         runCatching {
             val window = activity.window
-            // 1. Hardware acceleration flag for OpenGL / Skia Vulkan GPU UI rendering
+            // 1. Hardware acceleration flag for OpenGL / Skia Vulkan GPU UI rendering (only pre-attach to avoid wmsSync stalls)
             val forceHwAccel = isMaxPerf ||
                 settings.forceGpuOpenGl ||
                 settings.enableSkiaVulkan ||
                 settings.increaseGpuPerformance ||
                 settings.highPerfFpsControl ||
                 settings.optimizeFramePacing
-            if (forceHwAccel && (window.attributes.flags and WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED) == 0) {
+            if (forceHwAccel &&
+                !window.decorView.isAttachedToWindow &&
+                (window.attributes.flags and WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED) == 0
+            ) {
                 window.addFlags(WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED)
             }
 
@@ -1178,6 +1181,10 @@ class PerformanceTuningEngine(private val context: Context) {
         if (Build.VERSION.SDK_INT >= 35) {
             runCatching {
                 val req = if (enabled && targetHz > 60) targetHz.toFloat() else View.REQUESTED_FRAME_RATE_CATEGORY_DEFAULT
+                if (lastViewFrameRateVote == null && req == View.REQUESTED_FRAME_RATE_CATEGORY_DEFAULT) {
+                    lastViewFrameRateVote = req
+                    return@runCatching
+                }
                 if (lastViewFrameRateVote != req) {
                     view.setRequestedFrameRate(req)
                     lastViewFrameRateVote = req

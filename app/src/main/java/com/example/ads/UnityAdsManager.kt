@@ -892,7 +892,8 @@ fun UnityAdsBannerBar(
     LaunchedEffect(allowAdLoad, sdkReady, hostHealthy) {
         bannerStabilized = false
         if (allowAdLoad && sdkReady && hostHealthy) {
-            delay(1600L)
+            delay(2_200L)
+            withFrameNanos { }
             withFrameNanos { }
             bannerStabilized = true
         }
@@ -957,6 +958,9 @@ fun UnityAdsBannerBar(
             if (sdkReady && hostHealthy && !bannerLoaded) {
                 if (retryAttempt > 0) {
                     delay(15_000L * retryAttempt)
+                } else {
+                    withFrameNanos { }
+                    delay(280L)
                 }
                 val allowed = unityAdsManager?.canAttemptBannerLoad() ?: false
                 if (allowed && !bannerLoaded) {

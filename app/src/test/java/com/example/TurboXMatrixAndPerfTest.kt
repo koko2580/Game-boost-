@@ -2156,6 +2156,57 @@ class TurboXMatrixAndPerfTest {
         }
     }
 
+    @Test
+    @Config(sdk = [36], qualifiers = "w840dp-h360dp")
+    fun `compactWindowMode floating dock omits blocking scrim and expands window only for perf suite modal`() {
+        var modalVisibleStates = mutableListOf<Boolean>()
+        composeTestRule.setContent {
+            TurboGameXTheme {
+                GamePanelOverlayContent(
+                    settings = GameTurboSettings(
+                        gamePanelStyle = GamePanelStyle.X_MODE_DOCK,
+                        cpuMode = CpuMode.BALANCED,
+                        frameRateTarget = 120,
+                        lowRamOverlayMode = true
+                    ),
+                    telemetry = HardwareTelemetry(
+                        actualFps = 120,
+                        cpuFreqMHz = 2800,
+                        batteryTempCelsius = 35f,
+                        pingMs = 24,
+                        displayRefreshRateHz = 120
+                    ),
+                    brightnessFraction = 0.7f,
+                    volumeFraction = 0.6f,
+                    autoBrightness = false,
+                    autoRotate = true,
+                    stopwatchSeconds = 0L,
+                    isStopwatchRunning = false,
+                    statusMessage = null,
+                    callbacks = testOverlayCallbacks(),
+                    compactWindowMode = true,
+                    forceWideLandscape = true,
+                    onModalVisibilityChanged = { modalVisibleStates.add(it) }
+                )
+            }
+        }
+        composeTestRule.waitForIdle()
+
+        assertEquals(0, composeTestRule.onAllNodesWithTag("overlay_backdrop_scrim").fetchSemanticsNodes().size)
+        composeTestRule.onNodeWithTag("update11_dock_surface").assertIsDisplayed()
+        assertEquals(false, modalVisibleStates.lastOrNull())
+
+        composeTestRule.onNodeWithTag("perf_suite_trigger_chip").assertIsDisplayed().performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("perf_suite_sheet_root").assertIsDisplayed()
+        assertEquals(true, modalVisibleStates.lastOrNull())
+
+        composeTestRule.onNodeWithTag("perf_suite_close_btn").performClick()
+        composeTestRule.waitForIdle()
+        assertEquals(false, modalVisibleStates.lastOrNull())
+        assertEquals(0, composeTestRule.onAllNodesWithTag("overlay_backdrop_scrim").fetchSemanticsNodes().size)
+    }
+
     private fun testOverlayCallbacks(
         onSelectCpuMode: (CpuMode) -> Unit = {},
         onBoostRam: () -> Unit = {},

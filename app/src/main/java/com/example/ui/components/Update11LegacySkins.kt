@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -125,7 +126,8 @@ internal fun Update11LegacySkinOverlay(
     isStopwatchRunning: Boolean,
     statusMessage: String?,
     callbacks: OverlayCallbacks,
-    onOpenPerfSuite: (Update11PerfTab) -> Unit
+    onOpenPerfSuite: (Update11PerfTab) -> Unit,
+    compactWindowMode: Boolean = false
 ) {
     var rightTab by remember(style) { mutableIntStateOf(0) }
 
@@ -190,25 +192,9 @@ internal fun Update11LegacySkinOverlay(
         DockToolTile("wifi", "Wi-Fi", Icons.Rounded.Wifi, false, "overlay_tile_wifi", accent = secondaryAccent, onClick = callbacks.onOpenWifi)
     )
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .testTag("overlay_legacy_skin_${style.name}")
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .testTag("overlay_backdrop_scrim")
-                .background(Color.Transparent)
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null
-                ) { callbacks.onMinimizeClick() }
-        )
-
+    val legacyDockCard: @Composable (Modifier) -> Unit = { cardMod ->
         Column(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
+            modifier = cardMod
                 .safeDrawingPadding()
                 .padding(horizontal = 14.dp, vertical = if (isWideLandscape) 4.dp else 10.dp)
                 .widthIn(max = if (isWideLandscape) 660.dp else 430.dp)
@@ -392,15 +378,49 @@ internal fun Update11LegacySkinOverlay(
 
             bodyContent(Modifier.weight(1f))
         }
+    }
 
-        if (statusMessage != null) {
+    if (compactWindowMode) {
+        Column(
+            modifier = Modifier
+                .wrapContentSize()
+                .testTag("overlay_legacy_skin_${style.name}"),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            if (statusMessage != null) {
+                OverlayStatusPill(statusMessage, primaryAccent, RoundedCornerShape(999.dp))
+            }
+            legacyDockCard(Modifier)
+        }
+    } else {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag("overlay_legacy_skin_${style.name}")
+        ) {
             Box(
                 modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .safeDrawingPadding()
-                    .padding(top = 6.dp)
-            ) {
-                OverlayStatusPill(statusMessage, primaryAccent, RoundedCornerShape(999.dp))
+                    .fillMaxSize()
+                    .testTag("overlay_backdrop_scrim")
+                    .background(Color.Transparent)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) { callbacks.onMinimizeClick() }
+            )
+
+            legacyDockCard(Modifier.align(Alignment.BottomCenter))
+
+            if (statusMessage != null) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .safeDrawingPadding()
+                        .padding(top = 6.dp)
+                ) {
+                    OverlayStatusPill(statusMessage, primaryAccent, RoundedCornerShape(999.dp))
+                }
             }
         }
     }

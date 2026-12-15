@@ -183,6 +183,7 @@ class GameOverlayService : Service() {
 
     private data class OverlayWindowSyncKey(
         val showModalOnControl: Boolean,
+        val compactBottomDock: Boolean,
         val showModeBSplit: Boolean,
         val isWideLandscape: Boolean,
         val screenWidthPx: Int,
@@ -193,6 +194,7 @@ class GameOverlayService : Service() {
 
     private var isExpanded by mutableStateOf(false)
     private var isRadialWheelOpen by mutableStateOf(false)
+    private var hasDockChildModal by mutableStateOf(false)
     private var leftTab by mutableIntStateOf(0)
     private var compactSideTab by mutableIntStateOf(0)
     private var activeSheet by mutableStateOf(ModeBActiveSheet.NONE)
@@ -638,9 +640,11 @@ class GameOverlayService : Service() {
                     showServiceDimmer,
                     settings.controlPanelLayout,
                     settings.gamePanelStyle,
+                    settings.keyMapTriggerVisible,
                     isRadialWheelOpen,
                     isExpanded,
                     activeSheet,
+                    hasDockChildModal,
                     isWideLandscapeOverlay
                 ) {
                     syncModeBOverlayWindows()
@@ -759,7 +763,10 @@ class GameOverlayService : Service() {
                             storageHealth = storageHealth,
                             refreshLockState = refreshLockState,
                             activeGamePackage = activePkg,
-                            activeGameLabel = activeLabel
+                            activeGameLabel = activeLabel,
+                            compactWindowMode = true,
+                            forceWideLandscape = isWideLandscapeOverlay,
+                            onModalVisibilityChanged = { hasDockChildModal = it }
                         )
                     } else if (!isExpanded) {
                         SmartFloatingTriggerPill(
@@ -832,13 +839,16 @@ class GameOverlayService : Service() {
         val ownAppInForeground = TurboGameApplication.isForegroundAppFlow.value
         val showServiceDimmer = settings.afkDimmerActive && !ownAppInForeground
         val isModeBCockpit = settings.gamePanelStyle == GamePanelStyle.GAMESPACE_COCKPIT
-        val showModalOnControl = showServiceDimmer ||
+        val needsFullWindowModal = showServiceDimmer ||
             isRadialWheelOpen ||
-            (isExpanded && (activeSheet != ModeBActiveSheet.NONE || !isModeBCockpit))
+            (isExpanded && (activeSheet != ModeBActiveSheet.NONE || hasDockChildModal || settings.keyMapTriggerVisible))
+        val compactBottomDock = isExpanded && !isModeBCockpit && !needsFullWindowModal
+        val showModalOnControl = needsFullWindowModal || compactBottomDock
         val showModeBSplit = isExpanded && !showModalOnControl && isModeBCockpit
         val screenW = overlayViewportWidthPx.coerceAtLeast(resources.displayMetrics.widthPixels).coerceAtLeast(320)
         return OverlayWindowSyncKey(
             showModalOnControl = showModalOnControl,
+            compactBottomDock = compactBottomDock,
             showModeBSplit = showModeBSplit,
             isWideLandscape = isWideLandscapeOverlay,
             screenWidthPx = screenW,
@@ -1127,7 +1137,11 @@ class GameOverlayService : Service() {
             when {
                 syncKey.showModalOnControl -> {
                     cv.visibility = View.VISIBLE
-                    val cp = createControlParams(expanded = true, layout = syncKey.layout)
+                    val cp = createControlParams(
+                        expanded = true,
+                        layout = syncKey.layout,
+                        compactBottomDock = syncKey.compactBottomDock
+                    )
                     hardware.performanceEngine.applyToOverlayWindowParams(cp, latestSettings, supportedRates, cv)
                     controlLayoutParams = cp
                     runCatching { windowManager.updateViewLayout(cv, cp) }
@@ -1236,6 +1250,7 @@ class GameOverlayService : Service() {
         isRadialWheelOpen = open
         if (open) {
             isExpanded = false
+            hasDockChildModal = false
             activeSheet = ModeBActiveSheet.NONE
         }
         syncModeBOverlayWindows()
@@ -1247,6 +1262,7 @@ class GameOverlayService : Service() {
             refreshViewportDimensions()
             isRadialWheelOpen = false
         } else {
+            hasDockChildModal = false
             activeSheet = ModeBActiveSheet.NONE
         }
         isExpanded = expand
@@ -1314,8 +1330,25 @@ class GameOverlayService : Service() {
         }
     }
 
-    private fun createControlParams(expanded: Boolean, layout: ControlPanelLayout): WindowManager.LayoutParams {
-        return if (expanded) {
+    private fun createControlParams(
+        expanded: Boolean,
+        layout: ControlPanelLayout,
+        compactBottomDock: Boolean = false
+    ): WindowManager.LayoutParams {
+        return if (expanded && compactBottomDock) {
+            WindowManager.LayoutParams(
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                overlayWindowType(),
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                PixelFormat.TRANSLUCENT
+            ).apply {
+                gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                }
+            }
+        } else if (expanded) {
             WindowManager.LayoutParams(
                 WindowManager.LayoutParams.MATCH_PARENT,
                 WindowManager.LayoutParams.MATCH_PARENT,

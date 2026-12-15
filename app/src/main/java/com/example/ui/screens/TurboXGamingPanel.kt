@@ -144,7 +144,15 @@ fun TurboXGamingPanel(
     }
     val effectiveLowRamUi = settings.lowRamOverlayMode || isLowRamDevice || autoConstrainedDevice
 
-    var showTourDialog by remember(autoShowXSpaceTour) { mutableStateOf(autoShowXSpaceTour) }
+    var showTourDialog by remember { mutableStateOf(false) }
+    LaunchedEffect(autoShowXSpaceTour) {
+        if (autoShowXSpaceTour) {
+            delay(850L)
+            showTourDialog = true
+        } else {
+            showTourDialog = false
+        }
+    }
     var clockText by remember {
         mutableStateOf(SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date()))
     }

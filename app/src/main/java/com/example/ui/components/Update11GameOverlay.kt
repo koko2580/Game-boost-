@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CutCornerShape
@@ -138,7 +139,8 @@ internal fun Update11TacticalDockOverlay(
     statusMessage: String?,
     callbacks: OverlayCallbacks,
     onOpenPerfSuite: (Update11PerfTab) -> Unit,
-    onOpen120HzAssistant: () -> Unit
+    onOpen120HzAssistant: () -> Unit,
+    compactWindowMode: Boolean = false
 ) {
     var coreToolsPage by remember { mutableIntStateOf(0) }
     var sysToolsPage by remember { mutableIntStateOf(0) }
@@ -322,37 +324,9 @@ internal fun Update11TacticalDockOverlay(
 
     val dockShape = CutCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = 8.dp, bottomEnd = 8.dp)
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .testTag("overlay_update11_dock_root")
-    ) {
-        // Transparent tap-outside scrim so the entire game above the dock stays 100% bright & uncovered
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .testTag("overlay_backdrop_scrim")
-                .background(Color.Transparent)
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null
-                ) { callbacks.onMinimizeClick() }
-        )
-
-        if (statusMessage != null) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .safeDrawingPadding()
-                    .padding(top = 6.dp)
-            ) {
-                OverlayStatusPill(statusMessage, DockCrimson, RoundedCornerShape(999.dp))
-            }
-        }
-
+    val dockCluster: @Composable (Modifier) -> Unit = { clusterMod ->
         Column(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
+            modifier = clusterMod
                 .safeDrawingPadding()
                 .padding(horizontal = if (isWideLandscape) 16.dp else 8.dp, vertical = 4.dp)
                 .widthIn(max = if (isWideLandscape) 690.dp else 440.dp)
@@ -500,7 +474,6 @@ internal fun Update11TacticalDockOverlay(
                     }
                 }
 
-                // Bottom Utility Bar (Exact match to Update 1.1 Nov 30 screenshot)
                 Update11BottomDockBar(
                     settings = settings,
                     telemetry = telemetry,
@@ -512,6 +485,52 @@ internal fun Update11TacticalDockOverlay(
                     onOpenFpsSuite = { onOpenPerfSuite(Update11PerfTab.FPS_OPT) }
                 )
             }
+        }
+    }
+
+    if (compactWindowMode) {
+        Column(
+            modifier = Modifier
+                .wrapContentSize()
+                .testTag("overlay_update11_dock_root"),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            if (statusMessage != null) {
+                OverlayStatusPill(statusMessage, DockCrimson, RoundedCornerShape(999.dp))
+            }
+            dockCluster(Modifier)
+        }
+    } else {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag("overlay_update11_dock_root")
+        ) {
+            // Transparent tap-outside scrim for in-app overlay dismissal without darkening the screen
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag("overlay_backdrop_scrim")
+                    .background(Color.Transparent)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) { callbacks.onMinimizeClick() }
+            )
+
+            if (statusMessage != null) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .safeDrawingPadding()
+                        .padding(top = 6.dp)
+                ) {
+                    OverlayStatusPill(statusMessage, DockCrimson, RoundedCornerShape(999.dp))
+                }
+            }
+
+            dockCluster(Modifier.align(Alignment.BottomCenter))
         }
     }
 }
