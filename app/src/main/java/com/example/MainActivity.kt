@@ -5,6 +5,7 @@ import android.content.pm.ActivityInfo
 import android.graphics.Color as AndroidColor
 import android.os.Build
 import android.os.Bundle
+import android.os.Looper
 import android.os.SystemClock
 import android.view.Choreographer
 import android.view.WindowManager
@@ -14,6 +15,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
@@ -121,9 +123,11 @@ import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.TurboGameXTheme
 import com.example.viewmodel.GameTurboViewModel
+import kotlin.coroutines.resume
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.suspendCancellableCoroutine
 
 private const val ROUTE_LAUNCHER = "launcher"
 private const val ROUTE_SETTINGS = "settings"
@@ -148,15 +152,12 @@ class MainActivity : ComponentActivity() {
             statusBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT)
         )
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            val desiredCutout = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
-            } else {
-                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
-            }
+        WindowCompat.getInsetsController(window, window.decorView).systemBarsBehavior =
+            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        if (Build.VERSION.SDK_INT in Build.VERSION_CODES.P until Build.VERSION_CODES.R) {
             val lp = window.attributes
-            if (lp.layoutInDisplayCutoutMode != desiredCutout) {
-                lp.layoutInDisplayCutoutMode = desiredCutout
+            if (lp.layoutInDisplayCutoutMode != WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES) {
+                lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
                 window.attributes = lp
             }
         }
@@ -216,53 +217,61 @@ class MainActivity : ComponentActivity() {
                 val frameCallback = object : Choreographer.FrameCallback {
                     override fun doFrame(frameTimeNanos: Long) {
                         if (!choreographerActive) return
-                        viewModel.onChoreographerFrame(frameTimeNanos)
+                        val lastTransitionMs = maxOf(lastOrientationChangeElapsedMs, lastSystemBarsChangeElapsedMs)
+                        val settling = lastTransitionMs > 0L &&
+                            (SystemClock.elapsedRealtime() - lastTransitionMs) < 1_200L
+                        if (!settling) {
+                            viewModel.onChoreographerFrame(frameTimeNanos)
+                        }
                         Choreographer.getInstance().postFrameCallback(this)
+                    }
+                }
+                fun startChoreographer() {
+                    if (!isRobolectricEnv && !choreographerActive) {
+                        choreographerActive = true
+                        Choreographer.getInstance().postFrameCallback(frameCallback)
+                    }
+                }
+                fun stopChoreographer() {
+                    choreographerActive = false
+                    if (!isRobolectricEnv) {
+                        Choreographer.getInstance().removeFrameCallback(frameCallback)
                     }
                 }
                 val observer = LifecycleEventObserver { _, event ->
                     when (event) {
                         Lifecycle.Event.ON_START -> {
                             viewModel.setUiActive(true)
-                            if (!isRobolectricEnv && !choreographerActive) {
-                                choreographerActive = true
-                                Choreographer.getInstance().postFrameCallback(frameCallback)
-                            }
                         }
                         Lifecycle.Event.ON_RESUME -> {
                             isResumed = true
+                            startChoreographer()
                             viewModel.refreshNetworkConnectionAsync()
                             viewModel.refreshPermissionsAndHardware()
                             viewModel.checkForegroundGameAutoLaunch()
                         }
                         Lifecycle.Event.ON_PAUSE -> {
                             isResumed = false
+                            stopChoreographer()
                         }
                         Lifecycle.Event.ON_STOP -> {
                             isResumed = false
                             viewModel.setUiActive(false)
-                            choreographerActive = false
-                            if (!isRobolectricEnv) {
-                                Choreographer.getInstance().removeFrameCallback(frameCallback)
-                            }
+                            stopChoreographer()
                         }
                         else -> Unit
                     }
                 }
                 if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
                     viewModel.setUiActive(true)
-                    if (!isRobolectricEnv) {
-                        choreographerActive = true
-                        Choreographer.getInstance().postFrameCallback(frameCallback)
-                    }
                 }
                 isResumed = lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+                if (isResumed) {
+                    startChoreographer()
+                }
                 lifecycleOwner.lifecycle.addObserver(observer)
                 onDispose {
-                    choreographerActive = false
-                    if (!isRobolectricEnv) {
-                        Choreographer.getInstance().removeFrameCallback(frameCallback)
-                    }
+                    stopChoreographer()
                     lifecycleOwner.lifecycle.removeObserver(observer)
                 }
             }
@@ -289,12 +298,69 @@ class MainActivity : ComponentActivity() {
                 settings.displayResolutionOpt
             val effectiveMaxSupportedHzKey = if (rateOverrideRequested) maxSupportedHz else 60
 
-            // Apply real Window refresh rate, ADPF hint, unbuffered touch, GPU pipeline, orientation, brightness & immersive scaling
+            val navController = rememberNavController()
+            val backStackEntry by navController.currentBackStackEntryAsState()
+            val currentRoute = backStackEntry?.destination?.route
+
+            LaunchedEffect(settings.rotationLock, currentRoute, isOverlayOpen) {
+                val targetOrientation = when {
+                    settings.rotationLock -> ActivityInfo.SCREEN_ORIENTATION_LOCKED
+                    isOverlayOpen || currentRoute == ROUTE_X_GAME_SPACE -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                    else -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                }
+                if (requestedOrientation != targetOrientation) {
+                    lastOrientationChangeElapsedMs = SystemClock.elapsedRealtime()
+                    requestedOrientation = targetOrientation
+                }
+            }
+
+            var systemBarsHidden by remember { mutableStateOf(false) }
             LaunchedEffect(
                 isResumed,
                 prefsLoaded,
                 showSplash,
                 pendingRoute,
+                settings.screenScalingWide,
+                currentRoute,
+                isOverlayOpen,
+                lastOrientationChangeElapsedMs
+            ) {
+                if (!isResumed || !prefsLoaded || (showSplash && pendingRoute == null)) return@LaunchedEffect
+                val isXSpaceImmersive = currentRoute == ROUTE_X_SPACE_INTRO || currentRoute == ROUTE_X_GAME_SPACE || isOverlayOpen
+                val shouldHide = settings.screenScalingWide || isXSpaceImmersive
+                if (shouldHide != systemBarsHidden) {
+                    val now = SystemClock.elapsedRealtime()
+                    val orientationWait = if (lastOrientationChangeElapsedMs > 0L) {
+                        (1_150L - (now - lastOrientationChangeElapsedMs)).coerceAtLeast(0L)
+                    } else 0L
+                    val splashWait = if (splashSettledElapsedMs > 0L) {
+                        (500L - (now - splashSettledElapsedMs)).coerceAtLeast(0L)
+                    } else 0L
+                    val settleWaitMs = maxOf(260L, orientationWait, splashWait)
+                    delay(settleWaitMs)
+                    withFrameNanos { }
+                    if (isFinishing || isDestroyed || !isResumed) return@LaunchedEffect
+                    lastSystemBarsChangeElapsedMs = SystemClock.elapsedRealtime()
+                    val controller = WindowCompat.getInsetsController(window, window.decorView)
+                    if (shouldHide) {
+                        controller.hide(WindowInsetsCompat.Type.systemBars())
+                    } else {
+                        controller.show(WindowInsetsCompat.Type.systemBars())
+                    }
+                    systemBarsHidden = shouldHide
+                }
+            }
+
+            // Apply real Window refresh rate, ADPF hint, unbuffered touch & GPU pipeline strictly AFTER window syncs settle
+            LaunchedEffect(
+                isResumed,
+                prefsLoaded,
+                showSplash,
+                pendingRoute,
+                currentRoute,
+                isOverlayOpen,
+                lastOrientationChangeElapsedMs,
+                lastSystemBarsChangeElapsedMs,
                 settings.frameRateTarget,
                 settings.fpsGameTarget,
                 settings.highPerfFpsControl,
@@ -325,7 +391,7 @@ class MainActivity : ComponentActivity() {
                 val now = SystemClock.elapsedRealtime()
                 val lastWindowTransitionMs = maxOf(lastOrientationChangeElapsedMs, lastSystemBarsChangeElapsedMs)
                 val transitionWait = if (lastWindowTransitionMs > 0L) {
-                    (1_100L - (now - lastWindowTransitionMs)).coerceAtLeast(0L)
+                    (1_350L - (now - lastWindowTransitionMs)).coerceAtLeast(0L)
                 } else 0L
                 val splashWait = if (splashSettledElapsedMs > 0L) {
                     (950L - (now - splashSettledElapsedMs)).coerceAtLeast(0L)
@@ -333,7 +399,10 @@ class MainActivity : ComponentActivity() {
                 val settleDelayMs = maxOf(600L, transitionWait, splashWait)
                 delay(settleDelayMs)
                 withFrameNanos { }
-                if (isFinishing || isDestroyed) return@LaunchedEffect
+                if (!isRobolectricEnv) {
+                    awaitMainLooperIdle()
+                }
+                if (isFinishing || isDestroyed || !isResumed) return@LaunchedEffect
                 viewModel.syncWindowPerformance(this@MainActivity)
                 val rawVoteTarget = if (settings.systemRefreshLockEnabled) {
                     maxOf(settings.frameRateTarget, settings.fpsGameTarget, settings.systemRefreshTargetHz)
@@ -341,14 +410,12 @@ class MainActivity : ComponentActivity() {
                     maxOf(settings.frameRateTarget, settings.fpsGameTarget)
                 }
                 val voteTarget = if (maxSupportedHz > 60) rawVoteTarget.coerceAtMost(maxSupportedHz) else 60
-                window.decorView.post {
-                    if (!isFinishing && !isDestroyed) {
-                        viewModel.hardware.performanceEngine.applyViewFrameRateVote(
-                            view = window.decorView,
-                            targetHz = voteTarget,
-                            enabled = settings.overlaySurfaceVoteEnabled
-                        )
-                    }
+                if (!isFinishing && !isDestroyed) {
+                    viewModel.hardware.performanceEngine.applyViewFrameRateVote(
+                        view = window.decorView,
+                        targetHz = voteTarget,
+                        enabled = settings.overlaySurfaceVoteEnabled
+                    )
                 }
             }
             LaunchedEffect(settings.lockBrightness, brightness) {
@@ -369,55 +436,6 @@ class MainActivity : ComponentActivity() {
 
             CompositionLocalProvider(LocalTurboTouchConfig provides touchConfig) {
                 TurboGameXTheme(wallpaperTheme = settings.wallpaperTheme) {
-                    val navController = rememberNavController()
-                    val backStackEntry by navController.currentBackStackEntryAsState()
-                            val currentRoute = backStackEntry?.destination?.route
-
-                            LaunchedEffect(settings.rotationLock, currentRoute, isOverlayOpen) {
-                                val targetOrientation = when {
-                                    settings.rotationLock -> ActivityInfo.SCREEN_ORIENTATION_LOCKED
-                                    isOverlayOpen || currentRoute == ROUTE_X_GAME_SPACE -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-                                    currentRoute == ROUTE_X_SPACE_INTRO -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-                                    else -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-                                }
-                                if (requestedOrientation != targetOrientation) {
-                                    lastOrientationChangeElapsedMs = SystemClock.elapsedRealtime()
-                                    requestedOrientation = targetOrientation
-                                }
-                            }
-
-                            var systemBarsHidden by remember { mutableStateOf(false) }
-                            LaunchedEffect(isResumed, prefsLoaded, showSplash, pendingRoute, settings.screenScalingWide, currentRoute, isOverlayOpen) {
-                                if (!isResumed || !prefsLoaded || (showSplash && pendingRoute == null)) return@LaunchedEffect
-                                val isXSpaceImmersive = currentRoute == ROUTE_X_SPACE_INTRO || currentRoute == ROUTE_X_GAME_SPACE || isOverlayOpen
-                                val shouldHide = settings.screenScalingWide || isXSpaceImmersive
-                                if (shouldHide != systemBarsHidden) {
-                                    val now = SystemClock.elapsedRealtime()
-                                    val orientationWait = if (lastOrientationChangeElapsedMs > 0L) {
-                                        (950L - (now - lastOrientationChangeElapsedMs)).coerceAtLeast(0L)
-                                    } else 0L
-                                    val splashWait = if (splashSettledElapsedMs > 0L) {
-                                        (450L - (now - splashSettledElapsedMs)).coerceAtLeast(0L)
-                                    } else 0L
-                                    val settleWaitMs = maxOf(220L, orientationWait, splashWait)
-                                    delay(settleWaitMs)
-                                    withFrameNanos { }
-                                    if (isFinishing || isDestroyed) return@LaunchedEffect
-                                    lastSystemBarsChangeElapsedMs = SystemClock.elapsedRealtime()
-                                    window.decorView.post {
-                                        if (!isFinishing && !isDestroyed) {
-                                            val controller = WindowCompat.getInsetsController(window, window.decorView)
-                                            controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-                                            if (shouldHide) {
-                                                controller.hide(WindowInsetsCompat.Type.systemBars())
-                                            } else {
-                                                controller.show(WindowInsetsCompat.Type.systemBars())
-                                            }
-                                        }
-                                    }
-                                    systemBarsHidden = shouldHide
-                                }
-                            }
 
                             LaunchedEffect(pendingRoute) {
                                 val target = pendingRoute
@@ -564,20 +582,14 @@ class MainActivity : ComponentActivity() {
                                     isNetworkConnected &&
                                     !isOverlayOpen &&
                                     launchingGameName == null &&
-                                    currentRoute == ROUTE_LAUNCHER &&
-                                    activeTutorialModal == TutorialModalType.NONE &&
-                                    activeProStudioTab == null &&
-                                    !oneTapState.isVisible &&
-                                    !storageCleanState.isVisible &&
-                                    adStep == com.example.viewmodel.RewardedAdStep.Hidden &&
-                                    !showSuperPerfWarning
+                                    currentRoute == ROUTE_LAUNCHER
                             )
                         }
 
                         composable(
                             route = ROUTE_X_SPACE_INTRO,
-                            enterTransition = { fadeIn(tween(220)) },
-                            exitTransition = { fadeOut(tween(320)) }
+                            enterTransition = { fadeIn(tween(200)) },
+                            exitTransition = { ExitTransition.None }
                         ) {
                             XSpaceBlackHoleIntroScreen(
                                 settings = settings,
@@ -632,8 +644,8 @@ class MainActivity : ComponentActivity() {
 
                         composable(
                             route = ROUTE_X_GAME_SPACE,
-                            enterTransition = { fadeIn(tween(340)) },
-                            exitTransition = { fadeOut(tween(220)) }
+                            enterTransition = { fadeIn(tween(180)) },
+                            exitTransition = { fadeOut(tween(160)) }
                         ) {
                             val hyperPerfState by viewModel.hyperPerfState.collectAsStateWithLifecycle()
                             LaunchedEffect(Unit) {
@@ -1048,6 +1060,7 @@ class MainActivity : ComponentActivity() {
                                 onOneTapCooling = viewModel::oneTapCooling,
                                 onOneTapDropGuard = viewModel::oneTapDropGuard,
                                 onOneTapStorageClean = viewModel::oneTapOverlayStorageClean,
+                                onOneTapCycleFpsOpt = viewModel::oneTapCycleFpsOpt,
                                 onToggleSystemRefreshLock = viewModel::toggleSystemRefreshLock,
                                 onToggleOverlaySurfaceVote = viewModel::toggleOverlaySurfaceVote,
                                 onToggleAdpfContinuousGuard = viewModel::toggleAdpfContinuousGuard,
@@ -1277,6 +1290,20 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         pendingRoute = intent.getStringExtra(GameOverlayService.EXTRA_START_ROUTE)
+    }
+}
+
+private suspend fun awaitMainLooperIdle() {
+    suspendCancellableCoroutine { cont ->
+        val queue = Looper.myQueue()
+        val handler = android.os.MessageQueue.IdleHandler {
+            if (cont.isActive) cont.resume(Unit)
+            false
+        }
+        queue.addIdleHandler(handler)
+        cont.invokeOnCancellation {
+            runCatching { queue.removeIdleHandler(handler) }
+        }
     }
 }
 

@@ -223,12 +223,13 @@ class Refresh120HzSuiteTest {
 
     @Test
     @Config(sdk = [36], qualifiers = "w840dp-h360dp")
-    fun `overlay_120hz_fix_tool_opens_in_game_assistant_sheet_and_toggles_modes`() {
-        var surfaceVoteToggled: Boolean? = null
+    fun `overlay_120hz_fix_tool_toggles_system_refresh_lock_in_1_tap_without_modal`() {
+        var lockToggled: Boolean? = null
         var settingsState by mutableStateOf(
             GameTurboSettings(
-                gamePanelStyle = GamePanelStyle.GAMESPACE_COCKPIT,
+                gamePanelStyle = GamePanelStyle.X_MODE_DOCK,
                 selectedGamePackage = "com.mobile.legends",
+                systemRefreshLockEnabled = false,
                 overlaySurfaceVoteEnabled = true,
                 adpfContinuousGuardEnabled = false,
                 lowRamOverlayMode = true
@@ -283,9 +284,9 @@ class Refresh120HzSuiteTest {
                         onOpenWifi = {},
                         onScreenshotInfo = {},
                         onQuickApp = { _, _ -> },
-                        onToggleOverlaySurfaceVote = {
-                            surfaceVoteToggled = it
-                            settingsState = settingsState.copy(overlaySurfaceVoteEnabled = it)
+                        onToggleSystemRefreshLock = {
+                            lockToggled = it
+                            settingsState = settingsState.copy(systemRefreshLockEnabled = it)
                         }
                     ),
                     performanceStatus = PerformanceEngineStatus(
@@ -299,16 +300,15 @@ class Refresh120HzSuiteTest {
             }
         }
 
+        // PRO & CORE page 1 -> 2 -> 3
+        composeTestRule.onNodeWithTag("core_tools_page_btn").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("core_tools_page_btn").performScrollTo().performClick()
+        composeTestRule.waitForIdle()
+
         composeTestRule.onNodeWithTag("overlay_tool_120hz_fix").performScrollTo().performClick()
         composeTestRule.waitForIdle()
-
-        composeTestRule.onNodeWithTag("overlay_120hz_assistant_sheet").assertIsDisplayed()
-        composeTestRule.onNodeWithText("120HZ ANTI-DROP SUITE").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("overlay_sheet_toggle_surface_vote").performClick()
-        assertEquals(false, surfaceVoteToggled)
-
-        composeTestRule.onNodeWithTag("close_overlay_120hz_sheet").performClick()
-        composeTestRule.waitForIdle()
+        assertEquals(true, lockToggled)
         composeTestRule.onNodeWithTag("overlay_120hz_assistant_sheet").assertDoesNotExist()
     }
 }

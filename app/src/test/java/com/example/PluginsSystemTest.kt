@@ -62,7 +62,7 @@ class PluginsSystemTest {
         val original = GameTurboSettings(
             enabledPluginIds = setOf(TurboPluginId.AIM_RETICLE.id, TurboPluginId.EDGE_SHIELD.id),
             cpuMode = CpuMode.ACCELERATION,
-            gamePanelStyle = GamePanelStyle.GAMESPACE_COCKPIT,
+            gamePanelStyle = GamePanelStyle.X_MODE_DOCK,
             crosshairStyle = CrosshairStyle.RETICLE,
             eqPreset = EqPreset.FPS_FOOTSTEPS,
             edgeMistouchGuard = true,
@@ -75,19 +75,19 @@ class PluginsSystemTest {
         assertNotNull(decoded)
         assertEquals(setOf(TurboPluginId.AIM_RETICLE.id, TurboPluginId.EDGE_SHIELD.id), decoded!!.enabledPlugins)
         assertEquals(CpuMode.ACCELERATION, decoded.cpuMode)
-        assertEquals(GamePanelStyle.GAMESPACE_COCKPIT, decoded.gamePanelStyle)
+        assertEquals(GamePanelStyle.X_MODE_DOCK, decoded.gamePanelStyle)
         assertEquals(CrosshairStyle.RETICLE, decoded.crosshairStyle)
         assertEquals(EqPreset.FPS_FOOTSTEPS, decoded.eqPreset)
         assertEquals(true, decoded.edgeMistouchGuard)
         assertEquals(true, decoded.frameDropProtectionEnabled)
 
-        // Restored Update 1.1 skins and aliases decode cleanly
+        // Legacy removed styles decode safely to X_MODE_DOCK
         assertEquals(
-            GamePanelStyle.ROG_STYLE,
+            GamePanelStyle.X_MODE_DOCK,
             PluginShareCodec.importSetup("""{"panel":"ROG_STYLE"}""")?.gamePanelStyle
         )
         assertEquals(
-            GamePanelStyle.REDMAGIC_STYLE,
+            GamePanelStyle.X_MODE_DOCK,
             PluginShareCodec.importSetup("""{"panel":"REDMAGIC_STYLE"}""")?.gamePanelStyle
         )
         assertEquals(
@@ -319,12 +319,12 @@ class PluginsSystemTest {
 
     @Test
     @Config(sdk = [36], qualifiers = "w840dp-h360dp")
-    fun `gamespace overlay renders manual plugin timers bar with start pause and reset controls`() {
+    fun `dock overlay renders manual plugin timers bar with start pause and reset controls`() {
         composeTestRule.setContent {
             TurboGameXTheme {
                 GamePanelOverlayContent(
                     settings = GameTurboSettings(
-                        gamePanelStyle = GamePanelStyle.GAMESPACE_COCKPIT,
+                        gamePanelStyle = GamePanelStyle.X_MODE_DOCK,
                         enabledPluginIds = setOf(TurboPluginId.MOBA_TIMERS.id),
                         lowRamOverlayMode = true
                     ),
@@ -342,6 +342,8 @@ class PluginsSystemTest {
         }
         composeTestRule.waitForIdle()
 
+        composeTestRule.onNodeWithTag("update11_quick_control_pill").performClick()
+        composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("overlay_plugin_timers_bar").performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithTag("overlay_timer_lord").performClick()
         composeTestRule.onNodeWithText("3:00").assertIsDisplayed()

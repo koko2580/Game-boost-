@@ -107,6 +107,7 @@ data class OverlayCallbacks(
     val onOneTapCooling: (() -> Unit)? = null,
     val onOneTapDropGuard: (() -> Unit)? = null,
     val onOneTapStorageClean: (() -> Unit)? = null,
+    val onOneTapCycleFpsOpt: (() -> Unit)? = null,
     val onToggleSystemRefreshLock: (Boolean) -> Unit = {},
     val onToggleOverlaySurfaceVote: (Boolean) -> Unit = {},
     val onToggleAdpfContinuousGuard: (Boolean) -> Unit = {},
@@ -142,75 +143,37 @@ fun GamePanelOverlayContent(
     val haptics = LocalHapticFeedback.current
     val panelAccent = ModeBColors.PrimaryRed
 
-    var activeSheet by remember { mutableStateOf(ModeBActiveSheet.NONE) }
-    var showPerfSuite by remember { mutableStateOf(false) }
-    var selectedPerfTab by remember { mutableStateOf(Update11PerfTab.COOLING) }
     var keyL1X by remember { mutableFloatStateOf(-70f) }
     var keyL1Y by remember { mutableFloatStateOf(0f) }
     var keyR1X by remember { mutableFloatStateOf(70f) }
     var keyR1Y by remember { mutableFloatStateOf(0f) }
 
-    val hasFullScreenModal = activeSheet != ModeBActiveSheet.NONE || showPerfSuite || settings.keyMapTriggerVisible
+    val hasFullScreenModal = settings.keyMapTriggerVisible
     LaunchedEffect(hasFullScreenModal) {
         onModalVisibilityChanged(hasFullScreenModal)
     }
 
-    val useCompactBottomWindow = compactWindowMode &&
-        !hasFullScreenModal &&
-        settings.gamePanelStyle != GamePanelStyle.GAMESPACE_COCKPIT
+    val useCompactBottomWindow = compactWindowMode && !hasFullScreenModal
 
     if (useCompactBottomWindow) {
         val wideLayout = forceWideLandscape ?: true
         Box(modifier = modifier.wrapContentSize()) {
-            when (settings.gamePanelStyle) {
-                GamePanelStyle.X_MODE_DOCK -> {
-                    Update11TacticalDockOverlay(
-                        isWideLandscape = wideLayout,
-                        settings = settings,
-                        telemetry = telemetry,
-                        overlayPerfState = overlayPerfState,
-                        showFrameDropBanner = overlayPerfState.frameDropRisk.bannerVisible,
-                        brightnessFraction = brightnessFraction,
-                        volumeFraction = volumeFraction,
-                        autoBrightness = autoBrightness,
-                        autoRotate = autoRotate,
-                        stopwatchSeconds = stopwatchSeconds,
-                        isStopwatchRunning = isStopwatchRunning,
-                        statusMessage = statusMessage,
-                        callbacks = callbacks,
-                        onOpenPerfSuite = { tab ->
-                            selectedPerfTab = tab
-                            showPerfSuite = true
-                        },
-                        onOpen120HzAssistant = { activeSheet = ModeBActiveSheet.FIX_120HZ },
-                        compactWindowMode = true
-                    )
-                }
-                GamePanelStyle.ROG_STYLE,
-                GamePanelStyle.XIAOMI_STYLE,
-                GamePanelStyle.REDMAGIC_STYLE -> {
-                    Update11LegacySkinOverlay(
-                        style = settings.gamePanelStyle,
-                        isWideLandscape = wideLayout,
-                        settings = settings,
-                        telemetry = telemetry,
-                        overlayPerfState = overlayPerfState,
-                        showFrameDropBanner = overlayPerfState.frameDropRisk.bannerVisible,
-                        brightnessFraction = brightnessFraction,
-                        volumeFraction = volumeFraction,
-                        stopwatchSeconds = stopwatchSeconds,
-                        isStopwatchRunning = isStopwatchRunning,
-                        statusMessage = statusMessage,
-                        callbacks = callbacks,
-                        onOpenPerfSuite = { tab ->
-                            selectedPerfTab = tab
-                            showPerfSuite = true
-                        },
-                        compactWindowMode = true
-                    )
-                }
-                GamePanelStyle.GAMESPACE_COCKPIT -> Unit
-            }
+            Update11TacticalDockOverlay(
+                isWideLandscape = wideLayout,
+                settings = settings,
+                telemetry = telemetry,
+                overlayPerfState = overlayPerfState,
+                showFrameDropBanner = overlayPerfState.frameDropRisk.bannerVisible,
+                brightnessFraction = brightnessFraction,
+                volumeFraction = volumeFraction,
+                autoBrightness = autoBrightness,
+                autoRotate = autoRotate,
+                stopwatchSeconds = stopwatchSeconds,
+                isStopwatchRunning = isStopwatchRunning,
+                statusMessage = statusMessage,
+                callbacks = callbacks,
+                compactWindowMode = true
+            )
         }
         return
     }
@@ -265,77 +228,23 @@ fun GamePanelOverlayContent(
             }
         }
 
-        val showFrameDropBanner = overlayPerfState.frameDropRisk.bannerVisible &&
-            !showPerfSuite &&
-            activeSheet == ModeBActiveSheet.NONE
+        val showFrameDropBanner = overlayPerfState.frameDropRisk.bannerVisible
 
-        when (settings.gamePanelStyle) {
-            GamePanelStyle.GAMESPACE_COCKPIT -> {
-                GameSpaceCockpitOverlayContent(
-                    isWideLandscape = isWideLandscape,
-                    settings = settings,
-                    telemetry = telemetry,
-                    overlayPerfState = overlayPerfState,
-                    showFrameDropBanner = showFrameDropBanner,
-                    brightnessFraction = brightnessFraction,
-                    volumeFraction = volumeFraction,
-                    autoBrightness = autoBrightness,
-                    stopwatchSeconds = stopwatchSeconds,
-                    isStopwatchRunning = isStopwatchRunning,
-                    statusMessage = statusMessage,
-                    activeGamePackage = activeGamePackage,
-                    callbacks = callbacks,
-                    onOpenAudioProSheet = { activeSheet = ModeBActiveSheet.AUDIO_PRO },
-                    onOpenColorFxSheet = { activeSheet = ModeBActiveSheet.COLOR_FX },
-                    onOpenNoCallsNotice = { activeSheet = ModeBActiveSheet.NO_CALLS_DND },
-                    onOpen120HzAssistant = { activeSheet = ModeBActiveSheet.FIX_120HZ }
-                )
-            }
-            GamePanelStyle.X_MODE_DOCK -> {
-                Update11TacticalDockOverlay(
-                    isWideLandscape = isWideLandscape,
-                    settings = settings,
-                    telemetry = telemetry,
-                    overlayPerfState = overlayPerfState,
-                    showFrameDropBanner = showFrameDropBanner,
-                    brightnessFraction = brightnessFraction,
-                    volumeFraction = volumeFraction,
-                    autoBrightness = autoBrightness,
-                    autoRotate = autoRotate,
-                    stopwatchSeconds = stopwatchSeconds,
-                    isStopwatchRunning = isStopwatchRunning,
-                    statusMessage = statusMessage,
-                    callbacks = callbacks,
-                    onOpenPerfSuite = { tab ->
-                        selectedPerfTab = tab
-                        showPerfSuite = true
-                    },
-                    onOpen120HzAssistant = { activeSheet = ModeBActiveSheet.FIX_120HZ }
-                )
-            }
-            GamePanelStyle.ROG_STYLE,
-            GamePanelStyle.XIAOMI_STYLE,
-            GamePanelStyle.REDMAGIC_STYLE -> {
-                Update11LegacySkinOverlay(
-                    style = settings.gamePanelStyle,
-                    isWideLandscape = isWideLandscape,
-                    settings = settings,
-                    telemetry = telemetry,
-                    overlayPerfState = overlayPerfState,
-                    showFrameDropBanner = showFrameDropBanner,
-                    brightnessFraction = brightnessFraction,
-                    volumeFraction = volumeFraction,
-                    stopwatchSeconds = stopwatchSeconds,
-                    isStopwatchRunning = isStopwatchRunning,
-                    statusMessage = statusMessage,
-                    callbacks = callbacks,
-                    onOpenPerfSuite = { tab ->
-                        selectedPerfTab = tab
-                        showPerfSuite = true
-                    }
-                )
-            }
-        }
+        Update11TacticalDockOverlay(
+            isWideLandscape = isWideLandscape,
+            settings = settings,
+            telemetry = telemetry,
+            overlayPerfState = overlayPerfState,
+            showFrameDropBanner = showFrameDropBanner,
+            brightnessFraction = brightnessFraction,
+            volumeFraction = volumeFraction,
+            autoBrightness = autoBrightness,
+            autoRotate = autoRotate,
+            stopwatchSeconds = stopwatchSeconds,
+            isStopwatchRunning = isStopwatchRunning,
+            statusMessage = statusMessage,
+            callbacks = callbacks
+        )
 
         if (settings.keyMapTriggerVisible) {
             Box(
@@ -381,68 +290,5 @@ fun GamePanelOverlayContent(
             }
         }
 
-        when (activeSheet) {
-            ModeBActiveSheet.NONE -> Unit
-            ModeBActiveSheet.AUDIO_PRO -> {
-                ModeBAudioProSheet(
-                    settings = settings,
-                    audioFxStatus = audioFxStatus,
-                    callbacks = callbacks,
-                    onDismiss = { activeSheet = ModeBActiveSheet.NONE }
-                )
-            }
-            ModeBActiveSheet.COLOR_FX -> {
-                ModeBColorFxSheet(
-                    settings = settings,
-                    callbacks = callbacks,
-                    onDismiss = { activeSheet = ModeBActiveSheet.NONE }
-                )
-            }
-            ModeBActiveSheet.NO_CALLS_DND -> {
-                ModeBNoCallsSheet(
-                    settings = settings,
-                    callbacks = callbacks,
-                    onDismiss = { activeSheet = ModeBActiveSheet.NONE }
-                )
-            }
-            ModeBActiveSheet.FIX_120HZ -> {
-                Overlay120HzAssistantSheet(
-                    visible = true,
-                    settings = settings,
-                    telemetry = telemetry,
-                    performanceStatus = performanceStatus,
-                    refreshLockState = refreshLockState,
-                    activeGamePackage = activeGamePackage,
-                    activeGameLabel = activeGameLabel,
-                    accentColor = panelAccent,
-                    onToggleSystemRefreshLock = callbacks.onToggleSystemRefreshLock,
-                    onToggleOverlaySurfaceVote = callbacks.onToggleOverlaySurfaceVote,
-                    onToggleAdpfContinuousGuard = callbacks.onToggleAdpfContinuousGuard,
-                    onToggleChecklistStep = callbacks.onToggleGameChecklistStep,
-                    onOpenXiaomiRefreshSettings = callbacks.onOpenXiaomiRefreshSettings,
-                    onOpenGameBatterySettings = callbacks.onOpenGameBatterySettings,
-                    onDismiss = { activeSheet = ModeBActiveSheet.NONE }
-                )
-            }
-        }
-
-        Update11PerfSuiteSheet(
-            visible = showPerfSuite,
-            selectedTab = selectedPerfTab,
-            onSelectTab = { selectedPerfTab = it },
-            settings = settings,
-            telemetry = telemetry,
-            performanceStatus = performanceStatus,
-            overlayPerfState = overlayPerfState,
-            audioFxStatus = audioFxStatus,
-            storageHealth = storageHealth,
-            accentColor = panelAccent,
-            callbacks = callbacks,
-            onOpen120HzAssistant = {
-                showPerfSuite = false
-                activeSheet = ModeBActiveSheet.FIX_120HZ
-            },
-            onDismiss = { showPerfSuite = false }
-        )
     }
 }

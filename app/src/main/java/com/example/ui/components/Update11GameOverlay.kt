@@ -34,7 +34,6 @@ import androidx.compose.material.icons.rounded.AcUnit
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Brightness2
-import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.ColorLens
 import androidx.compose.material.icons.rounded.Crop
 import androidx.compose.material.icons.rounded.DataUsage
@@ -51,8 +50,10 @@ import androidx.compose.material.icons.rounded.PhoneDisabled
 import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.ScreenRotation
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.SportsEsports
+import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.Tune
@@ -88,6 +89,7 @@ import androidx.compose.ui.unit.sp
 import com.example.data.CpuMode
 import com.example.data.CpuUnitFormat
 import com.example.data.CrosshairStyle
+import com.example.data.EqPreset
 import com.example.data.GameTurboSettings
 import com.example.data.GamingOverlayPerfUiState
 import com.example.data.HardwareTelemetry
@@ -118,10 +120,10 @@ internal data class DockToolTile(
 )
 
 /**
- * Restored Update 1.1 Tactical Dock Game Overlay (X_MODE_DOCK).
- * Faithfully matches the Nov 30 Update 1.1 bottom chamfered crimson HUD with
- * paginated CORE TOOLS, live telemetry, TURBO X Boost hub, SYSTEM CONTROLS,
- * Quick Control drawer (Brightness/Volume/Quick Apps/Timers), and Performance Suite.
+ * Update 1.1 Tactical Dock Game Overlay (X_MODE_DOCK).
+ * Compact bottom chamfered crimson HUD with direct 1-tap Pro Modes,
+ * paginated CORE TOOLS & SYSTEM TOOLS, live telemetry, TURBO X Boost hub,
+ * and inline Quick Control drawer (no modal popups blocking gameplay).
  */
 @Composable
 internal fun Update11TacticalDockOverlay(
@@ -138,8 +140,6 @@ internal fun Update11TacticalDockOverlay(
     isStopwatchRunning: Boolean,
     statusMessage: String?,
     callbacks: OverlayCallbacks,
-    onOpenPerfSuite: (Update11PerfTab) -> Unit,
-    onOpen120HzAssistant: () -> Unit,
     compactWindowMode: Boolean = false
 ) {
     var coreToolsPage by remember { mutableIntStateOf(0) }
@@ -149,13 +149,93 @@ internal fun Update11TacticalDockOverlay(
     val corePage0 = listOf(
         DockToolTile(
             id = "framerate",
-            label = "FrameRate",
+            label = "High FPS",
             icon = Icons.Rounded.Speed,
             active = settings.frameRateTarget > 60 || settings.highFpsModeEnabled,
             testTag = "overlay_tool_framerate",
             badgeText = "${settings.frameRateTarget}",
             onClick = callbacks.onCycleFrameRate
         ),
+        DockToolTile(
+            id = "perf_boost",
+            label = "Perf Boost",
+            icon = Icons.Rounded.Bolt,
+            active = settings.performanceBoostActive,
+            testTag = "overlay_tool_perf_boost",
+            onClick = { callbacks.onTogglePerformanceBoost(!settings.performanceBoostActive) }
+        ),
+        DockToolTile(
+            id = "esports",
+            label = "Esports",
+            icon = Icons.Rounded.SportsEsports,
+            active = settings.esportsModeEnabled,
+            testTag = "overlay_tool_esports",
+            onClick = { callbacks.onToggleEsportsMode(!settings.esportsModeEnabled) }
+        ),
+        DockToolTile(
+            id = "cooling",
+            label = "Cool Boost",
+            icon = Icons.Rounded.AcUnit,
+            active = overlayPerfState.xCoolingEngineActive,
+            testTag = "overlay_tool_cooling",
+            accent = ElectricCyan,
+            onClick = { (callbacks.onOneTapCooling ?: { callbacks.onToggleCoolingEngine(!overlayPerfState.xCoolingEngineActive) })() }
+        )
+    )
+    val corePage1 = listOf(
+        DockToolTile(
+            id = "fps60",
+            label = "60 FPS",
+            icon = Icons.Rounded.Speed,
+            active = settings.fps60StableEnabled,
+            testTag = "overlay_tool_fps60",
+            accent = ElectricCyan,
+            onClick = { callbacks.onToggle60FpsStable(!settings.fps60StableEnabled) }
+        ),
+        DockToolTile(
+            id = "drop_guard",
+            label = "Drop Guard",
+            icon = Icons.Rounded.Shield,
+            active = settings.frameDropProtectionEnabled,
+            testTag = "overlay_tool_drop_guard",
+            accent = EmeraldBright,
+            onClick = { (callbacks.onOneTapDropGuard ?: { callbacks.onToggleFrameDropProtection(!settings.frameDropProtectionEnabled) })() }
+        ),
+        DockToolTile(
+            id = "fps_opt",
+            label = "FPS Opt",
+            icon = Icons.Rounded.Tune,
+            active = settings.fpsOptimizationTarget > 0,
+            testTag = "overlay_tool_fps_opt",
+            badgeText = if (settings.fpsOptimizationTarget > 0) "${settings.fpsOptimizationTarget}" else "OFF",
+            accent = ElectricCyan,
+            onClick = {
+                val custom = callbacks.onOneTapCycleFpsOpt
+                if (custom != null) {
+                    custom()
+                } else {
+                    val next = when (settings.fpsOptimizationTarget) {
+                        0 -> 60
+                        60 -> 90
+                        90 -> 120
+                        else -> 0
+                    }
+                    callbacks.onSetFpsOptDisplayConsent(true)
+                    callbacks.onSelectFpsOptTarget(next)
+                }
+            }
+        ),
+        DockToolTile(
+            id = "storage_clean",
+            label = "Deep Clean",
+            icon = Icons.Rounded.Storage,
+            active = false,
+            testTag = "overlay_tool_storage_clean",
+            accent = EmeraldBright,
+            onClick = { (callbacks.onOneTapStorageClean ?: callbacks.onRunPreLaunchStorageClean)() }
+        )
+    )
+    val corePage2 = listOf(
         DockToolTile(
             id = "bg_control",
             label = "Background",
@@ -174,33 +254,6 @@ internal fun Update11TacticalDockOverlay(
             onClick = callbacks.onPingTest
         ),
         DockToolTile(
-            id = "clear_cache",
-            label = "Clear Cache",
-            icon = Icons.Rounded.CleaningServices,
-            active = false,
-            testTag = "overlay_tool_clear_cache",
-            onClick = callbacks.onClearCache
-        )
-    )
-    val corePage1 = listOf(
-        DockToolTile(
-            id = "cooling",
-            label = "Cool Boost",
-            icon = Icons.Rounded.AcUnit,
-            active = overlayPerfState.xCoolingEngineActive,
-            testTag = "overlay_tool_cooling",
-            accent = ElectricCyan,
-            onClick = { (callbacks.onOneTapCooling ?: { callbacks.onToggleCoolingEngine(!overlayPerfState.xCoolingEngineActive) })() }
-        ),
-        DockToolTile(
-            id = "esports",
-            label = "Esports",
-            icon = Icons.Rounded.SportsEsports,
-            active = settings.esportsModeEnabled,
-            testTag = "overlay_tool_esports",
-            onClick = { callbacks.onToggleEsportsMode(!settings.esportsModeEnabled) }
-        ),
-        DockToolTile(
             id = "edge_guard",
             label = "Touch Lock",
             icon = Icons.Rounded.TouchApp,
@@ -211,14 +264,15 @@ internal fun Update11TacticalDockOverlay(
         ),
         DockToolTile(
             id = "fix_120hz",
-            label = "120Hz Fix",
+            label = "120Hz Lock",
             icon = Icons.Rounded.Tune,
-            active = settings.systemRefreshLockEnabled || settings.overlaySurfaceVoteEnabled,
+            active = settings.systemRefreshLockEnabled,
             testTag = "overlay_tool_120hz_fix",
             accent = ElectricCyan,
-            onClick = onOpen120HzAssistant
+            onClick = { callbacks.onToggleSystemRefreshLock(!settings.systemRefreshLockEnabled) }
         )
     )
+    val corePages = listOf(corePage0, corePage1, corePage2)
 
     val sysPage0 = listOf(
         DockToolTile(
@@ -255,7 +309,7 @@ internal fun Update11TacticalDockOverlay(
         ),
         DockToolTile(
             id = "footsteps",
-            label = "FPS Footsteps",
+            label = if (settings.eqPreset == EqPreset.OFF) "Audio Pro" else settings.eqPreset.label,
             icon = Icons.Rounded.GraphicEq,
             active = settings.effectSoundEnabled,
             testTag = "overlay_tool_audio_pro",
@@ -359,7 +413,6 @@ internal fun Update11TacticalDockOverlay(
                 settings = settings,
                 telemetry = telemetry,
                 isWideLandscape = isWideLandscape,
-                onOpenPerfSuite = { onOpenPerfSuite(Update11PerfTab.BOOST) },
                 onHideDock = callbacks.onMinimizeClick
             )
 
@@ -409,13 +462,14 @@ internal fun Update11TacticalDockOverlay(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            // Left: CORE TOOLS (Paginated 1/2, 2/2)
+                            // Left: CORE TOOLS (Paginated 1/3, 2/3, 3/3)
                             Update11PaginatedToolSection(
-                                title = "CORE TOOLS",
+                                title = "PRO & CORE",
                                 page = coreToolsPage,
-                                totalPages = 2,
-                                onTogglePage = { coreToolsPage = (coreToolsPage + 1) % 2 },
-                                tiles = if (coreToolsPage == 0) corePage0 else corePage1,
+                                totalPages = corePages.size,
+                                onTogglePage = { coreToolsPage = (coreToolsPage + 1) % corePages.size },
+                                pageTestTag = "core_tools_page_btn",
+                                tiles = corePages[coreToolsPage % corePages.size],
                                 columns = 2,
                                 modifier = Modifier.weight(0.95f)
                             )
@@ -427,7 +481,6 @@ internal fun Update11TacticalDockOverlay(
                                 onSelectCpuMode = callbacks.onSelectCpuMode,
                                 onBoostRam = callbacks.onBoostRam,
                                 onToggleTurboX = callbacks.onToggleTurboX,
-                                onOpenPerfSuite = { onOpenPerfSuite(Update11PerfTab.COOLING) },
                                 modifier = Modifier.weight(1.05f)
                             )
 
@@ -437,6 +490,7 @@ internal fun Update11TacticalDockOverlay(
                                 page = sysToolsPage,
                                 totalPages = 2,
                                 onTogglePage = { sysToolsPage = (sysToolsPage + 1) % 2 },
+                                pageTestTag = "sys_tools_page_btn",
                                 tiles = if (sysToolsPage == 0) sysPage0 else sysPage1,
                                 columns = 3,
                                 modifier = Modifier.weight(1.25f)
@@ -450,15 +504,15 @@ internal fun Update11TacticalDockOverlay(
                             onSelectCpuMode = callbacks.onSelectCpuMode,
                             onBoostRam = callbacks.onBoostRam,
                             onToggleTurboX = callbacks.onToggleTurboX,
-                            onOpenPerfSuite = { onOpenPerfSuite(Update11PerfTab.COOLING) },
                             modifier = Modifier.fillMaxWidth()
                         )
                         Update11PaginatedToolSection(
-                            title = "CORE TOOLS",
+                            title = "PRO & CORE",
                             page = coreToolsPage,
-                            totalPages = 2,
-                            onTogglePage = { coreToolsPage = (coreToolsPage + 1) % 2 },
-                            tiles = if (coreToolsPage == 0) corePage0 else corePage1,
+                            totalPages = corePages.size,
+                            onTogglePage = { coreToolsPage = (coreToolsPage + 1) % corePages.size },
+                            pageTestTag = "core_tools_page_btn",
+                            tiles = corePages[coreToolsPage % corePages.size],
                             columns = 4,
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -467,6 +521,7 @@ internal fun Update11TacticalDockOverlay(
                             page = sysToolsPage,
                             totalPages = 2,
                             onTogglePage = { sysToolsPage = (sysToolsPage + 1) % 2 },
+                            pageTestTag = "sys_tools_page_btn",
                             tiles = if (sysToolsPage == 0) sysPage0 else sysPage1,
                             columns = 3,
                             modifier = Modifier.fillMaxWidth()
@@ -477,12 +532,14 @@ internal fun Update11TacticalDockOverlay(
                 Update11BottomDockBar(
                     settings = settings,
                     telemetry = telemetry,
+                    coolingActive = overlayPerfState.xCoolingEngineActive,
                     quickControlOpen = quickControlOpen,
                     isWideLandscape = isWideLandscape,
                     callbacks = callbacks,
                     onToggleQuickControl = { quickControlOpen = !quickControlOpen },
-                    onOpenCoolSuite = { onOpenPerfSuite(Update11PerfTab.COOLING) },
-                    onOpenFpsSuite = { onOpenPerfSuite(Update11PerfTab.FPS_OPT) }
+                    onOneTapCool = {
+                        (callbacks.onOneTapCooling ?: { callbacks.onToggleCoolingEngine(!overlayPerfState.xCoolingEngineActive) })()
+                    }
                 )
             }
         }
@@ -540,7 +597,6 @@ private fun Update11TelemetryTopPill(
     settings: GameTurboSettings,
     telemetry: HardwareTelemetry,
     isWideLandscape: Boolean,
-    onOpenPerfSuite: () -> Unit,
     onHideDock: () -> Unit
 ) {
     val fpsStr = if (telemetry.actualFps > 0) "${telemetry.actualFps} FPS" else "N/A"
@@ -592,46 +648,22 @@ private fun Update11TelemetryTopPill(
         Spacer(modifier = Modifier.width(6.dp))
 
         Row(
+            modifier = Modifier
+                .testTag("overlay_hide_btn")
+                .clip(RoundedCornerShape(999.dp))
+                .background(DockCrimson.copy(alpha = 0.24f).compositeOver(Color(0xFF0E1018)))
+                .border(0.8.dp, DockCrimson.copy(alpha = 0.85f), RoundedCornerShape(999.dp))
+                .clickable { onHideDock() }
+                .padding(horizontal = 7.dp, vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+            horizontalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            Row(
-                modifier = Modifier
-                    .testTag("perf_suite_trigger_chip")
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(Color(0xFF151926))
-                    .border(0.8.dp, ElectricCyan.copy(alpha = 0.65f), RoundedCornerShape(999.dp))
-                    .clickable { onOpenPerfSuite() }
-                    .padding(horizontal = 7.dp, vertical = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(3.dp)
-            ) {
-                Icon(Icons.Rounded.Tune, contentDescription = "7 Modes Perf Suite", tint = ElectricCyan, modifier = Modifier.size(10.dp))
-                Text(
-                    text = "7 MODES",
-                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = RajdhaniFontFamily, fontWeight = FontWeight.Bold, fontSize = 9.sp),
-                    color = Color.White
-                )
-            }
-
-            Row(
-                modifier = Modifier
-                    .testTag("overlay_hide_btn")
-                    .clip(RoundedCornerShape(999.dp))
-                    .background(DockCrimson.copy(alpha = 0.24f).compositeOver(Color(0xFF0E1018)))
-                    .border(0.8.dp, DockCrimson.copy(alpha = 0.85f), RoundedCornerShape(999.dp))
-                    .clickable { onHideDock() }
-                    .padding(horizontal = 7.dp, vertical = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Hide overlay", tint = Color.White, modifier = Modifier.size(11.dp))
-                Text(
-                    text = "HIDE",
-                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = RajdhaniFontFamily, fontWeight = FontWeight.Bold, fontSize = 9.sp),
-                    color = Color.White
-                )
-            }
+            Icon(Icons.Rounded.KeyboardArrowDown, contentDescription = "Hide overlay", tint = Color.White, modifier = Modifier.size(11.dp))
+            Text(
+                text = "HIDE",
+                style = MaterialTheme.typography.labelSmall.copy(fontFamily = RajdhaniFontFamily, fontWeight = FontWeight.Bold, fontSize = 9.sp),
+                color = Color.White
+            )
         }
     }
 }
@@ -643,7 +675,6 @@ private fun Update11CenterHub(
     onSelectCpuMode: (CpuMode) -> Unit,
     onBoostRam: () -> Unit,
     onToggleTurboX: () -> Unit,
-    onOpenPerfSuite: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -699,8 +730,6 @@ private fun Update11CenterHub(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(5.dp))
-                .clickable { onOpenPerfSuite() }
                 .padding(horizontal = 4.dp, vertical = 2.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
@@ -776,6 +805,7 @@ private fun Update11PaginatedToolSection(
     page: Int,
     totalPages: Int,
     onTogglePage: () -> Unit,
+    pageTestTag: String,
     tiles: List<DockToolTile>,
     columns: Int,
     modifier: Modifier = Modifier
@@ -805,6 +835,7 @@ private fun Update11PaginatedToolSection(
             )
             Box(
                 modifier = Modifier
+                    .testTag(pageTestTag)
                     .clip(RoundedCornerShape(5.dp))
                     .background(Color(0xFF1A1E2B))
                     .border(0.7.dp, DockCrimson.copy(alpha = 0.65f), RoundedCornerShape(5.dp))
@@ -951,12 +982,12 @@ private fun Update11QuickControlDrawer(
 private fun Update11BottomDockBar(
     settings: GameTurboSettings,
     telemetry: HardwareTelemetry,
+    coolingActive: Boolean,
     quickControlOpen: Boolean,
     isWideLandscape: Boolean,
     callbacks: OverlayCallbacks,
     onToggleQuickControl: () -> Unit,
-    onOpenCoolSuite: () -> Unit,
-    onOpenFpsSuite: () -> Unit
+    onOneTapCool: () -> Unit
 ) {
     Row(
         modifier = Modifier
@@ -969,7 +1000,7 @@ private fun Update11BottomDockBar(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // Left: [X] TURBO X + Home, Settings, Games, Cool, Minimize, Power
+        // Left: [X] TURBO X + Home, Settings, Games, 1-Tap Cool, Minimize, Power
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -999,14 +1030,20 @@ private fun Update11BottomDockBar(
             DockCircleIconBtn(Icons.Rounded.Home, "Home", "overlay_home", onClick = callbacks.onHomeClick)
             DockCircleIconBtn(Icons.Rounded.Settings, "Settings", "overlay_settings", onClick = callbacks.onSettingsClick)
             DockCircleIconBtn(Icons.Rounded.SportsEsports, "Games", "overlay_games", onClick = callbacks.onGamesClick)
-            DockCircleIconBtn(Icons.Rounded.AcUnit, "Cooling Suite", "overlay_cool_suite_btn", tint = ElectricCyan, onClick = onOpenCoolSuite)
+            DockCircleIconBtn(
+                icon = Icons.Rounded.AcUnit,
+                description = "1-Tap Cool Boost",
+                testTag = "overlay_cool_suite_btn",
+                tint = if (coolingActive) EmeraldBright else ElectricCyan,
+                onClick = onOneTapCool
+            )
             DockCircleIconBtn(Icons.Rounded.KeyboardArrowDown, "Minimize", "overlay_g_handle", onClick = callbacks.onMinimizeClick)
             DockCircleIconBtn(Icons.Rounded.PowerSettingsNew, "Power Exit", "overlay_power", tint = DockCrimson, onClick = callbacks.onPowerExitClick)
         }
 
         Spacer(modifier = Modifier.width(6.dp))
 
-        // Right: Quick Control, Crosshair, GPU XXHz pills
+        // Right: Quick Control, Crosshair, GPU XXHz (1-Tap Cycle) pills
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -1026,11 +1063,11 @@ private fun Update11BottomDockBar(
                 onClick = callbacks.onCycleCrosshair
             )
             DockBottomPill(
-                label = "GPU ${telemetry.displayRefreshRateHz}Hz",
+                label = "GPU ${settings.frameRateTarget}Hz",
                 icon = Icons.Rounded.Memory,
-                active = settings.frameRateTarget > 60,
+                active = settings.frameRateTarget > 60 || settings.highFpsModeEnabled,
                 testTag = "update11_gpu_hz_pill",
-                onClick = onOpenFpsSuite
+                onClick = callbacks.onCycleFrameRate
             )
         }
     }

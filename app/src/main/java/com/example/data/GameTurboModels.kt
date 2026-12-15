@@ -52,11 +52,7 @@ enum class ControlPanelLayout(val title: String, val subtitle: String) {
 }
 
 enum class GamePanelStyle(val label: String, val tagline: String) {
-    X_MODE_DOCK("Turbo X 1.1 Dock", "Update 1.1 bottom chamfered HUD • Core Tools & 7-Mode Perf Suite"),
-    ROG_STYLE("ROG Tactical Genie", "Crimson octagonal HUD • ECO/BALANCE/X-MODE & Tactical Tools"),
-    XIAOMI_STYLE("HyperOS Game Turbo", "Dual-hue telemetry panel • Wild mode, sliders & quick utilities"),
-    REDMAGIC_STYLE("RedMagic Cyber Matrix", "Diablo Turbo matrix • Neon rotor, Esports Plugins & sliders"),
-    GAMESPACE_COCKPIT("Full Landscape Game Space (Mode B)", "3-zone split HUD • Left Tuning, Open Center Game, Right Controls")
+    X_MODE_DOCK("Turbo X 1.1 Dock", "Compact bottom HUD • 1-Tap Pro Modes & Core Tools")
 }
 
 enum class FloatingPillStyle(val label: String, val tagline: String) {

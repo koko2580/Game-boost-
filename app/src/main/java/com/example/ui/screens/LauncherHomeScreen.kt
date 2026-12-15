@@ -329,7 +329,7 @@ fun LauncherHomeScreen(
         modifier = Modifier
             .fillMaxSize()
             .onGloballyPositioned { coords ->
-                if (coords.isAttached) {
+                if (showSpotlightCoachmarks && coords.isAttached) {
                     homeContainerOffsetInRoot = coords.positionInRoot()
                     homeContainerHeightPx = coords.size.height.toFloat()
                 }
@@ -482,7 +482,7 @@ fun LauncherHomeScreen(
                                 onClick = onNavigateXGameSpace,
                                 testTag = "tab_x_game_space",
                                 modifier = Modifier.onGloballyPositioned { coords ->
-                                    if (coords.isAttached) {
+                                    if (showSpotlightCoachmarks && coords.isAttached) {
                                         spotlightBounds["x_game_space"] = coords.boundsInRoot()
                                     }
                                 }
@@ -613,7 +613,7 @@ fun LauncherHomeScreen(
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .onGloballyPositioned { coords ->
-                                                    if (coords.isAttached) {
+                                                    if (showSpotlightCoachmarks && coords.isAttached) {
                                                         spotlightBounds["add_game"] = coords.boundsInRoot()
                                                     }
                                                 }
@@ -650,7 +650,7 @@ fun LauncherHomeScreen(
                                                 onRunPingTest = onRunPingTest,
                                                 onAddGames = onNavigateAddApps,
                                                 oneTapButtonModifier = Modifier.onGloballyPositioned { coords ->
-                                                    if (coords.isAttached) {
+                                                    if (showSpotlightCoachmarks && coords.isAttached) {
                                                         spotlightBounds["one_tap_boost"] = coords.boundsInRoot()
                                                     }
                                                 },
@@ -669,7 +669,7 @@ fun LauncherHomeScreen(
                                             onOpenSuperPerf = onNavigateSuperPerf,
                                             onOpenHyperLab = onNavigateHyperLab,
                                             launchButtonModifier = Modifier.onGloballyPositioned { coords ->
-                                                if (coords.isAttached) {
+                                                if (showSpotlightCoachmarks && coords.isAttached) {
                                                     spotlightBounds["reactor_launch"] = coords.boundsInRoot()
                                                 }
                                             }
@@ -701,7 +701,7 @@ fun LauncherHomeScreen(
                                         onRunPingTest = onRunPingTest,
                                         onAddGames = onNavigateAddApps,
                                         oneTapButtonModifier = Modifier.onGloballyPositioned { coords ->
-                                            if (coords.isAttached) {
+                                            if (showSpotlightCoachmarks && coords.isAttached) {
                                                 spotlightBounds["one_tap_boost"] = coords.boundsInRoot()
                                             }
                                         },
@@ -720,7 +720,7 @@ fun LauncherHomeScreen(
                                         onOpenSuperPerf = onNavigateSuperPerf,
                                         onOpenHyperLab = onNavigateHyperLab,
                                         launchButtonModifier = Modifier.onGloballyPositioned { coords ->
-                                            if (coords.isAttached) {
+                                            if (showSpotlightCoachmarks && coords.isAttached) {
                                                 spotlightBounds["reactor_launch"] = coords.boundsInRoot()
                                             }
                                         },
@@ -740,7 +740,7 @@ fun LauncherHomeScreen(
                                         AddGameSquareButton(
                                             onClick = onNavigateAddApps,
                                             modifier = Modifier.onGloballyPositioned { coords ->
-                                                if (coords.isAttached) {
+                                                if (showSpotlightCoachmarks && coords.isAttached) {
                                                     spotlightBounds["add_game"] = coords.boundsInRoot()
                                                 }
                                             }
@@ -861,7 +861,7 @@ fun LauncherHomeScreen(
                                             .widthIn(max = 520.dp)
                                             .fillMaxWidth()
                                             .onGloballyPositioned { coords ->
-                                                if (coords.isAttached) {
+                                                if (showSpotlightCoachmarks && coords.isAttached) {
                                                     spotlightBounds["quick_draw_pill"] = coords.boundsInRoot()
                                                 }
                                             }
@@ -978,7 +978,7 @@ fun LauncherHomeScreen(
                                 modifier = Modifier
                                     .weight(1f)
                                     .onGloballyPositioned { coords ->
-                                        if (coords.isAttached) {
+                                        if (showSpotlightCoachmarks && coords.isAttached) {
                                             spotlightBounds["x_game_space"] = coords.boundsInRoot()
                                         }
                                     }

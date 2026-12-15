@@ -88,7 +88,6 @@ import com.example.data.CrosshairStyle
 import com.example.data.EqPreset
 import com.example.data.FrameDropRiskLevel
 import com.example.data.GameAudioEnhancer
-import com.example.data.GamePanelStyle
 import com.example.data.GameTurboPreferencesRepository
 import com.example.data.GameTurboSettings
 import com.example.data.GamingOverlayPerfController
@@ -103,20 +102,8 @@ import com.example.network.NetworkGateMonitor
 import com.example.ui.components.AfkDimmerOverlay
 import com.example.ui.components.CrosshairOverlay
 import com.example.ui.components.EdgeMistouchGuardOverlay
-import com.example.ui.components.FrameDropAlertPill
 import com.example.ui.components.GamePanelOverlayContent
-import com.example.ui.components.ModeBActiveSheet
-import com.example.ui.components.ModeBAudioProSheet
-import com.example.ui.components.ModeBBottomStatusArea
-import com.example.ui.components.ModeBCenterFramePassThroughLayer
-import com.example.ui.components.ModeBColorFxSheet
 import com.example.ui.components.ModeBColors
-import com.example.ui.components.ModeBLeftTuningPanel
-import com.example.ui.components.ModeBNoCallsSheet
-import com.example.ui.components.ModeBRightQuickPanel
-import com.example.ui.components.ModeBTopStatusStrip
-import com.example.ui.components.ModeBTouchLockBadge
-import com.example.ui.components.Overlay120HzAssistantSheet
 import com.example.ui.components.OverlayCallbacks
 import com.example.ui.components.RadialWeaponWheelOverlay
 import com.example.ui.components.RadialWheelSector
@@ -162,18 +149,10 @@ class GameOverlayService : Service() {
     private lateinit var storageCleaner: StoragePressureCleaner
     private var networkMonitor: NetworkGateMonitor? = null
     private var controlView: ComposeView? = null
-    private var leftWingView: ComposeView? = null
-    private var rightWingView: ComposeView? = null
-    private var topStatusView: ComposeView? = null
-    private var bottomStatusView: ComposeView? = null
     private var hudPassThroughView: View? = null
     private var surfaceAnchorView: SurfaceView? = null
     private var lifecycleOwner: ServiceLifecycleOwner? = null
     private var controlLayoutParams: WindowManager.LayoutParams? = null
-    private var leftWingParams: WindowManager.LayoutParams? = null
-    private var rightWingParams: WindowManager.LayoutParams? = null
-    private var topStatusParams: WindowManager.LayoutParams? = null
-    private var bottomStatusParams: WindowManager.LayoutParams? = null
     private var lastHudSyncKey: String? = null
     private var lastOverlaySyncKey: OverlayWindowSyncKey? = null
     private var lastCollapsedX: Int = 0
@@ -184,20 +163,15 @@ class GameOverlayService : Service() {
     private data class OverlayWindowSyncKey(
         val showModalOnControl: Boolean,
         val compactBottomDock: Boolean,
-        val showModeBSplit: Boolean,
         val isWideLandscape: Boolean,
         val screenWidthPx: Int,
         val layout: ControlPanelLayout,
-        val panelStyle: GamePanelStyle,
         val perfSignature: String
     )
 
     private var isExpanded by mutableStateOf(false)
     private var isRadialWheelOpen by mutableStateOf(false)
     private var hasDockChildModal by mutableStateOf(false)
-    private var leftTab by mutableIntStateOf(0)
-    private var compactSideTab by mutableIntStateOf(0)
-    private var activeSheet by mutableStateOf(ModeBActiveSheet.NONE)
     private var overlayViewportWidthPx by mutableIntStateOf(0)
     private var overlayViewportHeightPx by mutableIntStateOf(0)
     private var isWideLandscapeOverlay by mutableStateOf(true)
@@ -358,7 +332,7 @@ class GameOverlayService : Service() {
                             hudPassThroughView?.let { hv -> runCatching { windowManager.updateViewLayout(hv, hp) } }
                         }
                     }
-                    syncModeBOverlayWindows()
+                    syncOverlayWindows()
                 }
             }
             while (true) {
@@ -604,11 +578,6 @@ class GameOverlayService : Service() {
             setOnKeyListener { _, keyCode, event ->
                 if (keyCode == KeyEvent.KEYCODE_BACK && event.action == KeyEvent.ACTION_UP) {
                     when {
-                        activeSheet != ModeBActiveSheet.NONE -> {
-                            activeSheet = ModeBActiveSheet.NONE
-                            syncModeBOverlayWindows()
-                            true
-                        }
                         isRadialWheelOpen -> {
                             toggleRadialWheel(false, latestSettings.controlPanelLayout)
                             true
@@ -639,15 +608,13 @@ class GameOverlayService : Service() {
                 LaunchedEffect(
                     showServiceDimmer,
                     settings.controlPanelLayout,
-                    settings.gamePanelStyle,
                     settings.keyMapTriggerVisible,
                     isRadialWheelOpen,
                     isExpanded,
-                    activeSheet,
                     hasDockChildModal,
                     isWideLandscapeOverlay
                 ) {
-                    syncModeBOverlayWindows()
+                    syncOverlayWindows()
                 }
 
                 TurboGameXTheme(wallpaperTheme = settings.wallpaperTheme) {
@@ -661,57 +628,6 @@ class GameOverlayService : Service() {
                                 serviceScope.launch { repo.updateSettings { it.copy(afkDimmerActive = false) } }
                             }
                         )
-                    } else if (isExpanded && activeSheet != ModeBActiveSheet.NONE) {
-                        val activePkg = activeGamePkgForAssistant ?: settings.selectedGamePackage
-                        val activeLabel = activePkg?.let { appLabelsByPackage[it] }
-                        when (activeSheet) {
-                            ModeBActiveSheet.AUDIO_PRO -> ModeBAudioProSheet(
-                                settings = settings,
-                                audioFxStatus = audioFxStatus,
-                                callbacks = callbacks,
-                                onDismiss = {
-                                    activeSheet = ModeBActiveSheet.NONE
-                                    syncModeBOverlayWindows()
-                                }
-                            )
-                            ModeBActiveSheet.COLOR_FX -> ModeBColorFxSheet(
-                                settings = settings,
-                                callbacks = callbacks,
-                                onDismiss = {
-                                    activeSheet = ModeBActiveSheet.NONE
-                                    syncModeBOverlayWindows()
-                                }
-                            )
-                            ModeBActiveSheet.NO_CALLS_DND -> ModeBNoCallsSheet(
-                                settings = settings,
-                                callbacks = callbacks,
-                                onDismiss = {
-                                    activeSheet = ModeBActiveSheet.NONE
-                                    syncModeBOverlayWindows()
-                                }
-                            )
-                            ModeBActiveSheet.FIX_120HZ -> Overlay120HzAssistantSheet(
-                                visible = true,
-                                settings = settings,
-                                telemetry = telemetry,
-                                performanceStatus = perfStatus,
-                                refreshLockState = refreshLockState,
-                                activeGamePackage = activePkg,
-                                activeGameLabel = activeLabel,
-                                accentColor = ModeBColors.PrimaryRed,
-                                onToggleSystemRefreshLock = callbacks.onToggleSystemRefreshLock,
-                                onToggleOverlaySurfaceVote = callbacks.onToggleOverlaySurfaceVote,
-                                onToggleAdpfContinuousGuard = callbacks.onToggleAdpfContinuousGuard,
-                                onToggleChecklistStep = callbacks.onToggleGameChecklistStep,
-                                onOpenXiaomiRefreshSettings = callbacks.onOpenXiaomiRefreshSettings,
-                                onOpenGameBatterySettings = callbacks.onOpenGameBatterySettings,
-                                onDismiss = {
-                                    activeSheet = ModeBActiveSheet.NONE
-                                    syncModeBOverlayWindows()
-                                }
-                            )
-                            ModeBActiveSheet.NONE -> Unit
-                        }
                     } else if (isRadialWheelOpen) {
                         RadialWeaponWheelOverlay(
                             settings = settings,
@@ -737,7 +653,7 @@ class GameOverlayService : Service() {
                                 toggleRadialWheel(false, settings.controlPanelLayout)
                             }
                         )
-                    } else if (isExpanded && settings.gamePanelStyle != GamePanelStyle.GAMESPACE_COCKPIT) {
+                    } else if (isExpanded) {
                         val brightness by brightnessFlow.collectAsState()
                         val volume by volumeFlow.collectAsState()
                         val stopwatchSec by stopwatchSecFlow.collectAsState()
@@ -808,8 +724,8 @@ class GameOverlayService : Service() {
 
         lastHudSyncKey = buildPerfWindowSignature(latestSettings)
         val initialSyncKey = buildOverlaySyncKey(latestSettings)
-        if (initialSyncKey.showModalOnControl || initialSyncKey.showModeBSplit) {
-            syncModeBOverlayWindows()
+        if (initialSyncKey.showModalOnControl) {
+            syncOverlayWindows()
         } else {
             lastOverlaySyncKey = initialSyncKey
         }
@@ -838,256 +754,20 @@ class GameOverlayService : Service() {
     private fun buildOverlaySyncKey(settings: GameTurboSettings): OverlayWindowSyncKey {
         val ownAppInForeground = TurboGameApplication.isForegroundAppFlow.value
         val showServiceDimmer = settings.afkDimmerActive && !ownAppInForeground
-        val isModeBCockpit = settings.gamePanelStyle == GamePanelStyle.GAMESPACE_COCKPIT
         val needsFullWindowModal = showServiceDimmer ||
             isRadialWheelOpen ||
-            (isExpanded && (activeSheet != ModeBActiveSheet.NONE || hasDockChildModal || settings.keyMapTriggerVisible))
-        val compactBottomDock = isExpanded && !isModeBCockpit && !needsFullWindowModal
+            (isExpanded && (hasDockChildModal || settings.keyMapTriggerVisible))
+        val compactBottomDock = isExpanded && !needsFullWindowModal
         val showModalOnControl = needsFullWindowModal || compactBottomDock
-        val showModeBSplit = isExpanded && !showModalOnControl && isModeBCockpit
         val screenW = overlayViewportWidthPx.coerceAtLeast(resources.displayMetrics.widthPixels).coerceAtLeast(320)
         return OverlayWindowSyncKey(
             showModalOnControl = showModalOnControl,
             compactBottomDock = compactBottomDock,
-            showModeBSplit = showModeBSplit,
             isWideLandscape = isWideLandscapeOverlay,
             screenWidthPx = screenW,
             layout = settings.controlPanelLayout,
-            panelStyle = settings.gamePanelStyle,
             perfSignature = buildPerfWindowSignature(settings)
         )
-    }
-
-    private fun buildLeftWingView(owner: ServiceLifecycleOwner): ComposeView = ComposeView(this).apply {
-        setViewTreeLifecycleOwner(owner)
-        setViewTreeViewModelStoreOwner(owner)
-        setViewTreeSavedStateRegistryOwner(owner)
-        setContent {
-            val settings by repo.settingsFlow.collectAsState(initial = GameTurboSettings())
-            val telemetry by telemetryFlow.collectAsState()
-            val brightness by brightnessFlow.collectAsState()
-            val reactorPulse = rememberServiceReactorPulse(settings.lowRamOverlayMode)
-            TurboGameXTheme(wallpaperTheme = settings.wallpaperTheme) {
-                val callbacks = createCallbacks(settings)
-                Box(modifier = Modifier.fillMaxSize().safeDrawingPadding()) {
-                    ModeBLeftTuningPanel(
-                        settings = settings,
-                        telemetry = telemetry,
-                        brightnessFraction = brightness,
-                        reactorPulse = reactorPulse,
-                        leftTab = leftTab,
-                        onSelectLeftTab = { leftTab = it },
-                        callbacks = callbacks,
-                        useBevelShape = true,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                }
-            }
-        }
-    }
-
-    private fun buildRightWingView(owner: ServiceLifecycleOwner): ComposeView = ComposeView(this).apply {
-        setViewTreeLifecycleOwner(owner)
-        setViewTreeViewModelStoreOwner(owner)
-        setViewTreeSavedStateRegistryOwner(owner)
-        setContent {
-            val settings by repo.settingsFlow.collectAsState(initial = GameTurboSettings())
-            val telemetry by telemetryFlow.collectAsState()
-            val volume by volumeFlow.collectAsState()
-            val stopwatchSec by stopwatchSecFlow.collectAsState()
-            val stopwatchRunning by stopwatchRunningFlow.collectAsState()
-            val overlayPerfState by overlayPerfController.uiState.collectAsState()
-            val reactorPulse = rememberServiceReactorPulse(settings.lowRamOverlayMode)
-            TurboGameXTheme(wallpaperTheme = settings.wallpaperTheme) {
-                val callbacks = createCallbacks(settings)
-                Box(modifier = Modifier.fillMaxSize().safeDrawingPadding()) {
-                    ModeBRightQuickPanel(
-                        settings = settings,
-                        telemetry = telemetry,
-                        overlayPerfState = overlayPerfState,
-                        volumeFraction = volume,
-                        stopwatchSeconds = stopwatchSec,
-                        isStopwatchRunning = stopwatchRunning,
-                        reactorPulse = reactorPulse,
-                        callbacks = callbacks,
-                        onOpenAudioProSheet = {
-                            activeSheet = ModeBActiveSheet.AUDIO_PRO
-                            syncModeBOverlayWindows()
-                        },
-                        onOpenColorFxSheet = {
-                            activeSheet = ModeBActiveSheet.COLOR_FX
-                            syncModeBOverlayWindows()
-                        },
-                        onOpenNoCallsNotice = {
-                            activeSheet = ModeBActiveSheet.NO_CALLS_DND
-                            syncModeBOverlayWindows()
-                        },
-                        onOpen120HzAssistant = {
-                            activeSheet = ModeBActiveSheet.FIX_120HZ
-                            syncModeBOverlayWindows()
-                        },
-                        useBevelShape = true,
-                        modifier = Modifier.fillMaxSize()
-                    )
-                }
-            }
-        }
-    }
-
-    private fun buildTopStatusView(owner: ServiceLifecycleOwner): ComposeView = ComposeView(this).apply {
-        setViewTreeLifecycleOwner(owner)
-        setViewTreeViewModelStoreOwner(owner)
-        setViewTreeSavedStateRegistryOwner(owner)
-        setContent {
-            val settings by repo.settingsFlow.collectAsState(initial = GameTurboSettings())
-            val telemetry by telemetryFlow.collectAsState()
-            val overlayPerfState by overlayPerfController.uiState.collectAsState()
-            TurboGameXTheme(wallpaperTheme = settings.wallpaperTheme) {
-                val callbacks = createCallbacks(settings)
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .safeDrawingPadding()
-                        .padding(horizontal = 4.dp, vertical = 4.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    ModeBTopStatusStrip(settings = settings, telemetry = telemetry)
-                    if (settings.edgeMistouchGuard) {
-                        ModeBTouchLockBadge(
-                            onUnlock = { callbacks.onToggleEdgeMistouchGuard(false) }
-                        )
-                    }
-                }
-            }
-        }
-    }
-
-    private fun buildBottomStatusView(owner: ServiceLifecycleOwner): ComposeView = ComposeView(this).apply {
-        setViewTreeLifecycleOwner(owner)
-        setViewTreeViewModelStoreOwner(owner)
-        setViewTreeSavedStateRegistryOwner(owner)
-        setContent {
-            val settings by repo.settingsFlow.collectAsState(initial = GameTurboSettings())
-            val telemetry by telemetryFlow.collectAsState()
-            val brightness by brightnessFlow.collectAsState()
-            val volume by volumeFlow.collectAsState()
-            val stopwatchSec by stopwatchSecFlow.collectAsState()
-            val stopwatchRunning by stopwatchRunningFlow.collectAsState()
-            val statusMsg by statusMsgFlow.collectAsState()
-            val overlayPerfState by overlayPerfController.uiState.collectAsState()
-            val reactorPulse = rememberServiceReactorPulse(settings.lowRamOverlayMode)
-            val activePkg = activeGamePkgForAssistant ?: settings.selectedGamePackage
-            TurboGameXTheme(wallpaperTheme = settings.wallpaperTheme) {
-                val callbacks = createCallbacks(settings)
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .safeDrawingPadding()
-                        .padding(horizontal = 4.dp, vertical = 4.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    if (!isWideLandscapeOverlay) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(320.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(ModeBColors.PanelBackground)
-                                .border(1.2.dp, ModeBColors.PrimaryRed, RoundedCornerShape(14.dp))
-                                .padding(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
-                            ) {
-                                listOf("Left • Tuning", "Right • Quick Controls").forEachIndexed { idx, title ->
-                                    val selected = compactSideTab == idx
-                                    Box(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .clip(RoundedCornerShape(7.dp))
-                                            .background(if (selected) ModeBColors.PrimaryRed else ModeBColors.CardBackground)
-                                            .clickable { compactSideTab = idx }
-                                            .padding(vertical = 6.dp),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text(
-                                            text = title,
-                                            style = MaterialTheme.typography.labelSmall.copy(
-                                                fontFamily = RajdhaniFontFamily,
-                                                fontWeight = FontWeight.Bold,
-                                                fontSize = 10.sp
-                                            ),
-                                            color = ModeBColors.TextPrimary
-                                        )
-                                    }
-                                }
-                            }
-                            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                                if (compactSideTab == 0) {
-                                    ModeBLeftTuningPanel(
-                                        settings = settings,
-                                        telemetry = telemetry,
-                                        brightnessFraction = brightness,
-                                        reactorPulse = reactorPulse,
-                                        leftTab = leftTab,
-                                        onSelectLeftTab = { leftTab = it },
-                                        callbacks = callbacks,
-                                        useBevelShape = false,
-                                        modifier = Modifier.fillMaxWidth()
-                                    )
-                                } else {
-                                    ModeBRightQuickPanel(
-                                        settings = settings,
-                                        telemetry = telemetry,
-                                        overlayPerfState = overlayPerfState,
-                                        volumeFraction = volume,
-                                        stopwatchSeconds = stopwatchSec,
-                                        isStopwatchRunning = stopwatchRunning,
-                                        reactorPulse = reactorPulse,
-                                        callbacks = callbacks,
-                                        onOpenAudioProSheet = {
-                                            activeSheet = ModeBActiveSheet.AUDIO_PRO
-                                            syncModeBOverlayWindows()
-                                        },
-                                        onOpenColorFxSheet = {
-                                            activeSheet = ModeBActiveSheet.COLOR_FX
-                                            syncModeBOverlayWindows()
-                                        },
-                                        onOpenNoCallsNotice = {
-                                            activeSheet = ModeBActiveSheet.NO_CALLS_DND
-                                            syncModeBOverlayWindows()
-                                        },
-                                        onOpen120HzAssistant = {
-                                            activeSheet = ModeBActiveSheet.FIX_120HZ
-                                            syncModeBOverlayWindows()
-                                        },
-                                        useBevelShape = false,
-                                        modifier = Modifier.fillMaxWidth()
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    ModeBBottomStatusArea(
-                        settings = settings,
-                        telemetry = telemetry,
-                        brightnessFraction = brightness,
-                        volumeFraction = volume,
-                        autoBrightness = hardware.isAutoBrightnessEnabled(),
-                        stopwatchSeconds = stopwatchSec,
-                        isStopwatchRunning = stopwatchRunning,
-                        statusMessage = statusMsg,
-                        activeGamePackage = activePkg,
-                        callbacks = callbacks
-                    )
-                }
-            }
-        }
     }
 
     private fun detachOverlayView(view: View?) {
@@ -1096,142 +776,35 @@ class GameOverlayService : Service() {
             .onFailure { runCatching { windowManager.removeView(view) } }
     }
 
-    private fun syncSplitWindow(
-        active: Boolean,
-        existingView: ComposeView?,
-        createView: () -> ComposeView,
-        buildParams: () -> WindowManager.LayoutParams,
-        assignView: (ComposeView?) -> Unit,
-        assignParams: (WindowManager.LayoutParams?) -> Unit
-    ) {
-        if (active) {
-            val lp = buildParams()
-            if (existingView == null) {
-                val created = createView()
-                val added = runCatching { windowManager.addView(created, lp) }.isSuccess
-                if (added) {
-                    assignView(created)
-                    assignParams(lp)
-                }
-            } else {
-                assignParams(lp)
-                runCatching { windowManager.updateViewLayout(existingView, lp) }
-            }
-        } else if (existingView != null) {
-            detachOverlayView(existingView)
-            assignView(null)
-            assignParams(null)
-        }
-    }
-
-    private fun syncModeBOverlayWindows() {
+    private fun syncOverlayWindows() {
         val syncKey = buildOverlaySyncKey(latestSettings)
         if (syncKey == lastOverlaySyncKey) return
         lastOverlaySyncKey = syncKey
 
         val (_, supportedRates) = hardware.readDisplayRefreshInfo()
-        val screenW = syncKey.screenWidthPx
-        val owner = lifecycleOwner
 
         controlView?.let { cv ->
-            when {
-                syncKey.showModalOnControl -> {
-                    cv.visibility = View.VISIBLE
-                    val cp = createControlParams(
-                        expanded = true,
-                        layout = syncKey.layout,
-                        compactBottomDock = syncKey.compactBottomDock
-                    )
-                    hardware.performanceEngine.applyToOverlayWindowParams(cp, latestSettings, supportedRates, cv)
-                    controlLayoutParams = cp
-                    runCatching { windowManager.updateViewLayout(cv, cp) }
+            if (syncKey.showModalOnControl) {
+                cv.visibility = View.VISIBLE
+                val cp = createControlParams(
+                    expanded = true,
+                    layout = syncKey.layout,
+                    compactBottomDock = syncKey.compactBottomDock
+                )
+                hardware.performanceEngine.applyToOverlayWindowParams(cp, latestSettings, supportedRates, cv)
+                controlLayoutParams = cp
+                runCatching { windowManager.updateViewLayout(cv, cp) }
+            } else {
+                cv.visibility = View.VISIBLE
+                val cp = createControlParams(expanded = false, layout = syncKey.layout).apply {
+                    x = lastCollapsedX
+                    y = lastCollapsedY
                 }
-                syncKey.showModeBSplit -> {
-                    // Keep a 1x1 transparent non-touchable window instead of 0x0 View.GONE to avoid SurfaceSyncGroup 1000ms stalls.
-                    cv.visibility = View.VISIBLE
-                    val hp = createHiddenPassThroughParams()
-                    controlLayoutParams = hp
-                    runCatching { windowManager.updateViewLayout(cv, hp) }
-                }
-                else -> {
-                    cv.visibility = View.VISIBLE
-                    val cp = createControlParams(expanded = false, layout = syncKey.layout).apply {
-                        x = lastCollapsedX
-                        y = lastCollapsedY
-                    }
-                    hardware.performanceEngine.applyToOverlayWindowParams(cp, latestSettings, supportedRates, cv)
-                    controlLayoutParams = cp
-                    runCatching { windowManager.updateViewLayout(cv, cp) }
-                }
+                hardware.performanceEngine.applyToOverlayWindowParams(cp, latestSettings, supportedRates, cv)
+                controlLayoutParams = cp
+                runCatching { windowManager.updateViewLayout(cv, cp) }
             }
         }
-
-        if (owner == null) return
-
-        val showWings = syncKey.showModeBSplit && syncKey.isWideLandscape
-        syncSplitWindow(
-            active = showWings,
-            existingView = leftWingView,
-            createView = { buildLeftWingView(owner) },
-            buildParams = {
-                createWingParams(
-                    widthPx = (screenW * 0.26f).roundToInt().coerceAtLeast(1),
-                    gravity = Gravity.START or Gravity.TOP
-                ).also { lp ->
-                    hardware.performanceEngine.applyToOverlayWindowParams(lp, latestSettings, supportedRates, leftWingView)
-                }
-            },
-            assignView = { leftWingView = it },
-            assignParams = { leftWingParams = it }
-        )
-
-        syncSplitWindow(
-            active = showWings,
-            existingView = rightWingView,
-            createView = { buildRightWingView(owner) },
-            buildParams = {
-                createWingParams(
-                    widthPx = (screenW * 0.26f).roundToInt().coerceAtLeast(1),
-                    gravity = Gravity.END or Gravity.TOP
-                ).also { rp ->
-                    hardware.performanceEngine.applyToOverlayWindowParams(rp, latestSettings, supportedRates, rightWingView)
-                }
-            },
-            assignView = { rightWingView = it },
-            assignParams = { rightWingParams = it }
-        )
-
-        syncSplitWindow(
-            active = syncKey.showModeBSplit,
-            existingView = topStatusView,
-            createView = { buildTopStatusView(owner) },
-            buildParams = {
-                createCenterBarParams(
-                    widthPx = (screenW * (if (syncKey.isWideLandscape) 0.44f else 0.94f)).roundToInt().coerceAtLeast(1),
-                    gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-                ).also { tp ->
-                    hardware.performanceEngine.applyToOverlayWindowParams(tp, latestSettings, supportedRates, topStatusView)
-                }
-            },
-            assignView = { topStatusView = it },
-            assignParams = { topStatusParams = it }
-        )
-
-        syncSplitWindow(
-            active = syncKey.showModeBSplit,
-            existingView = bottomStatusView,
-            createView = { buildBottomStatusView(owner) },
-            buildParams = {
-                createCenterBarParams(
-                    widthPx = (screenW * (if (syncKey.isWideLandscape) 0.44f else 0.96f)).roundToInt().coerceAtLeast(1),
-                    gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
-                ).also { bp ->
-                    hardware.performanceEngine.applyToOverlayWindowParams(bp, latestSettings, supportedRates, bottomStatusView)
-                }
-            },
-            assignView = { bottomStatusView = it },
-            assignParams = { bottomStatusParams = it }
-        )
     }
 
     private fun dragHandleBy(dx: Float, dy: Float) {
@@ -1251,9 +824,8 @@ class GameOverlayService : Service() {
         if (open) {
             isExpanded = false
             hasDockChildModal = false
-            activeSheet = ModeBActiveSheet.NONE
         }
-        syncModeBOverlayWindows()
+        syncOverlayWindows()
         if (open) controlView?.requestFocus()
     }
 
@@ -1263,10 +835,9 @@ class GameOverlayService : Service() {
             isRadialWheelOpen = false
         } else {
             hasDockChildModal = false
-            activeSheet = ModeBActiveSheet.NONE
         }
         isExpanded = expand
-        syncModeBOverlayWindows()
+        syncOverlayWindows()
     }
 
     private fun overlayWindowType(): Int = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -1286,45 +857,6 @@ class GameOverlayService : Service() {
             WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON,
         PixelFormat.TRANSLUCENT
     ).apply {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
-        }
-    }
-
-    private fun createHiddenPassThroughParams(): WindowManager.LayoutParams = WindowManager.LayoutParams(
-        1,
-        1,
-        overlayWindowType(),
-        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-            WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
-            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-        PixelFormat.TRANSLUCENT
-    ).apply {
-        gravity = Gravity.TOP or Gravity.START
-        alpha = 0f
-    }
-
-    private fun createWingParams(widthPx: Int, gravity: Int): WindowManager.LayoutParams = WindowManager.LayoutParams(
-        widthPx,
-        WindowManager.LayoutParams.MATCH_PARENT,
-        overlayWindowType(),
-        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-        PixelFormat.TRANSLUCENT
-    ).apply {
-        this.gravity = gravity
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
-        }
-    }
-
-    private fun createCenterBarParams(widthPx: Int, gravity: Int): WindowManager.LayoutParams = WindowManager.LayoutParams(
-        widthPx,
-        WindowManager.LayoutParams.WRAP_CONTENT,
-        overlayWindowType(),
-        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-        PixelFormat.TRANSLUCENT
-    ).apply {
-        this.gravity = gravity
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
         }
@@ -1965,6 +1497,28 @@ class GameOverlayService : Service() {
                 showTransientStatus("Cleaned ${res.freedStorageKb} KB • +${res.freedRamMb} MB RAM")
             }
         },
+        onOneTapCycleFpsOpt = {
+            hardware.audioEnhancer.pulseHaptic(true)
+            serviceScope.launch {
+                val nextTarget = when (settings.fpsOptimizationTarget) {
+                    0 -> 60
+                    60 -> 90
+                    90 -> 120
+                    else -> 0
+                }
+                overlayPerfController.selectFpsOptimizationTarget(
+                    targetFps = nextTarget,
+                    consentGranted = true,
+                    supportedModes = hardware.performanceEngine.status.value.supportedResolutionModes,
+                    updateSettings = { t -> repo.updateSettings(t) }
+                )
+                overlayPerfController.refreshDiagnostics(latestSettings, telemetryFlow.value, hardware.performanceEngine.status.value)
+                showTransientStatus(
+                    if (nextTarget == 0) "FPS Opt OFF • Prior target restored"
+                    else "FPS Opt: $nextTarget FPS active"
+                )
+            }
+        },
         onToggleSystemRefreshLock = { enable ->
             hardware.audioEnhancer.pulseHaptic(enable)
             serviceScope.launch {
@@ -2099,7 +1653,7 @@ class GameOverlayService : Service() {
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
         refreshViewportDimensions()
-        syncModeBOverlayWindows()
+        syncOverlayWindows()
     }
 
     override fun onDestroy() {
@@ -2125,26 +1679,14 @@ class GameOverlayService : Service() {
             turboAppliedDnd = false
         }
         listOfNotNull(
-            leftWingView,
-            rightWingView,
-            topStatusView,
-            bottomStatusView,
             controlView,
             hudPassThroughView
         ).forEach { v ->
             detachOverlayView(v)
         }
-        leftWingView = null
-        rightWingView = null
-        topStatusView = null
-        bottomStatusView = null
         controlView = null
         hudPassThroughView = null
         surfaceAnchorView = null
-        leftWingParams = null
-        rightWingParams = null
-        topStatusParams = null
-        bottomStatusParams = null
         controlLayoutParams = null
         hudPassThroughParams = null
         lastHudSyncKey = null
@@ -2159,22 +1701,6 @@ class GameOverlayService : Service() {
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
-}
-
-@Composable
-private fun rememberServiceReactorPulse(lowRam: Boolean): Float {
-    return if (!lowRam) {
-        val inf = rememberInfiniteTransition(label = "service_modeb_reactor")
-        val p by inf.animateFloat(
-            initialValue = 0.86f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(tween(2400, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-            label = "service_modeb_pulse"
-        )
-        p
-    } else {
-        0.92f
-    }
 }
 
 @Composable

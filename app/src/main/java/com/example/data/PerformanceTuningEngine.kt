@@ -918,7 +918,7 @@ class PerformanceTuningEngine(private val context: Context) {
                 window.addFlags(WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED)
             }
 
-            // 2. Display mode resolution & preferred refresh rate (Frame Pacing + Display Resolution Optimizer)
+            // 2. Display mode resolution & preferred refresh rate (avoid forcing Display.Mode switches on attached launcher Activity)
             val display: Display? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 activity.display
             } else {
@@ -946,11 +946,8 @@ class PerformanceTuningEngine(private val context: Context) {
                 if (bestMode != null) {
                     appliedHz = bestMode.refreshRate.toInt()
                     appliedModeId = bestMode.modeId
-                    if (wantRateOverride) {
-                        val differsFromActiveMode = currentMode == null || currentMode.modeId != bestMode.modeId
-                        if ((wantExplicitMode || differsFromActiveMode || params.preferredDisplayModeId != 0) &&
-                            params.preferredDisplayModeId != bestMode.modeId
-                        ) {
+                    if (wantExplicitMode) {
+                        if (params.preferredDisplayModeId != bestMode.modeId) {
                             params.preferredDisplayModeId = bestMode.modeId
                             attrsChanged = true
                         }
@@ -966,12 +963,15 @@ class PerformanceTuningEngine(private val context: Context) {
                 minOf(targetHz.toFloat(), displayMaxHz)
             }
             val activeHz = currentMode?.refreshRate ?: 60f
-            val needRefreshOverride = wantRateOverride &&
+            // On API 35+, View.setRequestedFrameRate handles seamless voting without forcing a window relayout sync.
+            val useWindowRefreshAttr = wantExplicitMode || Build.VERSION.SDK_INT < 35
+            val needRefreshOverride = useWindowRefreshAttr &&
+                wantRateOverride &&
                 ((params.preferredRefreshRate > 0f) || (resolvedRefresh > 60.5f && abs(activeHz - resolvedRefresh) > 1f))
             if (needRefreshOverride && abs(params.preferredRefreshRate - resolvedRefresh) > 0.5f) {
                 params.preferredRefreshRate = resolvedRefresh
                 attrsChanged = true
-            } else if (!wantRateOverride && params.preferredRefreshRate != 0f) {
+            } else if ((!wantRateOverride || !useWindowRefreshAttr) && params.preferredRefreshRate != 0f) {
                 params.preferredRefreshRate = 0f
                 attrsChanged = true
             }
@@ -979,9 +979,9 @@ class PerformanceTuningEngine(private val context: Context) {
                 window.attributes = params
             }
 
-            // 3. Minimal Post-Processing for low-jitter Frame Pacing (API 30+; apply only for high-perf/Max Perf to avoid launcher wmsSync stalls)
+            // 3. Avoid toggling setPreferMinimalPostProcessing on an attached launcher Activity window (prevents wmsSync-VRI stalls)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !isEmulatorEnvironment()) {
-                val wantMinPostProc = isMaxPerf || settings.highPerfFpsControl
+                val wantMinPostProc = (isMaxPerf || settings.highPerfFpsControl) && !window.decorView.isAttachedToWindow
                 if (lastMinimalPostProc != wantMinPostProc &&
                     (lastMinimalPostProc != null || wantMinPostProc)
                 ) {

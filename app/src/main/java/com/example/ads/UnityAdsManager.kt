@@ -62,7 +62,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.coroutines.resume
 
 object UnityAdUnitIds {
     const val DEFAULT_BANNER_PLACEMENT = "Banner_Android"
@@ -908,34 +910,42 @@ fun UnityAdsBannerBar(
         unityAdsManager?.bannerPlacementId() ?: UnityAdUnitIds.DEFAULT_BANNER_PLACEMENT
     }
 
+    var bannerView by remember(activity, placementId) { mutableStateOf<BannerView?>(null) }
     var bannerLoaded by remember(activity, placementId) { mutableStateOf(false) }
     var retryAttempt by remember(activity, placementId) { mutableIntStateOf(0) }
+    val mainHandler = remember { Handler(Looper.getMainLooper()) }
 
-    val bannerView = remember(activity, placementId) {
-        runCatching {
-            BannerView(activity, placementId, UnityBannerSize(320, 50)).apply {
-                listener = object : BannerView.Listener() {
-                    override fun onBannerLoaded(bannerAdView: BannerView?) {
-                        bannerLoaded = true
-                        unityAdsManager?.recordBannerSuccess()
-                    }
+    LaunchedEffect(activity, placementId, bannerStabilized) {
+        if (bannerStabilized && bannerView == null) {
+            withFrameNanos { }
+            awaitUnityBannerMainIdle()
+            val created = runCatching {
+                BannerView(activity, placementId, UnityBannerSize(320, 50)).apply {
+                    listener = object : BannerView.Listener() {
+                        override fun onBannerLoaded(bannerAdView: BannerView?) {
+                            bannerLoaded = true
+                            unityAdsManager?.recordBannerSuccess()
+                        }
 
-                    override fun onBannerFailedToLoad(
-                        bannerAdView: BannerView?,
-                        errorInfo: BannerErrorInfo?
-                    ) {
-                        bannerLoaded = false
-                        unityAdsManager?.recordBannerFailure(errorInfo?.errorMessage)
-                        if (retryAttempt < 3) {
-                            retryAttempt += 1
+                        override fun onBannerFailedToLoad(
+                            bannerAdView: BannerView?,
+                            errorInfo: BannerErrorInfo?
+                        ) {
+                            bannerLoaded = false
+                            unityAdsManager?.recordBannerFailure(errorInfo?.errorMessage)
+                            if (retryAttempt < 3) {
+                                retryAttempt += 1
+                            }
                         }
                     }
                 }
-            }
-        }.getOrNull()
+            }.getOrNull()
+            bannerView = created
+        }
     }
 
-    if (bannerView == null) {
+    val activeBanner = bannerView
+    if (activeBanner == null) {
         BannerDockPlaceholder(modifier, containerHeight)
         return
     }
@@ -954,17 +964,18 @@ fun UnityAdsBannerBar(
             Text("Sponsored Banner", style = MaterialTheme.typography.labelSmall, color = TextMuted)
         }
 
-        LaunchedEffect(sdkReady, hostHealthy, bannerView, retryAttempt) {
+        LaunchedEffect(sdkReady, hostHealthy, activeBanner, retryAttempt) {
             if (sdkReady && hostHealthy && !bannerLoaded) {
                 if (retryAttempt > 0) {
                     delay(15_000L * retryAttempt)
                 } else {
                     withFrameNanos { }
                     delay(280L)
+                    awaitUnityBannerMainIdle()
                 }
                 val allowed = unityAdsManager?.canAttemptBannerLoad() ?: false
                 if (allowed && !bannerLoaded) {
-                    runCatching { bannerView.load() }
+                    runCatching { activeBanner.load() }
                         .onFailure { err ->
                             unityAdsManager?.recordBannerFailure(err.message)
                         }
@@ -972,22 +983,35 @@ fun UnityAdsBannerBar(
             }
         }
 
-        val mainHandler = remember { Handler(Looper.getMainLooper()) }
-        DisposableEffect(bannerView) {
+        DisposableEffect(activeBanner) {
             onDispose {
-                mainHandler.post {
-                    runCatching { bannerView.destroy() }
-                }
+                mainHandler.postDelayed({
+                    runCatching { activeBanner.destroy() }
+                }, 380L)
             }
         }
 
-        key(bannerView) {
+        key(activeBanner) {
             AndroidView(
-                factory = { bannerView },
+                factory = { activeBanner },
                 modifier = Modifier
                     .width(320.dp)
                     .height(50.dp)
             )
+        }
+    }
+}
+
+private suspend fun awaitUnityBannerMainIdle() {
+    suspendCancellableCoroutine { cont ->
+        val queue = Looper.myQueue()
+        val handler = android.os.MessageQueue.IdleHandler {
+            if (cont.isActive) cont.resume(Unit)
+            false
+        }
+        queue.addIdleHandler(handler)
+        cont.invokeOnCancellation {
+            runCatching { queue.removeIdleHandler(handler) }
         }
     }
 }

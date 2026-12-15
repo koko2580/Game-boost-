@@ -21,7 +21,6 @@ import com.example.data.CrosshairStyle
 import com.example.data.EqPreset
 import com.example.data.FrameDropRiskLevel
 import com.example.data.GameAudioEnhancer
-import com.example.data.GamePanelStyle
 import com.example.data.GameSessionRecord
 import com.example.data.GameTurboPreferencesRepository
 import com.example.data.GameTurboSettings
@@ -389,16 +388,6 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
             val curSettings = settings.value
             hardware.performanceEngine.reportFrameDurationNanos(deltaNs, curSettings)
             hyperPerfEngine.recordFrameSampleNs(deltaNs)
-            val sampleStride = if (hardware.isLowRamDevice) 60 else 45
-            if (!_showSplash.value && frameCountWindow % sampleStride == 0) {
-                val snap = _telemetry.value
-                val stability = hyperPerfEngine.snapshotFrameStability(
-                    targetFps = curSettings.frameRateTarget.coerceAtLeast(60),
-                    tempCelsius = snap.batteryTempCelsius,
-                    ramUsedPercent = snap.ramUsedPercent
-                )
-                _hyperPerfState.value = _hyperPerfState.value.copy(frameStability = stability)
-            }
         }
         lastFrameNanos = frameTimeNanos
         if (windowStartNanos == 0L) windowStartNanos = frameTimeNanos
@@ -626,7 +615,7 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
                     perfStatus = hardware.performanceEngine.status.value
                 )
                 val curHyper = _hyperPerfState.value
-                val (bwReport, chAdvice, nextRefreshLock) = withContext(Dispatchers.IO) {
+                val (bwChPair, nextRefreshLock, nextFrameStability) = withContext(Dispatchers.IO) {
                     val bw = hyperPerfEngine.sampleBandwidthGuard(
                         enabled = currentSettings.bandwidthGuardEnabled,
                         protectedPackages = currentSettings.addedGamePackages
@@ -648,12 +637,23 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
                     } else {
                         curHyper.refreshLockState
                     }
-                    Triple(bw, ch, refreshLock)
+                    val stability = if (!_showSplash.value) {
+                        hyperPerfEngine.snapshotFrameStability(
+                            targetFps = currentSettings.frameRateTarget.coerceAtLeast(60),
+                            tempCelsius = snapshot.batteryTempCelsius,
+                            ramUsedPercent = snapshot.ramUsedPercent
+                        )
+                    } else {
+                        curHyper.frameStability
+                    }
+                    Triple(bw to ch, refreshLock, stability)
                 }
+                val (bwReport, chAdvice) = bwChPair
                 _hyperPerfState.value = curHyper.copy(
                     bandwidthReport = bwReport,
                     chargeHeatAdvice = chAdvice,
-                    refreshLockState = nextRefreshLock
+                    refreshLockState = nextRefreshLock,
+                    frameStability = nextFrameStability
                 )
                 evaluateThermalAutoFlushIfNeeded(snapshot.batteryTempCelsius)
                 val intervalMs = when {
@@ -2445,6 +2445,30 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
                 repo.updateSettings { it.copy(fpsOptDisplayConsent = consentGranted) }
             }
             refreshOverlayPerfDiagnostics()
+        }
+    }
+
+    fun oneTapCycleFpsOpt() {
+        hardware.audioEnhancer.pulseHaptic(true)
+        viewModelScope.launch {
+            val s = settings.value
+            val nextTarget = when (s.fpsOptimizationTarget) {
+                0 -> 60
+                60 -> 90
+                90 -> 120
+                else -> 0
+            }
+            overlayPerfController.selectFpsOptimizationTarget(
+                targetFps = nextTarget,
+                consentGranted = true,
+                supportedModes = hardware.performanceEngine.status.value.supportedResolutionModes,
+                updateSettings = { transform -> repo.updateSettings(transform) }
+            )
+            refreshOverlayPerfDiagnostics()
+            showStatus(
+                if (nextTarget == 0) "FPS Opt OFF • Prior target restored"
+                else "FPS Opt: $nextTarget FPS active"
+            )
         }
     }
 
