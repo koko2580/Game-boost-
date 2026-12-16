@@ -155,6 +155,27 @@ class GameTurboPreferencesRepository(private val context: Context) {
         val HAS_TESTED_FLOATING_HUD = booleanPreferencesKey("tut_tested_floating_hud")
         val SHOW_STARTER_MISSIONS_CARD = booleanPreferencesKey("tut_show_starter_missions")
         val ENABLED_PLUGIN_IDS = stringSetPreferencesKey("plugins_enabled_ids")
+        // Turbo X v1.3 Voice Changer
+        val VOICE_SELECTED_PRESET = stringPreferencesKey("vc_selected_preset")
+        val VOICE_MUTED = booleanPreferencesKey("vc_muted")
+        val VOICE_PITCH_VALUE = floatPreferencesKey("vc_pitch_value")
+        val VOICE_FORMANT_VALUE = floatPreferencesKey("vc_formant_value")
+        val VOICE_ECHO_VALUE = floatPreferencesKey("vc_echo_value")
+        val VOICE_REVERB_VALUE = floatPreferencesKey("vc_reverb_value")
+        val VOICE_DISTORTION_VALUE = floatPreferencesKey("vc_distortion_value")
+        val VOICE_NOISE_REDUCTION = booleanPreferencesKey("vc_noise_reduction")
+        val VOICE_GATE_ENABLED = booleanPreferencesKey("vc_gate_enabled")
+        val VOICE_GATE_THRESHOLD_DB = floatPreferencesKey("vc_gate_threshold_db")
+        val VOICE_PTT_ENABLED = booleanPreferencesKey("vc_ptt_enabled")
+        val VOICE_EQ_LOW_DB = floatPreferencesKey("vc_eq_low_db")
+        val VOICE_EQ_MID_DB = floatPreferencesKey("vc_eq_mid_db")
+        val VOICE_EQ_HIGH_DB = floatPreferencesKey("vc_eq_high_db")
+        val VOICE_INPUT_GAIN = floatPreferencesKey("vc_input_gain")
+        val VOICE_OUTPUT_GAIN = floatPreferencesKey("vc_output_gain")
+        val VOICE_WET_DRY_MIX = floatPreferencesKey("vc_wet_dry_mix")
+        val VOICE_PREFERRED_AUDIO_DEVICE = intPreferencesKey("vc_preferred_audio_device")
+        val VOICE_CUSTOM_PRESETS_JSON = stringPreferencesKey("vc_custom_presets_json")
+        val VOICE_MIC_PERMANENTLY_DENIED = booleanPreferencesKey("vc_mic_permanently_denied")
     }
 
     val settingsFlow: Flow<GameTurboSettings> = context.dataStore.data.map { prefs ->
@@ -318,6 +339,26 @@ class GameTurboPreferencesRepository(private val context: Context) {
             prefs[Keys.HAS_TESTED_FLOATING_HUD] = updated.hasTestedFloatingHud
             prefs[Keys.SHOW_STARTER_MISSIONS_CARD] = updated.showStarterMissionsCard
             prefs[Keys.ENABLED_PLUGIN_IDS] = updated.enabledPluginIds
+            prefs[Keys.VOICE_SELECTED_PRESET] = updated.voiceSelectedPreset
+            prefs[Keys.VOICE_MUTED] = updated.voiceMuted
+            prefs[Keys.VOICE_PITCH_VALUE] = updated.voicePitchValue.coerceIn(-12f, 12f)
+            prefs[Keys.VOICE_FORMANT_VALUE] = updated.voiceFormantValue.coerceIn(-1f, 1f)
+            prefs[Keys.VOICE_ECHO_VALUE] = updated.voiceEchoValue.coerceIn(0f, 1f)
+            prefs[Keys.VOICE_REVERB_VALUE] = updated.voiceReverbValue.coerceIn(0f, 1f)
+            prefs[Keys.VOICE_DISTORTION_VALUE] = updated.voiceDistortionValue.coerceIn(0f, 1f)
+            prefs[Keys.VOICE_NOISE_REDUCTION] = updated.voiceNoiseReductionEnabled
+            prefs[Keys.VOICE_GATE_ENABLED] = updated.voiceVoiceGateEnabled
+            prefs[Keys.VOICE_GATE_THRESHOLD_DB] = updated.voiceVoiceGateThresholdDb.coerceIn(-60f, -18f)
+            prefs[Keys.VOICE_PTT_ENABLED] = updated.voicePushToTalkEnabled
+            prefs[Keys.VOICE_EQ_LOW_DB] = updated.voiceEqLowDb.coerceIn(-12f, 12f)
+            prefs[Keys.VOICE_EQ_MID_DB] = updated.voiceEqMidDb.coerceIn(-12f, 12f)
+            prefs[Keys.VOICE_EQ_HIGH_DB] = updated.voiceEqHighDb.coerceIn(-12f, 12f)
+            prefs[Keys.VOICE_INPUT_GAIN] = updated.voiceInputGain.coerceIn(0.2f, 2.5f)
+            prefs[Keys.VOICE_OUTPUT_GAIN] = updated.voiceOutputGain.coerceIn(0.1f, 2.0f)
+            prefs[Keys.VOICE_WET_DRY_MIX] = updated.voiceWetDryMix.coerceIn(0f, 1f)
+            prefs[Keys.VOICE_PREFERRED_AUDIO_DEVICE] = updated.voicePreferredAudioDevice
+            prefs[Keys.VOICE_CUSTOM_PRESETS_JSON] = updated.voiceCustomPresetsJson
+            prefs[Keys.VOICE_MIC_PERMANENTLY_DENIED] = updated.voiceMicPermanentlyDenied
         }
     }
 
@@ -474,7 +515,27 @@ class GameTurboPreferencesRepository(private val context: Context) {
             hasVisitedXGameSpace = prefs[Keys.HAS_VISITED_XGAME_SPACE] ?: false,
             hasTestedFloatingHud = prefs[Keys.HAS_TESTED_FLOATING_HUD] ?: false,
             showStarterMissionsCard = prefs[Keys.SHOW_STARTER_MISSIONS_CARD] ?: true,
-            enabledPluginIds = prefs[Keys.ENABLED_PLUGIN_IDS] ?: TurboPluginId.DEFAULT_ENABLED_IDS
+            enabledPluginIds = prefs[Keys.ENABLED_PLUGIN_IDS] ?: TurboPluginId.DEFAULT_ENABLED_IDS,
+            voiceSelectedPreset = prefs[Keys.VOICE_SELECTED_PRESET] ?: "natural",
+            voiceMuted = prefs[Keys.VOICE_MUTED] ?: false,
+            voicePitchValue = (prefs[Keys.VOICE_PITCH_VALUE] ?: 0f).coerceIn(-12f, 12f),
+            voiceFormantValue = (prefs[Keys.VOICE_FORMANT_VALUE] ?: 0f).coerceIn(-1f, 1f),
+            voiceEchoValue = (prefs[Keys.VOICE_ECHO_VALUE] ?: 0f).coerceIn(0f, 1f),
+            voiceReverbValue = (prefs[Keys.VOICE_REVERB_VALUE] ?: 0f).coerceIn(0f, 1f),
+            voiceDistortionValue = (prefs[Keys.VOICE_DISTORTION_VALUE] ?: 0f).coerceIn(0f, 1f),
+            voiceNoiseReductionEnabled = prefs[Keys.VOICE_NOISE_REDUCTION] ?: true,
+            voiceVoiceGateEnabled = prefs[Keys.VOICE_GATE_ENABLED] ?: false,
+            voiceVoiceGateThresholdDb = (prefs[Keys.VOICE_GATE_THRESHOLD_DB] ?: -42f).coerceIn(-60f, -18f),
+            voicePushToTalkEnabled = prefs[Keys.VOICE_PTT_ENABLED] ?: false,
+            voiceEqLowDb = (prefs[Keys.VOICE_EQ_LOW_DB] ?: 0f).coerceIn(-12f, 12f),
+            voiceEqMidDb = (prefs[Keys.VOICE_EQ_MID_DB] ?: 0f).coerceIn(-12f, 12f),
+            voiceEqHighDb = (prefs[Keys.VOICE_EQ_HIGH_DB] ?: 0f).coerceIn(-12f, 12f),
+            voiceInputGain = (prefs[Keys.VOICE_INPUT_GAIN] ?: 1.0f).coerceIn(0.2f, 2.5f),
+            voiceOutputGain = (prefs[Keys.VOICE_OUTPUT_GAIN] ?: 1.0f).coerceIn(0.1f, 2.0f),
+            voiceWetDryMix = (prefs[Keys.VOICE_WET_DRY_MIX] ?: 1.0f).coerceIn(0f, 1f),
+            voicePreferredAudioDevice = prefs[Keys.VOICE_PREFERRED_AUDIO_DEVICE] ?: -1,
+            voiceCustomPresetsJson = prefs[Keys.VOICE_CUSTOM_PRESETS_JSON] ?: "",
+            voiceMicPermanentlyDenied = prefs[Keys.VOICE_MIC_PERMANENTLY_DENIED] ?: false
         )
     }
 

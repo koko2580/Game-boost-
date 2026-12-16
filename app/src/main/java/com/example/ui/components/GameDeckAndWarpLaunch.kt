@@ -48,6 +48,7 @@ import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.GpsFixed
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.NetworkCheck
 import androidx.compose.material.icons.rounded.NightlightRound
@@ -654,7 +655,8 @@ fun QuickDrawToolDockSheet(
     onToggleOverlay: () -> Unit,
     onOpenProStudio: (ProToolkitStudioTab) -> Unit,
     onOpenHyperLab: () -> Unit = {},
-    onOpenPlugins: () -> Unit = {}
+    onOpenPlugins: () -> Unit = {},
+    onOpenVoiceChanger: () -> Unit = {}
 ) {
     AnimatedVisibility(
         visible = visible,
@@ -790,6 +792,16 @@ fun QuickDrawToolDockSheet(
                         modifier = Modifier
                             .weight(1f)
                             .testTag("quick_dock_plugins_btn")
+                    )
+                    QuickDockActionTile(
+                        title = "Voice FX",
+                        subtitle = "Real-Time DSP",
+                        icon = Icons.Rounded.GraphicEq,
+                        color = ElectricCyan,
+                        onClick = { onDismiss(); onOpenVoiceChanger() },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("quick_dock_voice_changer_btn")
                     )
                 }
             }

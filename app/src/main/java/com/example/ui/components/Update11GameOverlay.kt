@@ -42,6 +42,7 @@ import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Memory
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MonitorHeart
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.NetworkCheck
@@ -102,6 +103,9 @@ import com.example.ui.theme.RajdhaniFontFamily
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
+import com.example.voice.model.VoiceEngineUiState
+import com.example.voice.preset.VoicePreset
+import com.example.voice.preset.VoicePresetCatalog
 import java.util.Locale
 
 private val DockCrimson = Color(0xFFFF1E3C)
@@ -140,11 +144,14 @@ internal fun Update11TacticalDockOverlay(
     isStopwatchRunning: Boolean,
     statusMessage: String?,
     callbacks: OverlayCallbacks,
+    voiceState: VoiceEngineUiState = VoiceEngineUiState(),
+    voicePresets: List<VoicePreset> = VoicePresetCatalog.builtInPresets,
     compactWindowMode: Boolean = false
 ) {
     var coreToolsPage by remember { mutableIntStateOf(0) }
     var sysToolsPage by remember { mutableIntStateOf(0) }
     var quickControlOpen by remember { mutableStateOf(false) }
+    var voiceDrawerOpen by remember { mutableStateOf(false) }
 
     val corePage0 = listOf(
         DockToolTile(
@@ -421,7 +428,13 @@ internal fun Update11TacticalDockOverlay(
                 modifier = Modifier
                     .testTag("update11_dock_surface")
                     .fillMaxWidth()
-                    .heightIn(max = if (isWideLandscape) 184.dp else 330.dp)
+                    .heightIn(
+                        max = if (isWideLandscape) {
+                            if (voiceDrawerOpen) 256.dp else 184.dp
+                        } else {
+                            340.dp
+                        }
+                    )
                     .clip(dockShape)
                     .background(
                         Brush.verticalGradient(
@@ -449,7 +462,13 @@ internal fun Update11TacticalDockOverlay(
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    if (quickControlOpen) {
+                    if (voiceDrawerOpen) {
+                        VoiceOverlayPanel(
+                            voiceState = voiceState,
+                            presets = voicePresets,
+                            callbacks = callbacks
+                        )
+                    } else if (quickControlOpen) {
                         Update11QuickControlDrawer(
                             brightnessFraction = brightnessFraction,
                             volumeFraction = volumeFraction,
@@ -534,9 +553,18 @@ internal fun Update11TacticalDockOverlay(
                     telemetry = telemetry,
                     coolingActive = overlayPerfState.xCoolingEngineActive,
                     quickControlOpen = quickControlOpen,
+                    voiceDrawerOpen = voiceDrawerOpen,
+                    voiceActive = voiceState.params.enabled,
                     isWideLandscape = isWideLandscape,
                     callbacks = callbacks,
-                    onToggleQuickControl = { quickControlOpen = !quickControlOpen },
+                    onToggleQuickControl = {
+                        quickControlOpen = !quickControlOpen
+                        if (quickControlOpen) voiceDrawerOpen = false
+                    },
+                    onToggleVoiceDrawer = {
+                        voiceDrawerOpen = !voiceDrawerOpen
+                        if (voiceDrawerOpen) quickControlOpen = false
+                    },
                     onOneTapCool = {
                         (callbacks.onOneTapCooling ?: { callbacks.onToggleCoolingEngine(!overlayPerfState.xCoolingEngineActive) })()
                     }
@@ -984,9 +1012,12 @@ private fun Update11BottomDockBar(
     telemetry: HardwareTelemetry,
     coolingActive: Boolean,
     quickControlOpen: Boolean,
+    voiceDrawerOpen: Boolean,
+    voiceActive: Boolean,
     isWideLandscape: Boolean,
     callbacks: OverlayCallbacks,
     onToggleQuickControl: () -> Unit,
+    onToggleVoiceDrawer: () -> Unit,
     onOneTapCool: () -> Unit
 ) {
     Row(
@@ -1043,7 +1074,7 @@ private fun Update11BottomDockBar(
 
         Spacer(modifier = Modifier.width(6.dp))
 
-        // Right: Quick Control, Crosshair, GPU XXHz (1-Tap Cycle) pills
+        // Right: Quick Control, Voice FX, Crosshair, GPU XXHz (1-Tap Cycle) pills
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -1054,6 +1085,13 @@ private fun Update11BottomDockBar(
                 active = quickControlOpen,
                 testTag = "update11_quick_control_pill",
                 onClick = onToggleQuickControl
+            )
+            DockBottomPill(
+                label = if (voiceActive) "Voice ON" else "Voice FX",
+                icon = Icons.Rounded.Mic,
+                active = voiceDrawerOpen || voiceActive,
+                testTag = "overlay_voice_fx_pill",
+                onClick = onToggleVoiceDrawer
             )
             DockBottomPill(
                 label = if (settings.crosshairStyle == CrosshairStyle.NONE) "Crosshair" else settings.crosshairStyle.label,

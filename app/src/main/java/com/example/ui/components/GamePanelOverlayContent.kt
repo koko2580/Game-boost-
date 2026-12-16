@@ -46,6 +46,9 @@ import com.example.data.ScreenColorMode
 import com.example.data.StorageRamHealthSnapshot
 import com.example.data.SystemRefreshLockState
 import com.example.ui.theme.ElectricCyan
+import com.example.voice.model.VoiceEngineUiState
+import com.example.voice.preset.VoicePreset
+import com.example.voice.preset.VoicePresetCatalog
 import kotlin.math.roundToInt
 
 data class OverlayCallbacks(
@@ -113,7 +116,21 @@ data class OverlayCallbacks(
     val onToggleAdpfContinuousGuard: (Boolean) -> Unit = {},
     val onToggleGameChecklistStep: (String, String) -> Unit = { _, _ -> },
     val onOpenXiaomiRefreshSettings: () -> Unit = {},
-    val onOpenGameBatterySettings: (String?) -> Unit = {}
+    val onOpenGameBatterySettings: (String?) -> Unit = {},
+    // Turbo X v1.3 Real-Time Voice Changer Overlay Callbacks
+    val onToggleVoiceEngine: () -> Unit = {},
+    val onToggleVoiceMute: () -> Unit = {},
+    val onToggleVoiceBypassDry: () -> Unit = {},
+    val onToggleVoiceLivePreview: () -> Unit = {},
+    val onToggleVoiceNoiseReduction: () -> Unit = {},
+    val onToggleVoicePttEnabled: () -> Unit = {},
+    val onVoicePttPressed: (Boolean) -> Unit = {},
+    val onOpenVoiceStudio: () -> Unit = {},
+    val onSelectVoicePreset: (String) -> Unit = {},
+    val onUpdateVoicePitch: (Float) -> Unit = {},
+    val onUpdateVoiceFormant: (Float) -> Unit = {},
+    val onUpdateVoiceEcho: (Float) -> Unit = {},
+    val onUpdateVoiceReverb: (Float) -> Unit = {}
 )
 
 @Composable
@@ -134,6 +151,8 @@ fun GamePanelOverlayContent(
     audioFxStatus: AudioFxEngineStatus = AudioFxEngineStatus(),
     storageHealth: StorageRamHealthSnapshot = StorageRamHealthSnapshot(),
     refreshLockState: SystemRefreshLockState = SystemRefreshLockState(),
+    voiceState: VoiceEngineUiState = VoiceEngineUiState(),
+    voicePresets: List<VoicePreset> = VoicePresetCatalog.builtInPresets,
     activeGamePackage: String? = null,
     activeGameLabel: String? = null,
     compactWindowMode: Boolean = false,
@@ -158,22 +177,48 @@ fun GamePanelOverlayContent(
     if (useCompactBottomWindow) {
         val wideLayout = forceWideLandscape ?: true
         Box(modifier = modifier.wrapContentSize()) {
-            Update11TacticalDockOverlay(
-                isWideLandscape = wideLayout,
-                settings = settings,
-                telemetry = telemetry,
-                overlayPerfState = overlayPerfState,
-                showFrameDropBanner = overlayPerfState.frameDropRisk.bannerVisible,
-                brightnessFraction = brightnessFraction,
-                volumeFraction = volumeFraction,
-                autoBrightness = autoBrightness,
-                autoRotate = autoRotate,
-                stopwatchSeconds = stopwatchSeconds,
-                isStopwatchRunning = isStopwatchRunning,
-                statusMessage = statusMessage,
-                callbacks = callbacks,
-                compactWindowMode = true
-            )
+            when (settings.gamePanelStyle) {
+                GamePanelStyle.ROG_1_2_NEW -> {
+                    Rog12NewGameOverlay(
+                        isWideLandscape = wideLayout,
+                        settings = settings,
+                        telemetry = telemetry,
+                        overlayPerfState = overlayPerfState,
+                        showFrameDropBanner = overlayPerfState.frameDropRisk.bannerVisible,
+                        brightnessFraction = brightnessFraction,
+                        volumeFraction = volumeFraction,
+                        autoBrightness = autoBrightness,
+                        autoRotate = autoRotate,
+                        stopwatchSeconds = stopwatchSeconds,
+                        isStopwatchRunning = isStopwatchRunning,
+                        statusMessage = statusMessage,
+                        callbacks = callbacks,
+                        voiceState = voiceState,
+                        voicePresets = voicePresets,
+                        compactWindowMode = true
+                    )
+                }
+                GamePanelStyle.X_MODE_DOCK -> {
+                    Update11TacticalDockOverlay(
+                        isWideLandscape = wideLayout,
+                        settings = settings,
+                        telemetry = telemetry,
+                        overlayPerfState = overlayPerfState,
+                        showFrameDropBanner = overlayPerfState.frameDropRisk.bannerVisible,
+                        brightnessFraction = brightnessFraction,
+                        volumeFraction = volumeFraction,
+                        autoBrightness = autoBrightness,
+                        autoRotate = autoRotate,
+                        stopwatchSeconds = stopwatchSeconds,
+                        isStopwatchRunning = isStopwatchRunning,
+                        statusMessage = statusMessage,
+                        callbacks = callbacks,
+                        voiceState = voiceState,
+                        voicePresets = voicePresets,
+                        compactWindowMode = true
+                    )
+                }
+            }
         }
         return
     }
@@ -230,21 +275,46 @@ fun GamePanelOverlayContent(
 
         val showFrameDropBanner = overlayPerfState.frameDropRisk.bannerVisible
 
-        Update11TacticalDockOverlay(
-            isWideLandscape = isWideLandscape,
-            settings = settings,
-            telemetry = telemetry,
-            overlayPerfState = overlayPerfState,
-            showFrameDropBanner = showFrameDropBanner,
-            brightnessFraction = brightnessFraction,
-            volumeFraction = volumeFraction,
-            autoBrightness = autoBrightness,
-            autoRotate = autoRotate,
-            stopwatchSeconds = stopwatchSeconds,
-            isStopwatchRunning = isStopwatchRunning,
-            statusMessage = statusMessage,
-            callbacks = callbacks
-        )
+        when (settings.gamePanelStyle) {
+            GamePanelStyle.ROG_1_2_NEW -> {
+                Rog12NewGameOverlay(
+                    isWideLandscape = isWideLandscape,
+                    settings = settings,
+                    telemetry = telemetry,
+                    overlayPerfState = overlayPerfState,
+                    showFrameDropBanner = showFrameDropBanner,
+                    brightnessFraction = brightnessFraction,
+                    volumeFraction = volumeFraction,
+                    autoBrightness = autoBrightness,
+                    autoRotate = autoRotate,
+                    stopwatchSeconds = stopwatchSeconds,
+                    isStopwatchRunning = isStopwatchRunning,
+                    statusMessage = statusMessage,
+                    callbacks = callbacks,
+                    voiceState = voiceState,
+                    voicePresets = voicePresets
+                )
+            }
+            GamePanelStyle.X_MODE_DOCK -> {
+                Update11TacticalDockOverlay(
+                    isWideLandscape = isWideLandscape,
+                    settings = settings,
+                    telemetry = telemetry,
+                    overlayPerfState = overlayPerfState,
+                    showFrameDropBanner = showFrameDropBanner,
+                    brightnessFraction = brightnessFraction,
+                    volumeFraction = volumeFraction,
+                    autoBrightness = autoBrightness,
+                    autoRotate = autoRotate,
+                    stopwatchSeconds = stopwatchSeconds,
+                    isStopwatchRunning = isStopwatchRunning,
+                    statusMessage = statusMessage,
+                    callbacks = callbacks,
+                    voiceState = voiceState,
+                    voicePresets = voicePresets
+                )
+            }
+        }
 
         if (settings.keyMapTriggerVisible) {
             Box(

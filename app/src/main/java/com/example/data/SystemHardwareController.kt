@@ -141,13 +141,18 @@ class SystemHardwareController(private val context: Context) {
             true
         }
         val secureSettingsGranted = refreshRateGuard.hasWriteSecureSettings()
+        val microphoneGranted = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.RECORD_AUDIO
+        ) == PackageManager.PERMISSION_GRANTED
         return PermissionStatus(
             dndGranted = dndGranted,
             overlayGranted = overlayGranted,
             writeSettingsGranted = writeSettingsGranted,
             usageStatsGranted = usageStatsGranted,
             notificationsGranted = notificationsGranted,
-            secureSettingsGranted = secureSettingsGranted
+            secureSettingsGranted = secureSettingsGranted,
+            microphoneGranted = microphoneGranted
         )
     }
 
@@ -193,6 +198,16 @@ class SystemHardwareController(private val context: Context) {
 
     fun openUsageAccessSettings() {
         val intent = Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { context.startActivity(intent) }
+    }
+
+    fun openAppPermissionSettings() {
+        val intent = Intent(
+            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            Uri.parse("package:${context.packageName}")
+        ).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         runCatching { context.startActivity(intent) }

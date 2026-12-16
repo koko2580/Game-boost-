@@ -52,7 +52,8 @@ enum class ControlPanelLayout(val title: String, val subtitle: String) {
 }
 
 enum class GamePanelStyle(val label: String, val tagline: String) {
-    X_MODE_DOCK("Turbo X 1.1 Dock", "Compact bottom HUD • 1-Tap Pro Modes & Core Tools")
+    X_MODE_DOCK("Turbo X 1.1 Dock", "Compact bottom HUD • 1-Tap Pro Modes & Core Tools"),
+    ROG_1_2_NEW("ROG 1.2 New", "Animated MHz & RAM cyber-wings • A/B/C/D tactical dock")
 }
 
 enum class FloatingPillStyle(val label: String, val tagline: String) {
@@ -215,7 +216,8 @@ data class PermissionStatus(
     val writeSettingsGranted: Boolean = false,
     val usageStatsGranted: Boolean = false,
     val notificationsGranted: Boolean = true,
-    val secureSettingsGranted: Boolean = false
+    val secureSettingsGranted: Boolean = false,
+    val microphoneGranted: Boolean = false
 ) {
     val grantedCount: Int
         get() = listOf(
@@ -384,7 +386,28 @@ data class GameTurboSettings(
     val hasTestedFloatingHud: Boolean = false,
     val showStarterMissionsCard: Boolean = true,
     // Simple 1-Tap Plugins Hub (User-Friendly Modular Add-ons)
-    val enabledPluginIds: Set<String> = TurboPluginId.DEFAULT_ENABLED_IDS
+    val enabledPluginIds: Set<String> = TurboPluginId.DEFAULT_ENABLED_IDS,
+    // Turbo X v1.3 Real-Time Gaming Voice Changer
+    val voiceSelectedPreset: String = "natural",
+    val voiceMuted: Boolean = false,
+    val voicePitchValue: Float = 0f,
+    val voiceFormantValue: Float = 0f,
+    val voiceEchoValue: Float = 0f,
+    val voiceReverbValue: Float = 0f,
+    val voiceDistortionValue: Float = 0f,
+    val voiceNoiseReductionEnabled: Boolean = true,
+    val voiceVoiceGateEnabled: Boolean = false,
+    val voiceVoiceGateThresholdDb: Float = -42f,
+    val voicePushToTalkEnabled: Boolean = false,
+    val voiceEqLowDb: Float = 0f,
+    val voiceEqMidDb: Float = 0f,
+    val voiceEqHighDb: Float = 0f,
+    val voiceInputGain: Float = 1.0f,
+    val voiceOutputGain: Float = 1.0f,
+    val voiceWetDryMix: Float = 1.0f,
+    val voicePreferredAudioDevice: Int = -1,
+    val voiceCustomPresetsJson: String = "",
+    val voiceMicPermanentlyDenied: Boolean = false
 )
 
 const val AD_REWARD_DURATION_MS: Long = 3_600_000L // 1 hour per ad

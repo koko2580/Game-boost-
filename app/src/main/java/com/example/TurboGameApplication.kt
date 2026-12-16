@@ -11,6 +11,7 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
 import com.example.ads.UnityAdsManager
 import com.example.ads.isRobolectricEnvironment
+import com.example.voice.VoiceEngineCoordinator
 import java.util.concurrent.CopyOnWriteArraySet
 
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -27,6 +28,8 @@ class TurboGameApplication :
     }
 
     lateinit var unityAdsManager: UnityAdsManager
+        private set
+    lateinit var voiceCoordinator: VoiceEngineCoordinator
         private set
 
     private var currentMainActivity: Activity? = null
@@ -45,6 +48,7 @@ class TurboGameApplication :
     override fun onCreate() {
         super<Application>.onCreate()
         unityAdsManager = UnityAdsManager(this)
+        voiceCoordinator = VoiceEngineCoordinator(this)
         if (!isRobolectricEnvironment()) {
             registerActivityLifecycleCallbacks(this)
             ProcessLifecycleOwner.get().lifecycle.addObserver(this)
@@ -63,6 +67,15 @@ class TurboGameApplication :
 
     override fun onTrimMemory(level: Int) {
         super<Application>.onTrimMemory(level)
+        if (::voiceCoordinator.isInitialized && level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL) {
+            runCatching {
+                voiceCoordinator.applyThermalOrMemoryThrottle(
+                    temperatureCelsius = 0f,
+                    ramPercent = 95,
+                    memoryCritical = true
+                )
+            }
+        }
         memoryTrimListeners.forEach { listener ->
             runCatching { listener(level) }
         }

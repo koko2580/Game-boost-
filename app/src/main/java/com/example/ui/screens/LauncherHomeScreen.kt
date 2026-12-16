@@ -65,6 +65,7 @@ import androidx.compose.material.icons.rounded.Brush
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.Extension
+import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.NetworkCheck
@@ -215,6 +216,7 @@ fun LauncherHomeScreen(
     onCompleteSpotlightCoachmarks: () -> Unit = {},
     onSelectTutorialLanguage: (TutorialLanguage) -> Unit = {},
     onNavigatePlugins: () -> Unit = {},
+    onNavigateVoiceChanger: () -> Unit = {},
     lowRamMode: Boolean = settings.lowRamOverlayMode,
     allowAdBanner: Boolean = true
 ) {
@@ -506,6 +508,14 @@ fun LauncherHomeScreen(
                             testTag = "wallpaper_button"
                         )
                         if (isWide) {
+                            HeaderCircleButton(
+                                icon = Icons.Rounded.GraphicEq,
+                                description = "Voice Changer",
+                                badgeDotColor = ElectricCyan,
+                                compact = isCompactHeight,
+                                onClick = onNavigateVoiceChanger,
+                                testTag = "open_voice_changer_btn"
+                            )
                             HeaderCircleButton(
                                 icon = Icons.Rounded.Extension,
                                 description = "Turbo Plugins",
@@ -853,6 +863,69 @@ fun LauncherHomeScreen(
                                         }
                                     }
 
+                                    Row(
+                                        modifier = Modifier
+                                            .widthIn(max = 520.dp)
+                                            .fillMaxWidth()
+                                            .testTag("open_voice_changer_btn")
+                                            .minimumInteractiveComponentSize()
+                                            .clip(pluginsCardShape)
+                                            .background(MidnightSurface.copy(alpha = 0.90f))
+                                            .border(1.dp, ElectricCyan.copy(alpha = 0.58f), pluginsCardShape)
+                                            .clickable { onNavigateVoiceChanger() }
+                                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.weight(1f).padding(end = 8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.GraphicEq,
+                                                contentDescription = "Real-Time Voice Changer",
+                                                tint = ElectricCyan,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                            Column {
+                                                Text(
+                                                    text = "TURBO X VOICE CHANGER STUDIO",
+                                                    style = MaterialTheme.typography.labelLarge.copy(
+                                                        fontFamily = RajdhaniFontFamily,
+                                                        fontWeight = FontWeight.Bold
+                                                    ),
+                                                    color = TextPrimary,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                Text(
+                                                    text = "Real-Time DSP • Presets • Live Headset Preview",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = TextSecondary,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        }
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .background(ElectricCyan.copy(alpha = 0.16f))
+                                                .border(1.dp, ElectricCyan.copy(alpha = 0.7f), RoundedCornerShape(8.dp))
+                                                .padding(horizontal = 10.dp, vertical = 5.dp)
+                                        ) {
+                                            Text(
+                                                text = "OPEN",
+                                                style = MaterialTheme.typography.labelSmall.copy(
+                                                    fontFamily = RajdhaniFontFamily,
+                                                    fontWeight = FontWeight.Bold
+                                                ),
+                                                color = ElectricCyan
+                                            )
+                                        }
+                                    }
+
                                     QuickDrawGesturePill(
                                         accentColor = selectedGameAccent,
                                         onOpenQuickDock = { showQuickDrawDock = true },
@@ -1022,7 +1095,8 @@ fun LauncherHomeScreen(
             onToggleOverlay = onToggleOverlayService,
             onOpenProStudio = onOpenProStudio,
             onOpenHyperLab = onNavigateHyperLab,
-            onOpenPlugins = onNavigatePlugins
+            onOpenPlugins = onNavigatePlugins,
+            onOpenVoiceChanger = onNavigateVoiceChanger
         )
 
         // #2 Interactive Spotlight Coachmarks over Live Home Screen Controls

@@ -888,6 +888,13 @@ fun GamePanelStyleSection(
             onClick = { onSelectStyle(GamePanelStyle.X_MODE_DOCK) },
             modifier = Modifier.fillMaxWidth()
         )
+        GamePanelStyleCard(
+            style = GamePanelStyle.ROG_1_2_NEW,
+            selected = selectedStyle == GamePanelStyle.ROG_1_2_NEW,
+            fallbackAccent = accent,
+            onClick = { onSelectStyle(GamePanelStyle.ROG_1_2_NEW) },
+            modifier = Modifier.fillMaxWidth()
+        )
     }
 }
 
@@ -900,7 +907,7 @@ private fun GamePanelStyleCard(
     modifier: Modifier = Modifier
 ) {
     val crimsonAccent = Color(0xFFFF1E3C)
-    val styleAccent = crimsonAccent.takeIf { it != Color.Unspecified } ?: fallbackAccent
+    val styleAccent = if (style == GamePanelStyle.ROG_1_2_NEW) ElectricCyan else crimsonAccent.takeIf { it != Color.Unspecified } ?: fallbackAccent
 
     val cardScale by animateFloatAsState(
         targetValue = if (selected) 1.01f else 1f,
@@ -944,44 +951,87 @@ private fun GamePanelStyleCard(
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val w = size.width
                 val h = size.height
-                drawRoundRect(
-                    color = Color(0xFF151824),
-                    topLeft = Offset(w * 0.14f, h * 0.06f),
-                    size = Size(w * 0.72f, h * 0.14f),
-                    cornerRadius = CornerRadius(4.dp.toPx())
-                )
-                val dockPath = Path().apply {
-                    moveTo(w * 0.04f, h * 0.94f)
-                    lineTo(w * 0.08f, h * 0.34f)
-                    lineTo(w * 0.92f, h * 0.34f)
-                    lineTo(w * 0.96f, h * 0.94f)
-                    close()
-                }
-                drawPath(dockPath, Color(0xFF10131C))
-                drawLine(crimsonAccent, Offset(w * 0.08f, h * 0.34f), Offset(w * 0.92f, h * 0.34f), strokeWidth = 1.8.dp.toPx())
-                for (r in 0 until 2) {
-                    for (c in 0 until 2) {
-                        drawRoundRect(
-                            color = if (r == 0 && c == 0) crimsonAccent.copy(alpha = 0.75f) else Color(0xFF202636),
-                            topLeft = Offset(w * (0.12f + c * 0.11f), h * (0.43f + r * 0.19f)),
-                            size = Size(w * 0.09f, h * 0.14f),
-                            cornerRadius = CornerRadius(2.dp.toPx())
-                        )
-                        drawRoundRect(
-                            color = if (r == 0 && c == 1) ElectricCyan.copy(alpha = 0.7f) else Color(0xFF202636),
-                            topLeft = Offset(w * (0.68f + c * 0.11f), h * (0.43f + r * 0.19f)),
-                            size = Size(w * 0.09f, h * 0.14f),
-                            cornerRadius = CornerRadius(2.dp.toPx())
-                        )
+                if (style == GamePanelStyle.ROG_1_2_NEW) {
+                    // Top telemetry ridge
+                    drawRoundRect(
+                        color = Color(0xFF151824),
+                        topLeft = Offset(w * 0.20f, h * 0.06f),
+                        size = Size(w * 0.60f, h * 0.13f),
+                        cornerRadius = CornerRadius(4.dp.toPx())
+                    )
+                    // Left MHz V-jaw wing
+                    val leftWing = Path().apply {
+                        moveTo(w * 0.03f, h * 0.28f)
+                        lineTo(w * 0.19f, h * 0.24f)
+                        lineTo(w * 0.13f, h * 0.54f)
+                        lineTo(w * 0.19f, h * 0.84f)
+                        lineTo(w * 0.03f, h * 0.80f)
+                        lineTo(w * 0.09f, h * 0.54f)
+                        close()
                     }
+                    drawPath(leftWing, Color(0xFF141A29))
+                    drawPath(leftWing, ElectricCyan, style = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round))
+                    // Right RAM V-jaw wing
+                    val rightWing = Path().apply {
+                        moveTo(w * 0.97f, h * 0.28f)
+                        lineTo(w * 0.81f, h * 0.24f)
+                        lineTo(w * 0.87f, h * 0.54f)
+                        lineTo(w * 0.81f, h * 0.84f)
+                        lineTo(w * 0.97f, h * 0.80f)
+                        lineTo(w * 0.91f, h * 0.54f)
+                        close()
+                    }
+                    drawPath(rightWing, Color(0xFF141A29))
+                    drawPath(rightWing, crimsonAccent, style = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round))
+
+                    // A & B slots (left), Center Core Box, C & D slots (right)
+                    drawRoundRect(color = ElectricCyan.copy(alpha = 0.28f), topLeft = Offset(w * 0.21f, h * 0.26f), size = Size(w * 0.15f, h * 0.25f), cornerRadius = CornerRadius(3.dp.toPx()))
+                    drawRoundRect(color = crimsonAccent.copy(alpha = 0.28f), topLeft = Offset(w * 0.21f, h * 0.56f), size = Size(w * 0.15f, h * 0.25f), cornerRadius = CornerRadius(3.dp.toPx()))
+                    drawRoundRect(color = Color(0xFF181E2E), topLeft = Offset(w * 0.39f, h * 0.26f), size = Size(w * 0.22f, h * 0.55f), cornerRadius = CornerRadius(4.dp.toPx()))
+                    drawRoundRect(color = crimsonAccent, topLeft = Offset(w * 0.41f, h * 0.63f), size = Size(w * 0.18f, h * 0.12f), cornerRadius = CornerRadius(3.dp.toPx()))
+                    drawRoundRect(color = ElectricCyan.copy(alpha = 0.28f), topLeft = Offset(w * 0.64f, h * 0.26f), size = Size(w * 0.15f, h * 0.25f), cornerRadius = CornerRadius(3.dp.toPx()))
+                    drawRoundRect(color = CyberAmber.copy(alpha = 0.28f), topLeft = Offset(w * 0.64f, h * 0.56f), size = Size(w * 0.15f, h * 0.25f), cornerRadius = CornerRadius(3.dp.toPx()))
+                    drawLine(crimsonAccent, Offset(w * 0.14f, h * 0.90f), Offset(w * 0.86f, h * 0.90f), strokeWidth = 1.4.dp.toPx())
+                } else {
+                    drawRoundRect(
+                        color = Color(0xFF151824),
+                        topLeft = Offset(w * 0.14f, h * 0.06f),
+                        size = Size(w * 0.72f, h * 0.14f),
+                        cornerRadius = CornerRadius(4.dp.toPx())
+                    )
+                    val dockPath = Path().apply {
+                        moveTo(w * 0.04f, h * 0.94f)
+                        lineTo(w * 0.08f, h * 0.34f)
+                        lineTo(w * 0.92f, h * 0.34f)
+                        lineTo(w * 0.96f, h * 0.94f)
+                        close()
+                    }
+                    drawPath(dockPath, Color(0xFF10131C))
+                    drawLine(crimsonAccent, Offset(w * 0.08f, h * 0.34f), Offset(w * 0.92f, h * 0.34f), strokeWidth = 1.8.dp.toPx())
+                    for (r in 0 until 2) {
+                        for (c in 0 until 2) {
+                            drawRoundRect(
+                                color = if (r == 0 && c == 0) crimsonAccent.copy(alpha = 0.75f) else Color(0xFF202636),
+                                topLeft = Offset(w * (0.12f + c * 0.11f), h * (0.43f + r * 0.19f)),
+                                size = Size(w * 0.09f, h * 0.14f),
+                                cornerRadius = CornerRadius(2.dp.toPx())
+                            )
+                            drawRoundRect(
+                                color = if (r == 0 && c == 1) ElectricCyan.copy(alpha = 0.7f) else Color(0xFF202636),
+                                topLeft = Offset(w * (0.68f + c * 0.11f), h * (0.43f + r * 0.19f)),
+                                size = Size(w * 0.09f, h * 0.14f),
+                                cornerRadius = CornerRadius(2.dp.toPx())
+                            )
+                        }
+                    }
+                    drawRoundRect(
+                        color = crimsonAccent.copy(alpha = 0.28f),
+                        topLeft = Offset(w * 0.38f, h * 0.42f),
+                        size = Size(w * 0.24f, h * 0.34f),
+                        cornerRadius = CornerRadius(4.dp.toPx())
+                    )
+                    drawLine(crimsonAccent, Offset(w * 0.10f, h * 0.86f), Offset(w * 0.90f, h * 0.86f), strokeWidth = 1.4.dp.toPx())
                 }
-                drawRoundRect(
-                    color = crimsonAccent.copy(alpha = 0.28f),
-                    topLeft = Offset(w * 0.38f, h * 0.42f),
-                    size = Size(w * 0.24f, h * 0.34f),
-                    cornerRadius = CornerRadius(4.dp.toPx())
-                )
-                drawLine(crimsonAccent, Offset(w * 0.10f, h * 0.86f), Offset(w * 0.90f, h * 0.86f), strokeWidth = 1.4.dp.toPx())
             }
             if (selected) {
                 Box(

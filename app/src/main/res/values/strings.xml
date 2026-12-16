@@ -15,4 +15,8 @@
     <string name="xspace_intro_phase_horizon">EVENT HORIZON ENGAGED</string>
     <string name="xspace_intro_phase_vortex">SINGULARITY ABSORPTION</string>
     <string name="xspace_intro_phase_warp">ENTERING X-SPACE</string>
+    <string name="voice_service_channel_name">Voice Changer Engine</string>
+    <string name="voice_service_channel_desc">Active real-time gaming voice processing notification</string>
+    <string name="voice_service_notif_title">Turbo X Voice Changer Active</string>
+    <string name="voice_service_stop_action">Stop Voice FX</string>
 </resources>
