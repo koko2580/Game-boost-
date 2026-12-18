@@ -761,6 +761,16 @@ fun CrosshairOverlay(
     }
     val clampedSize = sizeDp.coerceIn(32f, 76f)
     val scaleFactor = clampedSize / 48f
+    val recoilTransition = rememberInfiniteTransition(label = "crosshair_recoil")
+    val recoilPulse by recoilTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 720, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "crosshair_recoil_pulse"
+    )
 
     Box(
         modifier = modifier.fillMaxSize(),
@@ -820,6 +830,78 @@ fun CrosshairOverlay(
                     drawLine(primaryColor, Offset(0f, cy), Offset(size.width, cy), lineStroke)
                     drawLine(primaryColor, Offset(cx, 0f), Offset(cx, size.height), lineStroke)
                     drawCircle(secondaryColor, radius = (2.2f * scaleFactor).dp.toPx(), center = Offset(cx, cy))
+                }
+                CrosshairStyle.DIAMOND_OPTIC -> {
+                    val d = (14f * scaleFactor).dp.toPx()
+                    val stroke = (1.9f * scaleFactor).dp.toPx()
+                    val path = Path().apply {
+                        moveTo(cx, cy - d)
+                        lineTo(cx + d, cy)
+                        lineTo(cx, cy + d)
+                        lineTo(cx - d, cy)
+                        close()
+                    }
+                    drawPath(path, primaryColor, style = Stroke(width = stroke))
+                    drawCircle(secondaryColor, radius = (2.4f * scaleFactor).dp.toPx(), center = Offset(cx, cy))
+                }
+                CrosshairStyle.TACTICAL_V -> {
+                    val w = (13f * scaleFactor).dp.toPx()
+                    val h = (11f * scaleFactor).dp.toPx()
+                    val stroke = (2.2f * scaleFactor).dp.toPx()
+                    drawLine(primaryColor, Offset(cx - w, cy + h), Offset(cx, cy), stroke, cap = StrokeCap.Round)
+                    drawLine(primaryColor, Offset(cx, cy), Offset(cx + w, cy + h), stroke, cap = StrokeCap.Round)
+                    drawCircle(secondaryColor, radius = (2.1f * scaleFactor).dp.toPx(), center = Offset(cx, cy - (3f * scaleFactor).dp.toPx()))
+                }
+                CrosshairStyle.CIRCLE_CROSS -> {
+                    val r = (14f * scaleFactor).dp.toPx()
+                    val stroke = (1.8f * scaleFactor).dp.toPx()
+                    drawCircle(primaryColor, radius = r, center = Offset(cx, cy), style = Stroke(width = stroke))
+                    val tick = (6f * scaleFactor).dp.toPx()
+                    drawLine(secondaryColor, Offset(cx - tick, cy), Offset(cx + tick, cy), stroke, cap = StrokeCap.Round)
+                    drawLine(secondaryColor, Offset(cx, cy - tick), Offset(cx, cy + tick), stroke, cap = StrokeCap.Round)
+                }
+                CrosshairStyle.DYNAMIC_RECOIL -> {
+                    val dynamicSpread = ((8f + recoilPulse * 6.5f) * scaleFactor).dp.toPx()
+                    val segLen = (6.5f * scaleFactor).dp.toPx()
+                    val stroke = (2.1f * scaleFactor).dp.toPx()
+                    drawCircle(secondaryColor, radius = (2.3f * scaleFactor).dp.toPx(), center = Offset(cx, cy))
+                    drawCircle(
+                        color = primaryColor.copy(alpha = primaryColor.alpha * 0.45f),
+                        radius = dynamicSpread + segLen * 0.5f,
+                        center = Offset(cx, cy),
+                        style = Stroke(width = (1.1f * scaleFactor).dp.toPx())
+                    )
+                    drawLine(primaryColor, Offset(cx - dynamicSpread - segLen, cy), Offset(cx - dynamicSpread, cy), stroke, cap = StrokeCap.Round)
+                    drawLine(primaryColor, Offset(cx + dynamicSpread, cy), Offset(cx + dynamicSpread + segLen, cy), stroke, cap = StrokeCap.Round)
+                    drawLine(primaryColor, Offset(cx, cy - dynamicSpread - segLen), Offset(cx, cy - dynamicSpread), stroke, cap = StrokeCap.Round)
+                    drawLine(primaryColor, Offset(cx, cy + dynamicSpread), Offset(cx, cy + dynamicSpread + segLen), stroke, cap = StrokeCap.Round)
+                }
+                CrosshairStyle.TRIANGLE_APEX -> {
+                    val r = (14f * scaleFactor).dp.toPx()
+                    val stroke = (2f * scaleFactor).dp.toPx()
+                    val tri = Path().apply {
+                        moveTo(cx, cy - r)
+                        lineTo(cx + r * 0.88f, cy + r * 0.72f)
+                        lineTo(cx - r * 0.88f, cy + r * 0.72f)
+                        close()
+                    }
+                    drawPath(tri, primaryColor, style = Stroke(width = stroke))
+                    drawCircle(secondaryColor, radius = (2.5f * scaleFactor).dp.toPx(), center = Offset(cx, cy))
+                }
+                CrosshairStyle.DUAL_BRACKET -> {
+                    val bx = (13f * scaleFactor).dp.toPx()
+                    val by = (10f * scaleFactor).dp.toPx()
+                    val lip = (4.5f * scaleFactor).dp.toPx()
+                    val stroke = (2f * scaleFactor).dp.toPx()
+                    // Left bracket
+                    drawLine(primaryColor, Offset(cx - bx + lip, cy - by), Offset(cx - bx, cy - by), stroke, cap = StrokeCap.Round)
+                    drawLine(primaryColor, Offset(cx - bx, cy - by), Offset(cx - bx, cy + by), stroke, cap = StrokeCap.Round)
+                    drawLine(primaryColor, Offset(cx - bx, cy + by), Offset(cx - bx + lip, cy + by), stroke, cap = StrokeCap.Round)
+                    // Right bracket
+                    drawLine(primaryColor, Offset(cx + bx - lip, cy - by), Offset(cx + bx, cy - by), stroke, cap = StrokeCap.Round)
+                    drawLine(primaryColor, Offset(cx + bx, cy - by), Offset(cx + bx, cy + by), stroke, cap = StrokeCap.Round)
+                    drawLine(primaryColor, Offset(cx + bx, cy + by), Offset(cx + bx - lip, cy + by), stroke, cap = StrokeCap.Round)
+                    drawCircle(secondaryColor, radius = (2.6f * scaleFactor).dp.toPx(), center = Offset(cx, cy))
                 }
                 CrosshairStyle.NONE -> Unit
             }

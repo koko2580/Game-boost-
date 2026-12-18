@@ -272,7 +272,12 @@ internal fun VoiceOverlayPanel(
             )
         }
 
-        // Feature #5, #6, #9, #10: Honest Route + Anti-Feedback + Anti-Clip + Thermal Guard status bar
+        // #17 In-Game Soundboard Quick SFX Trigger Strip
+        OverlaySoundboardStrip(
+            onPlayClip = callbacks.onPlaySoundboardClip
+        )
+
+        // Feature #5, #6, #9, #10 & #19: Honest Route + Anti-Feedback + Anti-Clip + De-Esser Attenuation
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -306,7 +311,7 @@ internal fun VoiceOverlayPanel(
                     voiceState.autoThrottledBySystem -> "Thermal Safe Pause • Protecting FPS"
                     voiceState.micStatus == MicrophoneStatus.PERMISSION_REQUIRED -> "Tap Studio to grant Mic permission"
                     voiceState.feedbackGuardActive -> "Speaker Guard Active • Connect Headset"
-                    else -> "${voiceState.compatibility.activeRouteLabel} • Non-root game mic unsupported"
+                    else -> "${voiceState.compatibility.activeRouteLabel} • NR -${voiceState.monitor.noiseAttenuationDb}dB"
                 }
                 Text(
                     text = statusSummary,
@@ -316,16 +321,42 @@ internal fun VoiceOverlayPanel(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            if (voiceState.monitor.clippingDetected) {
-                Text(
-                    text = "CLIP GUARD",
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontFamily = RajdhaniFontFamily,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 8.sp
-                    ),
-                    color = CyberAmber
-                )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                val deEsserActive = params.deEsserAmount > 0.05f
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(5.dp))
+                        .background(if (deEsserActive) ElectricCyan.copy(alpha = 0.2f) else Color(0xFF1A1E2B))
+                        .clickable {
+                            callbacks.onUpdateVoiceDeEsser(if (deEsserActive) 0f else 0.5f)
+                        }
+                        .padding(horizontal = 5.dp, vertical = 2.dp)
+                        .testTag("overlay_voice_deesser_btn")
+                ) {
+                    Text(
+                        text = if (deEsserActive) "De-Ess ON" else "De-Ess",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontFamily = RajdhaniFontFamily,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 8.sp
+                        ),
+                        color = if (deEsserActive) ElectricCyan else TextSecondary
+                    )
+                }
+                if (voiceState.monitor.clippingDetected) {
+                    Text(
+                        text = "CLIP GUARD",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontFamily = RajdhaniFontFamily,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 8.sp
+                        ),
+                        color = CyberAmber
+                    )
+                }
             }
         }
     }

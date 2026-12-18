@@ -45,7 +45,25 @@ import com.example.data.SystemHardwareController
 import com.example.data.TelemetryHistorySample
 import com.example.data.WallpaperTheme
 import com.example.data.XSpacePreset
+import android.net.Uri
 import com.example.data.ScreenshotHelper
+import com.example.data.AudioRouteLatencyMode
+import com.example.data.ChargingGuardSnapshot
+import com.example.data.CrosshairSlotProfile
+import com.example.data.GameLibraryLayoutMode
+import com.example.data.MatchSessionReport
+import com.example.data.NetworkRadarSnapshot
+import com.example.data.PerGameAutoRule
+import com.example.data.PerGameCustomMeta
+import com.example.data.ScreenshotVaultItem
+import com.example.data.SoundboardCatalog
+import com.example.data.TacticalTimerCatalog
+import com.example.data.TacticalTimerItem
+import com.example.data.ThermalPredictionSnapshot
+import com.example.data.TurboXFullBackupCodec
+import com.example.data.Update13AccentPreset
+import com.example.data.Update13FeedbackAndSoundboard
+import com.example.data.Update13IntelligenceEngine
 import com.example.network.NetworkGateMonitor
 import com.example.security.SecurityAuditReport
 import com.example.extreme.ActivationAttemptResult
@@ -218,6 +236,41 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
     val voiceState: StateFlow<VoiceEngineUiState> = voiceCoordinator.uiState
     val voicePresets: StateFlow<List<VoicePreset>> = voiceCoordinator.presets
 
+    // Update 1.3 BIG UPDATE Engines & Reactive State
+    val feedbackAndSoundboard = Update13FeedbackAndSoundboard(application)
+
+    private val _thermalPrediction = MutableStateFlow(ThermalPredictionSnapshot())
+    val thermalPrediction: StateFlow<ThermalPredictionSnapshot> = _thermalPrediction.asStateFlow()
+
+    private val _chargingGuard = MutableStateFlow(ChargingGuardSnapshot())
+    val chargingGuard: StateFlow<ChargingGuardSnapshot> = _chargingGuard.asStateFlow()
+
+    private val _networkRadar = MutableStateFlow(NetworkRadarSnapshot())
+    val networkRadar: StateFlow<NetworkRadarSnapshot> = _networkRadar.asStateFlow()
+
+    private val _matchReports = MutableStateFlow<List<MatchSessionReport>>(emptyList())
+    val matchReports: StateFlow<List<MatchSessionReport>> = _matchReports.asStateFlow()
+
+    private val _screenshotVault = MutableStateFlow<List<ScreenshotVaultItem>>(emptyList())
+    val screenshotVault: StateFlow<List<ScreenshotVaultItem>> = _screenshotVault.asStateFlow()
+
+    private val _tacticalTimers = MutableStateFlow(TacticalTimerCatalog.defaults())
+    val tacticalTimers: StateFlow<List<TacticalTimerItem>> = _tacticalTimers.asStateFlow()
+
+    private val _crosshairSlots = MutableStateFlow(CrosshairSlotProfile.defaultSlots())
+    val crosshairSlots: StateFlow<List<CrosshairSlotProfile>> = _crosshairSlots.asStateFlow()
+
+    private val _perGameAutoRules = MutableStateFlow<Map<String, PerGameAutoRule>>(emptyMap())
+    val perGameAutoRules: StateFlow<Map<String, PerGameAutoRule>> = _perGameAutoRules.asStateFlow()
+
+    private val _perGameCustomMeta = MutableStateFlow<Map<String, PerGameCustomMeta>>(emptyMap())
+    val perGameCustomMeta: StateFlow<Map<String, PerGameCustomMeta>> = _perGameCustomMeta.asStateFlow()
+
+    private var activeMatchPkg: String? = null
+    private var activeMatchName: String? = null
+    private var activeMatchStartMs: Long = 0L
+    private var activeMatchStartBattery: Int = 80
+
     private val _showSuperPerfWarningDialog = MutableStateFlow(false)
     val showSuperPerfWarningDialog: StateFlow<Boolean> = _showSuperPerfWarningDialog.asStateFlow()
 
@@ -313,6 +366,8 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
         startTelemetryLoop()
         startStopwatchLoop()
         startTurboTimeLoop()
+        startTacticalTimersLoop()
+        observeUpdate13Settings()
         observeNetworkGate()
         observeExtremeStateSync()
     }
@@ -576,7 +631,15 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
                 } else {
                     prevHistory
                 }
-                _telemetryHistory.value = trimmedPrev + sample
+                val updatedHistory = trimmedPrev + sample
+                _telemetryHistory.value = updatedHistory
+                _thermalPrediction.value = Update13IntelligenceEngine.evaluateThermalPrediction(
+                    currentTempC = snapshot.batteryTempCelsius,
+                    history = updatedHistory,
+                    isCharging = snapshot.isCharging
+                )
+                _chargingGuard.value = Update13IntelligenceEngine.evaluateChargingGuard(snapshot)
+                _networkRadar.value = Update13IntelligenceEngine.evaluateNetworkRadar(snapshot)
                 _volumeFraction.value = volumeFrac
                 _isOverlayServiceRunning.value = GameOverlayService.isRunning
 
@@ -1580,7 +1643,8 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
             enabled = enabled,
             preset = preset,
             footstepsBoostDb = clampedBoost,
-            limiterEnabled = limiterEnabled
+            limiterEnabled = limiterEnabled,
+            latencyMode = settings.value.v13AudioLatencyMode
         )
         _audioFxStatus.value = fxStatus
         if (playTestTone && enabled && preset != EqPreset.OFF) {
@@ -2195,10 +2259,23 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun captureScreenshot(activity: Activity?) {
-        hardware.audioEnhancer.pulseHaptic(false)
+        playUiFeedback(strong = false)
         if (activity != null) {
-            ScreenshotHelper.captureActivityWindow(activity) { success, detail ->
-                showStatus(if (success) "Screenshot saved: $detail" else detail)
+            ScreenshotHelper.captureActivityWindowForVault(activity) { saved, err ->
+                if (saved != null) {
+                    val gameTitle = settings.value.selectedGamePackage?.let { pkg ->
+                        addedGames.value.find { it.packageName == pkg }?.appName
+                    } ?: "Turbo X"
+                    appendScreenshotVaultEntry(
+                        uriOrPath = saved.uriOrPath,
+                        displayName = saved.displayName,
+                        gameName = gameTitle,
+                        timestampMs = saved.timestampMs
+                    )
+                    showStatus("Saved to Match Vault: ${saved.displayPath}")
+                } else {
+                    showStatus(err ?: "Failed to save screenshot")
+                }
             }
         } else {
             val ctx = getApplication<Application>()
@@ -2607,8 +2684,9 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
 
     private suspend fun launchGamePackage(pkg: String, s: GameTurboSettings) {
         val profile = _hyperPerfState.value.perGameProfiles[pkg]
-        val effectiveSettings = if (profile != null) {
-            val hasTurboTime = computeRemainingSeconds(s.turboTimeExpiresAtMs) > 0L
+        val autoRule = _perGameAutoRules.value[pkg]?.takeIf { it.enabled }
+        val hasTurboTime = computeRemainingSeconds(s.turboTimeExpiresAtMs) > 0L
+        var effectiveSettings = if (profile != null) {
             val resolvedCpuMode = if (profile.cpuMode == CpuMode.MAX_PERFORMANCE && !hasTurboTime) {
                 CpuMode.ACCELERATION
             } else {
@@ -2623,8 +2701,49 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
                 oledThermalSaverEnabled = profile.oledThermalSaver
             )
         } else s
+        if (autoRule != null) {
+            val ruleCpu = if (autoRule.targetCpuMode == CpuMode.MAX_PERFORMANCE && !hasTurboTime) {
+                CpuMode.ACCELERATION
+            } else {
+                autoRule.targetCpuMode
+            }
+            effectiveSettings = effectiveSettings.copy(
+                cpuMode = ruleCpu,
+                frameRateTarget = autoRule.targetFps,
+                autoDndOnEnter = autoRule.autoDnd,
+                gamePanelStyle = autoRule.overlayStyle,
+                voiceSelectedPreset = autoRule.voicePresetId
+            )
+            repo.updateSettings {
+                it.copy(
+                    cpuMode = ruleCpu,
+                    frameRateTarget = autoRule.targetFps,
+                    autoDndOnEnter = autoRule.autoDnd,
+                    gamePanelStyle = autoRule.overlayStyle,
+                    voiceSelectedPreset = autoRule.voicePresetId
+                )
+            }
+            if (autoRule.autoEnableVoice) {
+                voiceCoordinator.applyPreset(autoRule.voicePresetId)
+                voiceCoordinator.startVoiceChangerServiceOrEngine()
+            } else if (autoRule.voicePresetId != s.voiceSelectedPreset) {
+                voiceCoordinator.applyPreset(autoRule.voicePresetId)
+            }
+            if (autoRule.autoBoost) {
+                hardware.performRealMemoryBoost(
+                    protectedPackages = effectiveSettings.addedGamePackages + pkg,
+                    allKnownPackages = _installedApps.value.map { it.packageName },
+                    backgroundLimitIndex = effectiveSettings.backgroundLimitIndex,
+                    cacheLimitIndex = effectiveSettings.cacheLimitIndex
+                )
+            }
+        }
         val gameName = addedGames.value.find { it.packageName == pkg }?.appName ?: pkg
-        hardware.audioEnhancer.pulseHaptic(true)
+        activeMatchPkg = pkg
+        activeMatchName = gameName
+        activeMatchStartMs = System.currentTimeMillis()
+        activeMatchStartBattery = _telemetry.value.batteryPercent
+        playUiFeedback(strong = true)
         val wifiPluginActive = com.example.data.TurboPluginId.PING_BANDWIDTH_CLEANER.id in effectiveSettings.enabledPluginIds
         val preGamePluginActive = com.example.data.TurboPluginId.AUTO_PREGAME_FLUSH.id in effectiveSettings.enabledPluginIds
         if (effectiveSettings.wifiLowLatencyLockEnabled || wifiPluginActive) {
@@ -4009,6 +4128,374 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
     fun openVoiceMicSettings() {
         suppressAppOpenForExternalFlow()
         hardware.openAppPermissionSettings()
+    }
+    // endregion
+
+    // region Update 1.3 BIG UPDATE Actions
+    private fun observeUpdate13Settings() {
+        viewModelScope.launch {
+            settings.collect { s ->
+                _crosshairSlots.value = CrosshairSlotProfile.decodeList(s.v13CrosshairSlotsJson)
+                _perGameAutoRules.value = PerGameAutoRule.decodeMap(s.v13PerGameAutoRulesJson)
+                _perGameCustomMeta.value = PerGameCustomMeta.decodeList(s.v13PerGameCustomMetaJson)
+                _matchReports.value = MatchSessionReport.decodeList(s.v13MatchReportsJson)
+                _screenshotVault.value = ScreenshotVaultItem.decodeList(s.v13ScreenshotVaultJson)
+            }
+        }
+    }
+
+    private fun startTacticalTimersLoop() {
+        viewModelScope.launch {
+            while (true) {
+                delay(1000L)
+                val current = _tacticalTimers.value
+                var anyRunning = false
+                var completedLabel: String? = null
+                val next = current.map { item ->
+                    if (item.isRunning && item.remainingSeconds > 1) {
+                        anyRunning = true
+                        item.copy(remainingSeconds = item.remainingSeconds - 1)
+                    } else if (item.isRunning && item.remainingSeconds <= 1) {
+                        completedLabel = item.label
+                        item.copy(remainingSeconds = 0, isRunning = false)
+                    } else {
+                        item
+                    }
+                }
+                if (anyRunning || completedLabel != null) {
+                    _tacticalTimers.value = next
+                    completedLabel?.let { label ->
+                        feedbackAndSoundboard.playSoundboardClip(
+                            SoundboardCatalog.clips.last(),
+                            hapticsEnabled = settings.value.v13HapticsEnabled
+                        )
+                        showStatus("$label Respawn READY!")
+                    }
+                }
+            }
+        }
+    }
+
+    fun playUiFeedback(strong: Boolean = false) {
+        val s = settings.value
+        feedbackAndSoundboard.playUiClick(
+            soundEnabled = s.v13SoundPackEnabled,
+            hapticsEnabled = s.v13HapticsEnabled,
+            strong = strong
+        )
+    }
+
+    fun updateAccentTheme(
+        preset: Update13AccentPreset? = null,
+        customHex: Long? = null,
+        glassAlpha: Float? = null,
+        glowIntensity: Float? = null
+    ) {
+        playUiFeedback(false)
+        updateSettings { cur ->
+            val resolvedPreset = preset ?: cur.v13AccentPreset
+            cur.copy(
+                v13AccentPreset = resolvedPreset,
+                v13CustomAccentHex = customHex ?: cur.v13CustomAccentHex,
+                v13CardGlassAlpha = (glassAlpha ?: cur.v13CardGlassAlpha).coerceIn(0.45f, 0.98f),
+                v13GlowIntensity = (glowIntensity ?: cur.v13GlowIntensity).coerceIn(0f, 1.5f)
+            )
+        }
+    }
+
+    fun setHapticsAndSoundPack(haptics: Boolean? = null, soundPack: Boolean? = null) {
+        updateSettings { cur ->
+            cur.copy(
+                v13HapticsEnabled = haptics ?: cur.v13HapticsEnabled,
+                v13SoundPackEnabled = soundPack ?: cur.v13SoundPackEnabled
+            )
+        }
+        playUiFeedback(false)
+    }
+
+    fun setUltraLiteUi(enabled: Boolean) {
+        playUiFeedback(false)
+        updateSettings { cur ->
+            cur.copy(
+                v13UltraLiteUi = enabled,
+                lowRamOverlayMode = enabled || hardware.isLowRamDevice
+            )
+        }
+        showStatus(if (enabled) "Ultra-Lite UI 1.3 Enabled (Lowest RAM)" else "Full Glass-Mecha UI Restored")
+    }
+
+    fun setGameLibraryLayout(mode: GameLibraryLayoutMode) {
+        playUiFeedback(false)
+        updateSettings { it.copy(v13GameLibraryLayout = mode) }
+    }
+
+    fun updateGameCustomMeta(packageName: String, nickname: String, accentColorHex: Long) {
+        playUiFeedback(false)
+        val updated = _perGameCustomMeta.value.toMutableMap()
+        updated[packageName] = PerGameCustomMeta(
+            packageName = packageName,
+            customNickname = nickname.trim().take(22),
+            accentColorHex = accentColorHex
+        )
+        _perGameCustomMeta.value = updated
+        val encoded = PerGameCustomMeta.encodeMap(updated)
+        updateSettings { it.copy(v13PerGameCustomMetaJson = encoded) }
+        showStatus("Updated game card styling")
+    }
+
+    fun upsertPerGameAutoRule(rule: PerGameAutoRule) {
+        playUiFeedback(false)
+        val updated = _perGameAutoRules.value.toMutableMap()
+        updated[rule.packageName] = rule
+        _perGameAutoRules.value = updated
+        val encoded = PerGameAutoRule.encodeMap(updated)
+        updateSettings { it.copy(v13PerGameAutoRulesJson = encoded) }
+        showStatus("Saved Auto-Launch rule")
+    }
+
+    fun deletePerGameAutoRule(packageName: String) {
+        playUiFeedback(false)
+        val updated = _perGameAutoRules.value.toMutableMap()
+        updated.remove(packageName)
+        _perGameAutoRules.value = updated
+        val encoded = PerGameAutoRule.encodeMap(updated)
+        updateSettings { it.copy(v13PerGameAutoRulesJson = encoded) }
+        showStatus("Removed Auto-Launch rule")
+    }
+
+    fun generateMatchReportSnapshot(packageName: String? = null) {
+        playUiFeedback(true)
+        val s = settings.value
+        val targetPkg = packageName ?: activeMatchPkg ?: s.selectedGamePackage ?: "com.turbo.session"
+        val targetName = addedGames.value.find { it.packageName == targetPkg }?.appName
+            ?: activeMatchName
+            ?: "Turbo X Session"
+        val durationSec = if (activeMatchStartMs > 0L) {
+            ((System.currentTimeMillis() - activeMatchStartMs) / 1000L).toInt().coerceAtLeast(15)
+        } else 180
+        val report = Update13IntelligenceEngine.buildMatchReport(
+            packageName = targetPkg,
+            appName = targetName,
+            durationSeconds = durationSec,
+            history = _telemetryHistory.value,
+            currentTelemetry = _telemetry.value,
+            startBatteryPercent = activeMatchStartBattery
+        )
+        val updated = listOf(report) + _matchReports.value.take(23)
+        _matchReports.value = updated
+        val encoded = MatchSessionReport.encodeList(updated)
+        updateSettings { it.copy(v13MatchReportsJson = encoded) }
+        showStatus("Match Report Logged: ${report.avgFps} Avg FPS • ${report.frameStabilityScore}% Stability")
+    }
+
+    fun clearMatchReports() {
+        playUiFeedback(false)
+        _matchReports.value = emptyList()
+        updateSettings { it.copy(v13MatchReportsJson = "") }
+        showStatus("Match reports cleared")
+    }
+
+    fun setFloatingPillConfig(
+        locked: Boolean? = null,
+        opacity: Float? = null,
+        miniPillEnabled: Boolean? = null
+    ) {
+        playUiFeedback(false)
+        updateSettings { cur ->
+            cur.copy(
+                v13FloatingPillLocked = locked ?: cur.v13FloatingPillLocked,
+                v13FloatingPillOpacity = (opacity ?: cur.v13FloatingPillOpacity).coerceIn(0.35f, 1f),
+                v13MiniTelemetryPillEnabled = miniPillEnabled ?: cur.v13MiniTelemetryPillEnabled
+            )
+        }
+    }
+
+    fun saveCurrentCrosshairToSlot(slotIndex: Int, slotName: String? = null) {
+        playUiFeedback(true)
+        val s = settings.value
+        val idx = slotIndex.coerceIn(0, 2)
+        val currentSlots = _crosshairSlots.value.toMutableList()
+        val existingName = currentSlots.find { it.slotIndex == idx }?.name ?: "Slot ${idx + 1}"
+        val nextSlot = CrosshairSlotProfile(
+            slotIndex = idx,
+            name = slotName?.trim()?.take(14)?.ifBlank { existingName } ?: existingName,
+            style = if (s.crosshairStyle == CrosshairStyle.NONE) CrosshairStyle.DYNAMIC_RECOIL else s.crosshairStyle,
+            colorIndex = s.crosshairColorIndex,
+            sizeDp = s.crosshairSizeDp,
+            opacity = s.crosshairOpacity,
+            offsetX = s.crosshairOffsetX,
+            offsetY = s.crosshairOffsetY
+        )
+        val replaced = (0..2).map { i -> if (i == idx) nextSlot else currentSlots.getOrElse(i) { CrosshairSlotProfile.defaultSlots()[i] } }
+        _crosshairSlots.value = replaced
+        val encoded = CrosshairSlotProfile.encodeList(replaced)
+        updateSettings { it.copy(v13CrosshairSlotsJson = encoded) }
+        showStatus("Saved Crosshair Slot ${idx + 1}: ${nextSlot.name}")
+    }
+
+    fun applyCrosshairSlot(slotIndex: Int) {
+        playUiFeedback(false)
+        val idx = slotIndex.coerceIn(0, 2)
+        val slot = _crosshairSlots.value.find { it.slotIndex == idx } ?: return
+        updateSettings { cur ->
+            cur.copy(
+                crosshairStyle = slot.style,
+                crosshairColorIndex = slot.colorIndex,
+                crosshairSizeDp = slot.sizeDp,
+                crosshairOpacity = slot.opacity,
+                crosshairOffsetX = slot.offsetX,
+                crosshairOffsetY = slot.offsetY
+            )
+        }
+        showStatus("Applied Crosshair: ${slot.name}")
+    }
+
+    private fun appendScreenshotVaultEntry(
+        uriOrPath: String,
+        displayName: String,
+        gameName: String,
+        timestampMs: Long,
+        tagNote: String = "Highlight"
+    ) {
+        val item = ScreenshotVaultItem(
+            id = "shot_$timestampMs",
+            uriOrPath = uriOrPath,
+            displayName = displayName,
+            gameName = gameName,
+            tagNote = tagNote,
+            timestampMs = timestampMs
+        )
+        val updated = listOf(item) + _screenshotVault.value.take(35)
+        _screenshotVault.value = updated
+        val encoded = ScreenshotVaultItem.encodeList(updated)
+        updateSettings { it.copy(v13ScreenshotVaultJson = encoded) }
+    }
+
+    fun addImportedPhotoToVault(uri: Uri, label: String = "Imported Capture") {
+        val now = System.currentTimeMillis()
+        appendScreenshotVaultEntry(
+            uriOrPath = uri.toString(),
+            displayName = label,
+            gameName = settings.value.selectedGamePackage?.let { pkg ->
+                addedGames.value.find { it.packageName == pkg }?.appName
+            } ?: "Match Vault",
+            timestampMs = now,
+            tagNote = "Clutch"
+        )
+        showStatus("Added photo to Match Vault")
+    }
+
+    fun updateScreenshotTag(id: String, tagNote: String) {
+        val updated = _screenshotVault.value.map {
+            if (it.id == id) it.copy(tagNote = tagNote.trim().take(24).ifBlank { "Highlight" }) else it
+        }
+        _screenshotVault.value = updated
+        updateSettings { it.copy(v13ScreenshotVaultJson = ScreenshotVaultItem.encodeList(updated)) }
+    }
+
+    fun deleteScreenshotVaultItem(id: String) {
+        playUiFeedback(false)
+        val updated = _screenshotVault.value.filterNot { it.id == id }
+        _screenshotVault.value = updated
+        updateSettings { it.copy(v13ScreenshotVaultJson = ScreenshotVaultItem.encodeList(updated)) }
+    }
+
+    fun toggleTacticalTimer(id: String) {
+        playUiFeedback(false)
+        val next = _tacticalTimers.value.map { item ->
+            if (item.id == id) {
+                val resetRem = if (item.remainingSeconds <= 0) item.durationSeconds else item.remainingSeconds
+                item.copy(remainingSeconds = resetRem, isRunning = !item.isRunning)
+            } else {
+                item
+            }
+        }
+        _tacticalTimers.value = next
+    }
+
+    fun resetTacticalTimer(id: String) {
+        playUiFeedback(false)
+        val next = _tacticalTimers.value.map { item ->
+            if (item.id == id) item.copy(remainingSeconds = item.durationSeconds, isRunning = false) else item
+        }
+        _tacticalTimers.value = next
+    }
+
+    fun setMobaBubbleVisible(visible: Boolean) {
+        playUiFeedback(false)
+        updateSettings { it.copy(v13MobaBubbleVisible = visible) }
+    }
+
+    fun updateVoice10BandEq(bandIndex: Int, gainDb: Float) {
+        val currentList = voiceState.value.params.band10EqDb.toMutableList().let { list ->
+            if (list.size == 10) list else MutableList(10) { i -> list.getOrElse(i) { 0f } }
+        }
+        val idx = bandIndex.coerceIn(0, 9)
+        currentList[idx] = gainDb.coerceIn(-12f, 12f)
+        applyVoice10BandList(currentList)
+    }
+
+    fun applyVoice10BandPreset(gains: List<Float>, label: String) {
+        playUiFeedback(false)
+        val normalized = List(10) { i -> gains.getOrElse(i) { 0f }.coerceIn(-12f, 12f) }
+        applyVoice10BandList(normalized)
+        showStatus("Voice 10-Band EQ: $label")
+    }
+
+    private fun applyVoice10BandList(gains: List<Float>) {
+        val csv = gains.joinToString(",") { String.format(java.util.Locale.US, "%.1f", it) }
+        voiceCoordinator.updateDspParameters { it.copy(band10EqDb = gains) }
+        updateSettings { it.copy(voice10BandEqCsv = csv) }
+    }
+
+    fun updateVoiceDeEsser(amount: Float) {
+        val clamped = amount.coerceIn(0f, 1f)
+        voiceCoordinator.updateDspParameters { it.copy(deEsserAmount = clamped) }
+        updateSettings { it.copy(voiceDeEsserAmount = clamped) }
+    }
+
+    fun playSoundboardClip(clipId: String) {
+        val clip = SoundboardCatalog.clips.find { it.id == clipId } ?: SoundboardCatalog.clips.first()
+        feedbackAndSoundboard.playSoundboardClip(
+            clip = clip,
+            hapticsEnabled = settings.value.v13HapticsEnabled
+        )
+        showStatus("SFX Played: ${clip.label}")
+    }
+
+    fun setAudioLatencyMode(mode: AudioRouteLatencyMode) {
+        playUiFeedback(false)
+        val s = settings.value
+        val fxStatus = hardware.audioEnhancer.applyMultiBandProfile(
+            enabled = s.effectSoundEnabled,
+            preset = s.eqPreset,
+            footstepsBoostDb = s.footstepsBoostDb,
+            limiterEnabled = s.audioLimiterEnabled,
+            latencyMode = mode
+        )
+        _audioFxStatus.value = fxStatus
+        updateSettings { it.copy(v13AudioLatencyMode = mode) }
+        showStatus("Audio Route: ${mode.label} (~${mode.targetOffsetMs}ms)")
+    }
+
+    fun exportFullBackupCode(): String {
+        playUiFeedback(true)
+        return TurboXFullBackupCodec.exportBackupCode(settings.value)
+    }
+
+    fun importFullBackupCode(rawCode: String): Boolean {
+        val current = settings.value
+        val payload = TurboXFullBackupCodec.applyBackupCode(current, rawCode) ?: run {
+            showStatus("Invalid TX13 backup code")
+            return false
+        }
+        viewModelScope.launch {
+            repo.updateSettings { payload.settings }
+            voiceCoordinator.syncFromSettings(payload.settings)
+        }
+        playUiFeedback(true)
+        showStatus("Full Turbo X 1.3 profile restored!")
+        return true
     }
     // endregion
 

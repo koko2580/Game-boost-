@@ -952,46 +952,68 @@ private fun GamePanelStyleCard(
                 val w = size.width
                 val h = size.height
                 if (style == GamePanelStyle.ROG_1_2_NEW) {
-                    // Top telemetry ridge
-                    drawRoundRect(
-                        color = Color(0xFF151824),
-                        topLeft = Offset(w * 0.20f, h * 0.06f),
-                        size = Size(w * 0.60f, h * 0.13f),
-                        cornerRadius = CornerRadius(4.dp.toPx())
+                    // Unified sculpted cyber-wing silhouette (arched rails + V-jaw side notches)
+                    val chassis = Path().apply {
+                        moveTo(w * 0.02f, h * 0.16f)
+                        cubicTo(w * 0.30f, h * 0.06f, w * 0.70f, h * 0.05f, w * 0.98f, h * 0.16f)
+                        lineTo(w * 0.87f, h * 0.50f)
+                        lineTo(w * 0.98f, h * 0.86f)
+                        cubicTo(w * 0.70f, h * 0.95f, w * 0.30f, h * 0.95f, w * 0.02f, h * 0.86f)
+                        lineTo(w * 0.13f, h * 0.50f)
+                        close()
+                    }
+                    drawPath(chassis, Color(0xFF101420))
+                    drawPath(
+                        chassis,
+                        brush = Brush.horizontalGradient(listOf(ElectricCyan, crimsonAccent, ElectricCyan)),
+                        style = Stroke(width = 1.4.dp.toPx(), cap = StrokeCap.Round)
                     )
-                    // Left MHz V-jaw wing
+                    // Left MHz boomerang V-jaw & bars
                     val leftWing = Path().apply {
-                        moveTo(w * 0.03f, h * 0.28f)
-                        lineTo(w * 0.19f, h * 0.24f)
-                        lineTo(w * 0.13f, h * 0.54f)
-                        lineTo(w * 0.19f, h * 0.84f)
-                        lineTo(w * 0.03f, h * 0.80f)
-                        lineTo(w * 0.09f, h * 0.54f)
+                        moveTo(w * 0.03f, h * 0.17f)
+                        lineTo(w * 0.19f, h * 0.38f)
+                        lineTo(w * 0.19f, h * 0.62f)
+                        lineTo(w * 0.03f, h * 0.85f)
+                        lineTo(w * 0.11f, h * 0.50f)
                         close()
                     }
-                    drawPath(leftWing, Color(0xFF141A29))
-                    drawPath(leftWing, ElectricCyan, style = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round))
-                    // Right RAM V-jaw wing
+                    drawPath(leftWing, Color(0xFF151C2D))
+                    drawPath(leftWing, ElectricCyan, style = Stroke(width = 1.1.dp.toPx(), cap = StrokeCap.Round))
+                    // Right RAM boomerang V-jaw
                     val rightWing = Path().apply {
-                        moveTo(w * 0.97f, h * 0.28f)
-                        lineTo(w * 0.81f, h * 0.24f)
-                        lineTo(w * 0.87f, h * 0.54f)
-                        lineTo(w * 0.81f, h * 0.84f)
-                        lineTo(w * 0.97f, h * 0.80f)
-                        lineTo(w * 0.91f, h * 0.54f)
+                        moveTo(w * 0.97f, h * 0.17f)
+                        lineTo(w * 0.81f, h * 0.38f)
+                        lineTo(w * 0.81f, h * 0.62f)
+                        lineTo(w * 0.97f, h * 0.85f)
+                        lineTo(w * 0.89f, h * 0.50f)
                         close()
                     }
-                    drawPath(rightWing, Color(0xFF141A29))
-                    drawPath(rightWing, crimsonAccent, style = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round))
-
-                    // A & B slots (left), Center Core Box, C & D slots (right)
-                    drawRoundRect(color = ElectricCyan.copy(alpha = 0.28f), topLeft = Offset(w * 0.21f, h * 0.26f), size = Size(w * 0.15f, h * 0.25f), cornerRadius = CornerRadius(3.dp.toPx()))
-                    drawRoundRect(color = crimsonAccent.copy(alpha = 0.28f), topLeft = Offset(w * 0.21f, h * 0.56f), size = Size(w * 0.15f, h * 0.25f), cornerRadius = CornerRadius(3.dp.toPx()))
-                    drawRoundRect(color = Color(0xFF181E2E), topLeft = Offset(w * 0.39f, h * 0.26f), size = Size(w * 0.22f, h * 0.55f), cornerRadius = CornerRadius(4.dp.toPx()))
-                    drawRoundRect(color = crimsonAccent, topLeft = Offset(w * 0.41f, h * 0.63f), size = Size(w * 0.18f, h * 0.12f), cornerRadius = CornerRadius(3.dp.toPx()))
-                    drawRoundRect(color = ElectricCyan.copy(alpha = 0.28f), topLeft = Offset(w * 0.64f, h * 0.26f), size = Size(w * 0.15f, h * 0.25f), cornerRadius = CornerRadius(3.dp.toPx()))
-                    drawRoundRect(color = CyberAmber.copy(alpha = 0.28f), topLeft = Offset(w * 0.64f, h * 0.56f), size = Size(w * 0.15f, h * 0.25f), cornerRadius = CornerRadius(3.dp.toPx()))
-                    drawLine(crimsonAccent, Offset(w * 0.14f, h * 0.90f), Offset(w * 0.86f, h * 0.90f), strokeWidth = 1.4.dp.toPx())
+                    drawPath(rightWing, Color(0xFF151C2D))
+                    drawPath(rightWing, crimsonAccent, style = Stroke(width = 1.1.dp.toPx(), cap = StrokeCap.Round))
+                    // Sweeping S-curve A/B (left) & C/D (right) divider ribs
+                    drawPath(
+                        Path().apply {
+                            moveTo(w * 0.20f, h * 0.54f)
+                            cubicTo(w * 0.27f, h * 0.43f, w * 0.33f, h * 0.47f, w * 0.39f, h * 0.50f)
+                        },
+                        color = ElectricCyan,
+                        style = Stroke(width = 1.1.dp.toPx(), cap = StrokeCap.Round)
+                    )
+                    drawPath(
+                        Path().apply {
+                            moveTo(w * 0.61f, h * 0.51f)
+                            cubicTo(w * 0.67f, h * 0.57f, w * 0.74f, h * 0.58f, w * 0.80f, h * 0.47f)
+                        },
+                        color = crimsonAccent,
+                        style = Stroke(width = 1.1.dp.toPx(), cap = StrokeCap.Round)
+                    )
+                    // A/B & C/D cavity indicators + Center Core Box
+                    drawRoundRect(color = ElectricCyan.copy(alpha = 0.28f), topLeft = Offset(w * 0.22f, h * 0.21f), size = Size(w * 0.15f, h * 0.19f), cornerRadius = CornerRadius(3.dp.toPx()))
+                    drawRoundRect(color = crimsonAccent.copy(alpha = 0.28f), topLeft = Offset(w * 0.22f, h * 0.60f), size = Size(w * 0.15f, h * 0.19f), cornerRadius = CornerRadius(3.dp.toPx()))
+                    drawRoundRect(color = Color(0xFF171D2D), topLeft = Offset(w * 0.39f, h * 0.21f), size = Size(w * 0.22f, h * 0.58f), cornerRadius = CornerRadius(4.dp.toPx()))
+                    drawRoundRect(color = crimsonAccent, topLeft = Offset(w * 0.41f, h * 0.61f), size = Size(w * 0.18f, h * 0.12f), cornerRadius = CornerRadius(3.dp.toPx()))
+                    drawRoundRect(color = ElectricCyan.copy(alpha = 0.28f), topLeft = Offset(w * 0.63f, h * 0.21f), size = Size(w * 0.15f, h * 0.19f), cornerRadius = CornerRadius(3.dp.toPx()))
+                    drawRoundRect(color = CyberAmber.copy(alpha = 0.28f), topLeft = Offset(w * 0.63f, h * 0.60f), size = Size(w * 0.15f, h * 0.19f), cornerRadius = CornerRadius(3.dp.toPx()))
                 } else {
                     drawRoundRect(
                         color = Color(0xFF151824),

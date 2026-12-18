@@ -32,7 +32,8 @@ class GameAudioEnhancer(private val context: Context) {
         enabled: Boolean,
         preset: EqPreset,
         footstepsBoostDb: Float = 4.5f,
-        limiterEnabled: Boolean = true
+        limiterEnabled: Boolean = true,
+        latencyMode: AudioRouteLatencyMode = AudioRouteLatencyMode.STANDARD
     ): AudioFxEngineStatus {
         releaseAudioFxOnly()
         val clampedBoost = footstepsBoostDb.coerceIn(0f, 8f)
@@ -42,9 +43,10 @@ class GameAudioEnhancer(private val context: Context) {
             footstepsBoostDb = clampedBoost,
             limiterEnabled = limiterEnabled
         )
+        val latencySuffix = if (latencyMode == AudioRouteLatencyMode.STANDARD) "" else " • ${latencyMode.label} (${latencyMode.targetOffsetMs}ms)"
         if (!enabled || preset == EqPreset.OFF) {
             return AudioFxEngineStatus(
-                engineType = "Standard Bypass",
+                engineType = "Standard Bypass$latencySuffix",
                 activePreset = preset,
                 footstepsBoostDb = clampedBoost,
                 limiterEnabled = limiterEnabled,
@@ -93,7 +95,7 @@ class GameAudioEnhancer(private val context: Context) {
                 dp.enabled = true
                 dynamicsProcessing = dp
                 AudioFxEngineStatus(
-                    engineType = if (limiterEnabled) "DynamicsProcessing • Limiter" else "DynamicsProcessing 5-Band",
+                    engineType = (if (limiterEnabled) "DynamicsProcessing • Limiter" else "DynamicsProcessing 5-Band") + latencySuffix,
                     activePreset = preset,
                     footstepsBoostDb = clampedBoost,
                     limiterEnabled = limiterEnabled,
@@ -134,7 +136,7 @@ class GameAudioEnhancer(private val context: Context) {
         }.getOrDefault(false)
 
         return AudioFxEngineStatus(
-            engineType = if (eqApplied) "5-Band Hardware EQ" else "Profile Active (System DSP)",
+            engineType = (if (eqApplied) "5-Band Hardware EQ" else "Profile Active (System DSP)") + latencySuffix,
             activePreset = preset,
             footstepsBoostDb = clampedBoost,
             limiterEnabled = limiterEnabled,

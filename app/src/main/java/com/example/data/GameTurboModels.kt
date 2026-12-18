@@ -83,7 +83,13 @@ enum class CrosshairStyle(val label: String) {
     NONE("Off"),
     DOT("Red Dot"),
     RETICLE("Cyber Reticle"),
-    SNIPER("Precision Cross")
+    SNIPER("Precision Cross"),
+    DIAMOND_OPTIC("Diamond Optic"),
+    TACTICAL_V("Tactical V-Chevron"),
+    CIRCLE_CROSS("Hollow Circle+"),
+    DYNAMIC_RECOIL("Dynamic Recoil"),
+    TRIANGLE_APEX("ROG Apex"),
+    DUAL_BRACKET("Dual Bracket")
 }
 
 enum class ScreenColorMode(val label: String) {
@@ -407,7 +413,28 @@ data class GameTurboSettings(
     val voiceWetDryMix: Float = 1.0f,
     val voicePreferredAudioDevice: Int = -1,
     val voiceCustomPresetsJson: String = "",
-    val voiceMicPermanentlyDenied: Boolean = false
+    val voiceMicPermanentlyDenied: Boolean = false,
+    // Update 1.3 BIG UPDATE: Theme Studio, Game Library Layouts, Automation, Reports, Vault & Voice 2.0
+    val v13AccentPreset: Update13AccentPreset = Update13AccentPreset.CRIMSON,
+    val v13CustomAccentHex: Long = 0xFFFF2438L,
+    val v13CardGlassAlpha: Float = 0.86f,
+    val v13GlowIntensity: Float = 0.85f,
+    val v13GameLibraryLayout: GameLibraryLayoutMode = GameLibraryLayoutMode.CAROUSEL_3D,
+    val v13HapticsEnabled: Boolean = true,
+    val v13SoundPackEnabled: Boolean = true,
+    val v13UltraLiteUi: Boolean = false,
+    val v13FloatingPillLocked: Boolean = false,
+    val v13FloatingPillOpacity: Float = 0.88f,
+    val v13MiniTelemetryPillEnabled: Boolean = true,
+    val v13AudioLatencyMode: AudioRouteLatencyMode = AudioRouteLatencyMode.STANDARD,
+    val v13CrosshairSlotsJson: String = "",
+    val v13PerGameAutoRulesJson: String = "",
+    val v13PerGameCustomMetaJson: String = "",
+    val v13MatchReportsJson: String = "",
+    val v13ScreenshotVaultJson: String = "",
+    val v13MobaBubbleVisible: Boolean = false,
+    val voice10BandEqCsv: String = "0,0,0,0,0,0,0,0,0,0",
+    val voiceDeEsserAmount: Float = 0.25f
 )
 
 const val AD_REWARD_DURATION_MS: Long = 3_600_000L // 1 hour per ad

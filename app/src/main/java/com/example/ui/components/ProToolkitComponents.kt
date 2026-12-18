@@ -112,7 +112,9 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.data.AudioFxEngineStatus
+import com.example.data.AudioRouteLatencyMode
 import com.example.data.CrosshairColorOption
+import com.example.data.CrosshairSlotProfile
 import com.example.data.CrosshairStyle
 import com.example.data.EqPreset
 import com.example.data.GameAudioEnhancer
@@ -297,6 +299,10 @@ fun ProToolkitStudioDialog(
     onPlayAudioTestTone: () -> Unit,
     onRefreshStorageHealth: () -> Unit,
     onRunPreLaunchClean: () -> Unit,
+    crosshairSlots: List<CrosshairSlotProfile> = CrosshairSlotProfile.defaultSlots(),
+    onApplyCrosshairSlot: (Int) -> Unit = {},
+    onSaveCrosshairSlot: (Int) -> Unit = {},
+    onSelectAudioLatencyMode: (AudioRouteLatencyMode) -> Unit = {},
     onDismiss: () -> Unit
 ) {
     if (!visible) return
@@ -416,7 +422,10 @@ fun ProToolkitStudioDialog(
                                 onLaunchAfkDimmer = {
                                     onDismiss()
                                     onLaunchAfkDimmer()
-                                }
+                                },
+                                crosshairSlots = crosshairSlots,
+                                onApplyCrosshairSlot = onApplyCrosshairSlot,
+                                onSaveCrosshairSlot = onSaveCrosshairSlot
                             )
                         }
                         ProToolkitStudioTab.AUDIO_PRO -> {
@@ -426,7 +435,8 @@ fun ProToolkitStudioDialog(
                                 accentColor = ElectricCyan,
                                 animateVisuals = !settings.lowRamOverlayMode,
                                 onApplyAudioConfig = onApplyAudioPro,
-                                onPlayTestTone = onPlayAudioTestTone
+                                onPlayTestTone = onPlayAudioTestTone,
+                                onSelectLatencyMode = onSelectAudioLatencyMode
                             )
                         }
                         ProToolkitStudioTab.STORAGE_CLEAN -> {
@@ -466,6 +476,9 @@ fun CrosshairAndMistouchCard(
     onResetConfig: () -> Unit,
     onToggleEdgeMistouchGuard: (Boolean) -> Unit,
     onLaunchAfkDimmer: () -> Unit,
+    crosshairSlots: List<CrosshairSlotProfile> = CrosshairSlotProfile.defaultSlots(),
+    onApplyCrosshairSlot: (Int) -> Unit = {},
+    onSaveCrosshairSlot: (Int) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val activeColorOption = CrosshairColorOption.entries[
@@ -547,22 +560,25 @@ fun CrosshairAndMistouchCard(
             )
         }
 
-        // Crosshair Style Chips
+        // 10-Style Pro Crosshair Chips (#12 Horizontal Scrollable Studio)
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             CrosshairStyle.entries.forEach { style ->
                 val selected = settings.crosshairStyle == style
                 Box(
                     modifier = Modifier
-                        .weight(1f)
+                        .minimumInteractiveComponentSize()
                         .testTag("crosshair_style_${style.name}")
                         .height(40.dp)
                         .clip(RoundedCornerShape(10.dp))
                         .background(if (selected) accentColor.copy(alpha = 0.22f) else CyberSlate)
                         .border(1.dp, if (selected) accentColor else CyberBorder, RoundedCornerShape(10.dp))
-                        .clickable { onSelectStyle(style) },
+                        .clickable { onSelectStyle(style) }
+                        .padding(horizontal = 12.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
@@ -572,6 +588,52 @@ fun CrosshairAndMistouchCard(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                }
+            }
+        }
+
+        // 3 Saved Crosshair Slots (#12)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            crosshairSlots.take(3).forEach { slot ->
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(MidnightSurface)
+                        .border(1.dp, CyberBorder.copy(alpha = 0.65f), RoundedCornerShape(10.dp))
+                        .padding(6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .minimumInteractiveComponentSize()
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(accentColor.copy(alpha = 0.16f))
+                            .clickable { onApplyCrosshairSlot(slot.slotIndex) }
+                            .padding(vertical = 4.dp)
+                            .testTag("crosshair_slot_load_${slot.slotIndex}"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(slot.name, style = MaterialTheme.typography.labelSmall, color = TextPrimary, maxLines = 1)
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .minimumInteractiveComponentSize()
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(CyberSlate)
+                            .clickable { onSaveCrosshairSlot(slot.slotIndex) }
+                            .padding(vertical = 3.dp)
+                            .testTag("crosshair_slot_save_${slot.slotIndex}"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("Save #${slot.slotIndex + 1}", style = MaterialTheme.typography.labelSmall, color = TextSecondary)
+                    }
                 }
             }
         }
@@ -931,6 +993,7 @@ fun FootstepsAudioProCard(
     animateVisuals: Boolean = true,
     onApplyAudioConfig: (enabled: Boolean, preset: EqPreset, boostDb: Float, limiterEnabled: Boolean) -> Unit,
     onPlayTestTone: () -> Unit,
+    onSelectLatencyMode: (AudioRouteLatencyMode) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val activeEnabled = settings.effectSoundEnabled && settings.eqPreset != EqPreset.OFF
@@ -1155,6 +1218,36 @@ fun FootstepsAudioProCard(
                 colors = SwitchDefaults.colors(checkedThumbColor = accentColor, checkedTrackColor = accentColor.copy(alpha = 0.35f)),
                 modifier = Modifier.testTag("switch_audio_limiter")
             )
+        }
+
+        // Spatial Latency Route Calibration (#18 Wired Ultra-Low / BT Lip-Sync)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            AudioRouteLatencyMode.entries.forEach { mode ->
+                val selected = settings.v13AudioLatencyMode == mode
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .minimumInteractiveComponentSize()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(if (selected) accentColor.copy(alpha = 0.22f) else CyberSlate)
+                        .border(1.dp, if (selected) accentColor else CyberBorder, RoundedCornerShape(10.dp))
+                        .clickable { onSelectLatencyMode(mode) }
+                        .padding(horizontal = 6.dp, vertical = 6.dp)
+                        .testTag("audio_latency_mode_${mode.name}"),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "${mode.label}\n${mode.targetOffsetMs}ms",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (selected) accentColor else TextSecondary,
+                        textAlign = TextAlign.Center,
+                        lineHeight = 12.sp
+                    )
+                }
+            }
         }
 
         OutlinedButton(

@@ -89,12 +89,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.CpuMode
 import com.example.data.CpuUnitFormat
+import com.example.data.CrosshairSlotProfile
 import com.example.data.CrosshairStyle
 import com.example.data.EqPreset
 import com.example.data.GameTurboSettings
 import com.example.data.GamingOverlayPerfUiState
 import com.example.data.HardwareTelemetry
+import com.example.data.NetworkRadarSnapshot
 import com.example.data.ScreenColorMode
+import com.example.data.TacticalTimerCatalog
+import com.example.data.TacticalTimerItem
 import com.example.ui.theme.CyberAmber
 import com.example.ui.theme.CyberBorder
 import com.example.ui.theme.ElectricCyan
@@ -146,6 +150,9 @@ internal fun Update11TacticalDockOverlay(
     callbacks: OverlayCallbacks,
     voiceState: VoiceEngineUiState = VoiceEngineUiState(),
     voicePresets: List<VoicePreset> = VoicePresetCatalog.builtInPresets,
+    crosshairSlots: List<CrosshairSlotProfile> = CrosshairSlotProfile.defaultSlots(),
+    tacticalTimers: List<TacticalTimerItem> = TacticalTimerCatalog.defaults(),
+    networkRadar: NetworkRadarSnapshot = NetworkRadarSnapshot(),
     compactWindowMode: Boolean = false
 ) {
     var coreToolsPage by remember { mutableIntStateOf(0) }
@@ -470,9 +477,13 @@ internal fun Update11TacticalDockOverlay(
                         )
                     } else if (quickControlOpen) {
                         Update11QuickControlDrawer(
+                            settings = settings,
                             brightnessFraction = brightnessFraction,
                             volumeFraction = volumeFraction,
                             autoBrightness = autoBrightness,
+                            crosshairSlots = crosshairSlots,
+                            tacticalTimers = tacticalTimers,
+                            networkRadar = networkRadar,
                             callbacks = callbacks
                         )
                     } else if (isWideLandscape) {
@@ -951,9 +962,13 @@ private fun Update11PaginatedToolSection(
 
 @Composable
 private fun Update11QuickControlDrawer(
+    settings: GameTurboSettings,
     brightnessFraction: Float,
     volumeFraction: Float,
     autoBrightness: Boolean,
+    crosshairSlots: List<CrosshairSlotProfile>,
+    tacticalTimers: List<TacticalTimerItem>,
+    networkRadar: NetworkRadarSnapshot,
     callbacks: OverlayCallbacks
 ) {
     Column(
@@ -1003,6 +1018,17 @@ private fun Update11QuickControlDrawer(
         }
         EsportsQuickAppBar(shape = RoundedCornerShape(8.dp), callbacks = callbacks)
         OverlayPluginTimersBar(accent = DockCrimson, shape = RoundedCornerShape(8.dp))
+        OverlayTacticalExtensionStrip(
+            activeStyle = settings.crosshairStyle,
+            crosshairSlots = crosshairSlots,
+            tacticalTimers = tacticalTimers,
+            networkRadar = networkRadar,
+            mobaBubbleVisible = settings.v13MobaBubbleVisible,
+            onApplyCrosshairSlot = callbacks.onApplyCrosshairSlot,
+            onSaveCrosshairSlot = callbacks.onSaveCrosshairSlot,
+            onToggleTimer = callbacks.onToggleTacticalTimer,
+            onToggleMobaBubble = callbacks.onToggleMobaTimerBubble
+        )
     }
 }
 

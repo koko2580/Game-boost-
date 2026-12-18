@@ -87,8 +87,10 @@ import com.example.ui.components.CrosshairOverlay
 import com.example.ui.components.CyberWarpLaunchOverlay
 import com.example.ui.components.EdgeMistouchGuardOverlay
 import com.example.ui.components.FloatingHudGuideDialog
+import com.example.ui.components.FloatingMobaTimerBubble
 import com.example.ui.components.GamePanelOverlayContent
 import com.example.ui.components.LocalTurboTouchConfig
+import com.example.ui.components.LockableFloatingTelemetryMiniPill
 import com.example.ui.components.NetworkGateOverlay
 import com.example.ui.components.OneTapBoosterDialog
 import com.example.ui.components.OverlayCallbacks
@@ -113,6 +115,7 @@ import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.SuperHighPerformanceScreen
 import com.example.ui.screens.TurboSplashScreen
 import com.example.ui.screens.TurboXGamingPanel
+import com.example.ui.screens.Update13CommandCenterScreen
 import com.example.ui.screens.VoiceChangerScreen
 import com.example.ui.screens.XSpaceBlackHoleIntroScreen
 import com.example.ui.theme.CyberBorder
@@ -140,6 +143,7 @@ private const val ROUTE_SUPER_PERF = PerformanceSessionService.ROUTE_SUPER_PERF
 private const val ROUTE_HYPER_PERF_LAB = "hyper_perf_lab"
 private const val ROUTE_PLUGINS = "plugins"
 private const val ROUTE_VOICE_CHANGER = "voice_changer"
+private const val ROUTE_UPDATE_13_HUB = "update_13_hub"
 
 class MainActivity : ComponentActivity() {
 
@@ -203,6 +207,15 @@ class MainActivity : ComponentActivity() {
             val audioFxStatus by viewModel.audioFxStatus.collectAsStateWithLifecycle()
             val voiceState by viewModel.voiceState.collectAsStateWithLifecycle()
             val voicePresets by viewModel.voicePresets.collectAsStateWithLifecycle()
+            val thermalPrediction by viewModel.thermalPrediction.collectAsStateWithLifecycle()
+            val chargingGuard by viewModel.chargingGuard.collectAsStateWithLifecycle()
+            val networkRadar by viewModel.networkRadar.collectAsStateWithLifecycle()
+            val matchReports by viewModel.matchReports.collectAsStateWithLifecycle()
+            val screenshotVault by viewModel.screenshotVault.collectAsStateWithLifecycle()
+            val tacticalTimers by viewModel.tacticalTimers.collectAsStateWithLifecycle()
+            val crosshairSlots by viewModel.crosshairSlots.collectAsStateWithLifecycle()
+            val perGameAutoRules by viewModel.perGameAutoRules.collectAsStateWithLifecycle()
+            val perGameCustomMeta by viewModel.perGameCustomMeta.collectAsStateWithLifecycle()
             val activeTutorialModal by viewModel.activeTutorialModal.collectAsStateWithLifecycle()
             var activeProStudioTab by remember { mutableStateOf<ProToolkitStudioTab?>(null) }
             var autoWelcomeShownThisSession by remember { mutableStateOf(false) }
@@ -439,7 +452,13 @@ class MainActivity : ComponentActivity() {
             }
 
             CompositionLocalProvider(LocalTurboTouchConfig provides touchConfig) {
-                TurboGameXTheme(wallpaperTheme = settings.wallpaperTheme) {
+                TurboGameXTheme(
+                    wallpaperTheme = settings.wallpaperTheme,
+                    v13AccentPreset = settings.v13AccentPreset,
+                    customAccentHex = settings.v13CustomAccentHex,
+                    glassAlpha = settings.v13CardGlassAlpha,
+                    glowIntensity = settings.v13GlowIntensity
+                ) {
 
                             LaunchedEffect(pendingRoute) {
                                 val target = pendingRoute
@@ -583,7 +602,16 @@ class MainActivity : ComponentActivity() {
                                 onNavigateVoiceChanger = {
                                     navController.navigate(ROUTE_VOICE_CHANGER) { launchSingleTop = true }
                                 },
-                                lowRamMode = settings.lowRamOverlayMode || viewModel.isLowRamDevice,
+                                thermalPrediction = thermalPrediction,
+                                chargingGuard = chargingGuard,
+                                networkRadar = networkRadar,
+                                perGameCustomMeta = perGameCustomMeta,
+                                onSelectGameLibraryLayout = viewModel::setGameLibraryLayout,
+                                onSaveGameCustomMeta = viewModel::updateGameCustomMeta,
+                                onNavigateUpdate13Hub = {
+                                    navController.navigate(ROUTE_UPDATE_13_HUB) { launchSingleTop = true }
+                                },
+                                lowRamMode = settings.lowRamOverlayMode || settings.v13UltraLiteUi || viewModel.isLowRamDevice,
                                 allowAdBanner = !showSplash &&
                                     settings.hasCompletedPermissionSetup &&
                                     isNetworkConnected &&
@@ -961,6 +989,44 @@ class MainActivity : ComponentActivity() {
                                 onSelectOutputDevice = viewModel::selectVoiceOutputDevice,
                                 onMicPermissionResult = viewModel::onVoiceMicPermissionResult,
                                 onOpenMicSettings = viewModel::openVoiceMicSettings,
+                                onUpdate10BandEq = viewModel::updateVoice10BandEq,
+                                onApply10BandPreset = viewModel::applyVoice10BandPreset,
+                                onUpdateDeEsser = viewModel::updateVoiceDeEsser,
+                                onPlaySoundboardClip = viewModel::playSoundboardClip,
+                                onBack = { navController.popBackStack() }
+                            )
+                        }
+
+                        composable(ROUTE_UPDATE_13_HUB) {
+                            Update13CommandCenterScreen(
+                                settings = settings,
+                                addedGames = addedGames,
+                                thermalPrediction = thermalPrediction,
+                                chargingGuard = chargingGuard,
+                                networkRadar = networkRadar,
+                                matchReports = matchReports,
+                                screenshotVault = screenshotVault,
+                                tacticalTimers = tacticalTimers,
+                                autoRules = perGameAutoRules,
+                                voicePresets = voicePresets,
+                                onUpdateTheme = viewModel::updateAccentTheme,
+                                onSetFeedback = viewModel::setHapticsAndSoundPack,
+                                onSetUltraLite = viewModel::setUltraLiteUi,
+                                onSetFloatingPillConfig = viewModel::setFloatingPillConfig,
+                                onRunPingTest = viewModel::runPingTest,
+                                onRecordMatchReport = { viewModel.generateMatchReportSnapshot() },
+                                onClearMatchReports = viewModel::clearMatchReports,
+                                onUpsertRule = viewModel::upsertPerGameAutoRule,
+                                onDeleteRule = viewModel::deletePerGameAutoRule,
+                                onToggleTimer = viewModel::toggleTacticalTimer,
+                                onResetTimer = viewModel::resetTacticalTimer,
+                                onSetMobaBubbleVisible = viewModel::setMobaBubbleVisible,
+                                onAddVaultPhotoUri = { uri -> viewModel.addImportedPhotoToVault(uri) },
+                                onUpdateShotTag = viewModel::updateScreenshotTag,
+                                onDeleteShot = viewModel::deleteScreenshotVaultItem,
+                                onShowMessage = viewModel::showStatus,
+                                onExportBackupCode = viewModel::exportFullBackupCode,
+                                onImportBackupCode = viewModel::importFullBackupCode,
                                 onBack = { navController.popBackStack() }
                             )
                         }
@@ -988,6 +1054,39 @@ class MainActivity : ComponentActivity() {
                             enabled = settings.edgeMistouchGuard,
                             accentColor = LocalTurboAccent.current.accent
                         )
+                        if (!settings.afkDimmerActive) {
+                            if (settings.v13MiniTelemetryPillEnabled) {
+                                Box(modifier = Modifier.fillMaxSize()) {
+                                    LockableFloatingTelemetryMiniPill(
+                                        telemetry = telemetry,
+                                        locked = settings.v13FloatingPillLocked,
+                                        opacity = settings.v13FloatingPillOpacity,
+                                        accentColor = LocalTurboAccent.current.accent,
+                                        onOpenOverlay = viewModel::openInAppOverlay,
+                                        onToggleLock = {
+                                            viewModel.setFloatingPillConfig(locked = !settings.v13FloatingPillLocked)
+                                        },
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .padding(top = 56.dp, end = 12.dp)
+                                    )
+                                }
+                            }
+                            if (settings.v13MobaBubbleVisible) {
+                                Box(modifier = Modifier.fillMaxSize()) {
+                                    FloatingMobaTimerBubble(
+                                        timers = tacticalTimers,
+                                        accentColor = LocalTurboAccent.current.accent,
+                                        onToggleTimer = viewModel::toggleTacticalTimer,
+                                        onResetTimer = viewModel::resetTacticalTimer,
+                                        onCloseBubble = { viewModel.setMobaBubbleVisible(false) },
+                                        modifier = Modifier
+                                            .align(Alignment.BottomStart)
+                                            .padding(start = 12.dp, bottom = 84.dp)
+                                    )
+                                }
+                            }
+                        }
                     }
 
                     // Interactive In-App Dual-Wing / Esports Game Panel Overlay
@@ -1136,7 +1235,17 @@ class MainActivity : ComponentActivity() {
                                 onUpdateVoicePitch = viewModel::updateVoicePitch,
                                 onUpdateVoiceFormant = viewModel::updateVoiceFormant,
                                 onUpdateVoiceEcho = { echo -> viewModel.updateVoiceSpatialFx(echo = echo) },
-                                onUpdateVoiceReverb = { reverb -> viewModel.updateVoiceSpatialFx(reverb = reverb) }
+                                onUpdateVoiceReverb = { reverb -> viewModel.updateVoiceSpatialFx(reverb = reverb) },
+                                onPlaySoundboardClip = viewModel::playSoundboardClip,
+                                onUpdateVoiceDeEsser = viewModel::updateVoiceDeEsser,
+                                onApplyCrosshairSlot = viewModel::applyCrosshairSlot,
+                                onSaveCrosshairSlot = { idx -> viewModel.saveCurrentCrosshairToSlot(idx) },
+                                onToggleMobaTimerBubble = {
+                                    viewModel.setMobaBubbleVisible(!settings.v13MobaBubbleVisible)
+                                },
+                                onToggleTacticalTimer = viewModel::toggleTacticalTimer,
+                                onResetTacticalTimer = viewModel::resetTacticalTimer,
+                                onSelectAudioLatencyMode = viewModel::setAudioLatencyMode
                             ),
                             performanceStatus = performanceStatus,
                             overlayPerfState = overlayPerfState,
@@ -1145,6 +1254,10 @@ class MainActivity : ComponentActivity() {
                             refreshLockState = hyperPerfState.refreshLockState,
                             voiceState = voiceState,
                             voicePresets = voicePresets,
+                            crosshairSlots = crosshairSlots,
+                            tacticalTimers = tacticalTimers,
+                            thermalPrediction = thermalPrediction,
+                            networkRadar = networkRadar,
                             activeGamePackage = settings.selectedGamePackage,
                             activeGameLabel = addedGames.find { it.packageName == settings.selectedGamePackage }?.appName
                         )
@@ -1203,6 +1316,10 @@ class MainActivity : ComponentActivity() {
                             activeProStudioTab = null
                             viewModel.runPreLaunchStorageClean()
                         },
+                        crosshairSlots = crosshairSlots,
+                        onApplyCrosshairSlot = viewModel::applyCrosshairSlot,
+                        onSaveCrosshairSlot = { idx -> viewModel.saveCurrentCrosshairToSlot(idx) },
+                        onSelectAudioLatencyMode = viewModel::setAudioLatencyMode,
                         onDismiss = { activeProStudioTab = null }
                     )
 

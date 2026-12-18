@@ -36,6 +36,8 @@ class VoiceDspPipeline(
         private set
     var lastGateOpen: Boolean = true
         private set
+    var lastNoiseAttenuationDb: Float = 0f
+        private set
 
     fun reset() {
         floatBuffer.fill(0f)
@@ -54,6 +56,7 @@ class VoiceDspPipeline(
         lastOutputRms = 0f
         lastClippingDetected = false
         lastGateOpen = true
+        lastNoiseAttenuationDb = 0f
     }
 
     /**
@@ -126,7 +129,7 @@ class VoiceDspPipeline(
             return
         }
 
-        // Stage 1: Input Gain + Rumble HPF + Adaptive Noise Reduction + Soft Voice Gate
+        // Stage 1: Input Gain + Rumble HPF + Adaptive Noise Reduction + Soft Voice Gate + De-Esser
         noiseProcessor.processBlock(
             buffer = buffer,
             count = count,
@@ -134,9 +137,11 @@ class VoiceDspPipeline(
             noiseReductionEnabled = params.noiseReductionEnabled,
             suppressionStrength = params.noiseSuppressionStrength,
             voiceGateEnabled = params.voiceGateEnabled,
-            voiceGateThresholdDb = params.voiceGateThresholdDb
+            voiceGateThresholdDb = params.voiceGateThresholdDb,
+            deEsserAmount = params.deEsserAmount
         )
         lastGateOpen = noiseProcessor.lastGateOpen
+        lastNoiseAttenuationDb = noiseProcessor.lastNoiseAttenuationDb
 
         // Update clean dry reference after preamp/noise cleaning for balanced wet/dry blend
         for (i in 0 until count) {
@@ -174,14 +179,15 @@ class VoiceDspPipeline(
             }
         }
 
-        // Stage 6: 3-Band EQ + Soft Anti-Clip Limiter & Output Gain
+        // Stage 6: 3-Band + 10-Band EQ + Soft Anti-Clip Limiter & Output Gain
         val eqLimited = equalizer.processBlock(
             buffer = buffer,
             count = count,
             lowDb = params.eqLowDb,
             midDb = params.eqMidDb,
             highDb = params.eqHighDb,
-            outputGain = params.outputGain
+            outputGain = params.outputGain,
+            band10EqDb = params.band10EqDb
         )
 
         // Stage 7: Spatial Echo & Reverb

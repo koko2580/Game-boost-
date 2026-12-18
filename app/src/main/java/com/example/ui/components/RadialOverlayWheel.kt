@@ -125,20 +125,26 @@ fun SmartFloatingTriggerPill(
         0.94f
     }
     val containerAlpha by animateFloatAsState(
-        targetValue = idleTargetAlpha,
+        targetValue = (idleTargetAlpha * settings.v13FloatingPillOpacity.coerceIn(0.35f, 1f)).coerceIn(0.25f, 1f),
         animationSpec = tween(durationMillis = 450),
         label = "pill_stealth_alpha"
     )
 
-    val gestureMod = modifier
-        .graphicsLayer { alpha = containerAlpha }
-        .pointerInput(style) {
+    val dragGestureModifier = if (settings.v13FloatingPillLocked) {
+        Modifier
+    } else {
+        Modifier.pointerInput(style, settings.v13FloatingPillLocked) {
             detectDragGestures { change, dragAmount ->
                 change.consume()
                 interactionTick++
                 onDrag(dragAmount.x, dragAmount.y)
             }
         }
+    }
+
+    val gestureMod = modifier
+        .graphicsLayer { alpha = containerAlpha }
+        .then(dragGestureModifier)
         .combinedClickable(
             onClick = {
                 interactionTick++

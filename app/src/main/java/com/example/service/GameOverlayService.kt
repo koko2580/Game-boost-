@@ -81,9 +81,11 @@ import com.example.MainActivity
 import com.example.R
 import com.example.TurboGameApplication
 import com.example.data.AudioFxEngineStatus
+import com.example.data.AudioRouteLatencyMode
 import com.example.data.ControlPanelLayout
 import com.example.data.CpuMode
 import com.example.data.CrosshairColorOption
+import com.example.data.CrosshairSlotProfile
 import com.example.data.CrosshairStyle
 import com.example.data.EqPreset
 import com.example.data.FrameDropRiskLevel
@@ -92,12 +94,18 @@ import com.example.data.GameTurboPreferencesRepository
 import com.example.data.GameTurboSettings
 import com.example.data.GamingOverlayPerfController
 import com.example.data.HardwareTelemetry
+import com.example.data.NetworkRadarSnapshot
 import com.example.data.RefreshRateGuardEngine
 import com.example.data.ScreenColorMode
+import com.example.data.SoundboardCatalog
 import com.example.data.StoragePressureCleaner
 import com.example.data.StorageRamHealthSnapshot
 import com.example.data.SystemHardwareController
 import com.example.data.SystemRefreshLockState
+import com.example.data.TacticalTimerCatalog
+import com.example.data.TacticalTimerItem
+import com.example.data.Update13FeedbackAndSoundboard
+import com.example.data.Update13IntelligenceEngine
 import com.example.network.NetworkGateMonitor
 import com.example.ui.components.AfkDimmerOverlay
 import com.example.ui.components.CrosshairOverlay
@@ -151,6 +159,7 @@ class GameOverlayService : Service() {
     private lateinit var hardware: SystemHardwareController
     private lateinit var overlayPerfController: GamingOverlayPerfController
     private lateinit var storageCleaner: StoragePressureCleaner
+    private lateinit var feedbackAndSoundboard: Update13FeedbackAndSoundboard
     private var voiceCoordinator: VoiceEngineCoordinator? = null
     private var networkMonitor: NetworkGateMonitor? = null
     private var controlView: ComposeView? = null
@@ -189,6 +198,8 @@ class GameOverlayService : Service() {
     private val storageHealthFlow = MutableStateFlow(StorageRamHealthSnapshot())
     private val audioFxStatusFlow = MutableStateFlow(AudioFxEngineStatus())
     private val refreshLockStateFlow = MutableStateFlow(SystemRefreshLockState())
+    private val networkRadarFlow = MutableStateFlow(NetworkRadarSnapshot())
+    private val tacticalTimersFlow = MutableStateFlow(TacticalTimerCatalog.defaults())
 
     private var lastFrameNs = 0L
     private var windowStartNs = 0L
@@ -250,6 +261,7 @@ class GameOverlayService : Service() {
         hardware = SystemHardwareController(applicationContext)
         overlayPerfController = GamingOverlayPerfController(hardware)
         storageCleaner = StoragePressureCleaner(applicationContext, hardware)
+        feedbackAndSoundboard = Update13FeedbackAndSoundboard(applicationContext)
         voiceCoordinator = (application as? TurboGameApplication)?.voiceCoordinator
         networkMonitor = NetworkGateMonitor(applicationContext)
         serviceScope.launch {
@@ -365,6 +377,7 @@ class GameOverlayService : Service() {
                     )
                 }
                 telemetryFlow.value = snapshot
+                networkRadarFlow.value = Update13IntelligenceEngine.evaluateNetworkRadar(snapshot)
                 voiceCoordinator?.applyThermalOrMemoryThrottle(
                     temperatureCelsius = snapshot.batteryTempCelsius,
                     ramPercent = snapshot.ramUsedPercent,
@@ -374,6 +387,16 @@ class GameOverlayService : Service() {
                 volumeFlow.value = hardware.getVolumeFraction()
                 if (stopwatchRunningFlow.value) {
                     stopwatchSecFlow.value += 1L
+                }
+                val currentTimers = tacticalTimersFlow.value
+                if (currentTimers.any { it.isRunning }) {
+                    tacticalTimersFlow.value = currentTimers.map { item ->
+                        if (item.isRunning && item.remainingSeconds > 1) {
+                            item.copy(remainingSeconds = item.remainingSeconds - 1)
+                        } else if (item.isRunning) {
+                            item.copy(remainingSeconds = 0, isRunning = false)
+                        } else item
+                    }
                 }
                 overlayPerfController.refreshDiagnostics(
                     settings = settings,
@@ -552,14 +575,22 @@ class GameOverlayService : Service() {
                 val telemetry by telemetryFlow.collectAsState()
                 val stopwatchSec by stopwatchSecFlow.collectAsState()
                 val stopwatchRunning by stopwatchRunningFlow.collectAsState()
+                val timers by tacticalTimersFlow.collectAsState()
 
-                TurboGameXTheme(wallpaperTheme = settings.wallpaperTheme) {
+                TurboGameXTheme(
+                    wallpaperTheme = settings.wallpaperTheme,
+                    v13AccentPreset = settings.v13AccentPreset,
+                    customAccentHex = settings.v13CustomAccentHex,
+                    glassAlpha = settings.v13CardGlassAlpha,
+                    glowIntensity = settings.v13GlowIntensity
+                ) {
                     PersistentHudPassThroughLayer(
                         isExpanded = isExpanded,
                         settings = settings,
                         telemetry = telemetry,
                         stopwatchSeconds = stopwatchSec,
-                        isStopwatchRunning = stopwatchRunning
+                        isStopwatchRunning = stopwatchRunning,
+                        tacticalTimers = timers
                     )
                 }
             }
@@ -628,7 +659,13 @@ class GameOverlayService : Service() {
                     syncOverlayWindows()
                 }
 
-                TurboGameXTheme(wallpaperTheme = settings.wallpaperTheme) {
+                TurboGameXTheme(
+                    wallpaperTheme = settings.wallpaperTheme,
+                    v13AccentPreset = settings.v13AccentPreset,
+                    customAccentHex = settings.v13CustomAccentHex,
+                    glassAlpha = settings.v13CardGlassAlpha,
+                    glowIntensity = settings.v13GlowIntensity
+                ) {
                     val callbacks = createCallbacks(settings)
                     if (showServiceDimmer) {
                         AfkDimmerOverlay(
@@ -677,6 +714,11 @@ class GameOverlayService : Service() {
                         val voicePresets by remember(voiceCoordinator) {
                             voiceCoordinator?.presets ?: MutableStateFlow(VoicePresetCatalog.builtInPresets)
                         }.collectAsState()
+                        val tacticalTimers by tacticalTimersFlow.collectAsState()
+                        val networkRadar by networkRadarFlow.collectAsState()
+                        val crosshairSlots = remember(settings.v13CrosshairSlotsJson) {
+                            CrosshairSlotProfile.decodeList(settings.v13CrosshairSlotsJson)
+                        }
                         val activePkg = activeGamePkgForAssistant ?: settings.selectedGamePackage
                         val activeLabel = activePkg?.let { appLabelsByPackage[it] }
                         GamePanelOverlayContent(
@@ -697,6 +739,9 @@ class GameOverlayService : Service() {
                             refreshLockState = refreshLockState,
                             voiceState = voiceState,
                             voicePresets = voicePresets,
+                            crosshairSlots = crosshairSlots,
+                            tacticalTimers = tacticalTimers,
+                            networkRadar = networkRadar,
                             activeGamePackage = activePkg,
                             activeGameLabel = activeLabel,
                             compactWindowMode = true,
@@ -827,6 +872,7 @@ class GameOverlayService : Service() {
     }
 
     private fun dragHandleBy(dx: Float, dy: Float) {
+        if (latestSettings.v13FloatingPillLocked) return
         val params = controlLayoutParams ?: return
         val view = controlView ?: return
         if (isExpanded || isRadialWheelOpen) return
@@ -1744,6 +1790,84 @@ class GameOverlayService : Service() {
             val clamped = reverb.coerceIn(0f, 1f)
             voiceCoordinator?.updateDspParameters { it.copy(reverbAmount = clamped) }
             serviceScope.launch { repo.updateSettings { it.copy(voiceReverbValue = clamped) } }
+        },
+        onPlaySoundboardClip = { clipId ->
+            val clip = SoundboardCatalog.clips.find { it.id == clipId } ?: SoundboardCatalog.clips.first()
+            feedbackAndSoundboard.playSoundboardClip(clip, hapticsEnabled = settings.v13HapticsEnabled)
+            showTransientStatus("SFX: ${clip.label}")
+        },
+        onUpdateVoiceDeEsser = { amount ->
+            val clamped = amount.coerceIn(0f, 1f)
+            voiceCoordinator?.updateDspParameters { it.copy(deEsserAmount = clamped) }
+            serviceScope.launch { repo.updateSettings { it.copy(voiceDeEsserAmount = clamped) } }
+            showTransientStatus(if (clamped > 0.05f) "Voice De-Esser ON" else "Voice De-Esser OFF")
+        },
+        onApplyCrosshairSlot = { slotIdx ->
+            val slot = CrosshairSlotProfile.decodeList(settings.v13CrosshairSlotsJson)
+                .find { it.slotIndex == slotIdx }
+            if (slot != null) {
+                serviceScope.launch {
+                    repo.updateSettings { cur ->
+                        cur.copy(
+                            crosshairStyle = slot.style,
+                            crosshairColorIndex = slot.colorIndex,
+                            crosshairSizeDp = slot.sizeDp,
+                            crosshairOpacity = slot.opacity,
+                            crosshairOffsetX = slot.offsetX,
+                            crosshairOffsetY = slot.offsetY
+                        )
+                    }
+                }
+                showTransientStatus("Crosshair: ${slot.name}")
+            }
+        },
+        onSaveCrosshairSlot = { slotIdx ->
+            val idx = slotIdx.coerceIn(0, 2)
+            val list = CrosshairSlotProfile.decodeList(settings.v13CrosshairSlotsJson)
+            val existing = list.find { it.slotIndex == idx }
+            val next = CrosshairSlotProfile(
+                slotIndex = idx,
+                name = existing?.name ?: "Slot ${idx + 1}",
+                style = if (settings.crosshairStyle == CrosshairStyle.NONE) CrosshairStyle.DYNAMIC_RECOIL else settings.crosshairStyle,
+                colorIndex = settings.crosshairColorIndex,
+                sizeDp = settings.crosshairSizeDp,
+                opacity = settings.crosshairOpacity,
+                offsetX = settings.crosshairOffsetX,
+                offsetY = settings.crosshairOffsetY
+            )
+            val replaced = (0..2).map { i -> if (i == idx) next else list.getOrElse(i) { CrosshairSlotProfile.defaultSlots()[i] } }
+            serviceScope.launch { repo.updateSettings { it.copy(v13CrosshairSlotsJson = CrosshairSlotProfile.encodeList(replaced)) } }
+            showTransientStatus("Saved Crosshair Slot ${idx + 1}")
+        },
+        onToggleMobaTimerBubble = {
+            serviceScope.launch { repo.updateSettings { it.copy(v13MobaBubbleVisible = !it.v13MobaBubbleVisible) } }
+        },
+        onToggleTacticalTimer = { timerId ->
+            tacticalTimersFlow.value = tacticalTimersFlow.value.map { t ->
+                if (t.id == timerId) {
+                    val rem = if (t.remainingSeconds <= 0) t.durationSeconds else t.remainingSeconds
+                    t.copy(remainingSeconds = rem, isRunning = !t.isRunning)
+                } else t
+            }
+        },
+        onResetTacticalTimer = { timerId ->
+            tacticalTimersFlow.value = tacticalTimersFlow.value.map { t ->
+                if (t.id == timerId) t.copy(remainingSeconds = t.durationSeconds, isRunning = false) else t
+            }
+        },
+        onSelectAudioLatencyMode = { mode ->
+            serviceScope.launch {
+                val fx = hardware.audioEnhancer.applyMultiBandProfile(
+                    enabled = settings.effectSoundEnabled,
+                    preset = settings.eqPreset,
+                    footstepsBoostDb = settings.footstepsBoostDb,
+                    limiterEnabled = settings.audioLimiterEnabled,
+                    latencyMode = mode
+                )
+                audioFxStatusFlow.value = fx
+                repo.updateSettings { it.copy(v13AudioLatencyMode = mode) }
+            }
+            showTransientStatus("Audio Route: ${mode.label}")
         }
     )
 
@@ -1851,7 +1975,8 @@ private fun PersistentHudPassThroughLayer(
     settings: GameTurboSettings,
     telemetry: HardwareTelemetry,
     stopwatchSeconds: Long,
-    isStopwatchRunning: Boolean
+    isStopwatchRunning: Boolean,
+    tacticalTimers: List<TacticalTimerItem> = emptyList()
 ) {
     // Only render passive pass-through HUD elements when playing games outside Turbo X
     val ownAppInForeground by TurboGameApplication.isForegroundAppFlow.collectAsState()
@@ -1955,6 +2080,36 @@ private fun PersistentHudPassThroughLayer(
                     ),
                     color = CyberAmber.copy(alpha = 0.92f)
                 )
+            }
+        }
+
+        if (!isExpanded && settings.v13MobaBubbleVisible) {
+            val activeTimer = tacticalTimers.firstOrNull { it.isRunning } ?: tacticalTimers.firstOrNull()
+            if (activeTimer != null) {
+                val secs = if (activeTimer.remainingSeconds > 0 || activeTimer.isRunning) {
+                    activeTimer.remainingSeconds
+                } else activeTimer.durationSeconds
+                val tColor = Color(activeTimer.accentHex)
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .safeDrawingPadding()
+                        .padding(top = 6.dp)
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(ObsidianVoid.copy(alpha = 0.58f))
+                        .border(0.7.dp, tColor.copy(alpha = 0.65f), RoundedCornerShape(999.dp))
+                        .padding(horizontal = 10.dp, vertical = 3.dp)
+                ) {
+                    Text(
+                        text = "${activeTimer.label} ${String.format(Locale.US, "%02d:%02d", secs / 60, secs % 60)}",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontFamily = RajdhaniFontFamily,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 10.5.sp
+                        ),
+                        color = tColor.copy(alpha = 0.95f)
+                    )
+                }
             }
         }
     }

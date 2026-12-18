@@ -103,6 +103,7 @@ import com.example.ui.theme.RajdhaniFontFamily
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
+import com.example.data.SoundboardCatalog
 import com.example.voice.model.AudioDeviceRouteType
 import com.example.voice.model.CompatibilitySummaryStatus
 import com.example.voice.model.MicrophoneStatus
@@ -141,6 +142,10 @@ fun VoiceChangerScreen(
     onSelectOutputDevice: (Int) -> Unit,
     onMicPermissionResult: (granted: Boolean, permanentlyDenied: Boolean) -> Unit,
     onOpenMicSettings: () -> Unit,
+    onUpdate10BandEq: (bandIndex: Int, gainDb: Float) -> Unit = { _, _ -> },
+    onApply10BandPreset: (gains: List<Float>, label: String) -> Unit = { _, _ -> },
+    onUpdateDeEsser: (Float) -> Unit = {},
+    onPlaySoundboardClip: (String) -> Unit = {},
     onBack: () -> Unit
 ) {
     BackHandler { onBack() }
@@ -932,6 +937,152 @@ fun VoiceChangerScreen(
                             testTag = "voice_slider_eq_high",
                             onValueChange = { onUpdateEq(null, null, it) }
                         )
+                        DspSliderRow(
+                            label = "Adaptive De-Esser (${String.format(Locale.US, "-%.1f dB", uiState.monitor.noiseAttenuationDb)})",
+                            valueText = "${(params.deEsserAmount * 100).toInt()}%",
+                            value = params.deEsserAmount,
+                            valueRange = 0f..1f,
+                            accent = ElectricCyan,
+                            testTag = "voice_slider_deesser",
+                            onValueChange = onUpdateDeEsser
+                        )
+                    }
+                }
+
+                // 5B. Update 1.3 #16: 10-Band Voice Studio EQ (31Hz..16kHz)
+                item(key = "dsp_10band_eq_studio") {
+                    VoiceStudioCard(
+                        title = "10-BAND VOICE STUDIO EQ (31Hz – 16kHz)",
+                        accent = ElectricCyan,
+                        modifier = Modifier.widthIn(max = 720.dp)
+                    ) {
+                        val bands = if (params.band10EqDb.size == 10) params.band10EqDb else List(10) { 0f }
+                        val labels = listOf("31", "62", "125", "250", "500", "1k", "2k", "4k", "8k", "16k")
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            listOf(
+                                "Flat" to List(10) { 0f },
+                                "Warm" to listOf(4f, 3f, 2f, 1f, 0f, -1f, -1.5f, -2f, -2.5f, -3f),
+                                "Crisp" to listOf(-2f, -1f, 0f, 0.5f, 1.5f, 2.5f, 3.5f, 4.5f, 3f, 2f),
+                                "Comms" to listOf(-8f, -6f, -3f, 2f, 4f, 5f, 4f, -2f, -5f, -8f)
+                            ).forEach { (presetLabel, presetGains) ->
+                                OutlinedButton(
+                                    onClick = { onApply10BandPreset(presetGains, presetLabel) },
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("voice_10eq_preset_$presetLabel")
+                                ) {
+                                    Text(presetLabel, style = MaterialTheme.typography.labelMedium)
+                                }
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Canvas(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(46.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(Color(0xFF070C16))
+                                .padding(horizontal = 8.dp, vertical = 6.dp)
+                        ) {
+                            val midY = size.height / 2f
+                            drawLine(CyberBorder.copy(alpha = 0.5f), Offset(0f, midY), Offset(size.width, midY), 1f)
+                            val stepW = size.width / bands.size
+                            bands.forEachIndexed { idx, g ->
+                                val hNorm = (g / 12f).coerceIn(-1f, 1f)
+                                val x = idx * stepW + stepW / 2f
+                                val y = midY - hNorm * (size.height * 0.44f)
+                                drawCircle(color = if (g >= 0f) ElectricCyan else CyberAmber, radius = 3.5.dp.toPx(), center = Offset(x, y))
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            bands.forEachIndexed { idx, gDb ->
+                                Column(
+                                    modifier = Modifier
+                                        .width(96.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(CyberSlate)
+                                        .padding(horizontal = 8.dp, vertical = 6.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Text(
+                                        text = "${labels[idx]}: ${String.format(Locale.US, "%+.0f", gDb)}dB",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (abs(gDb) > 0.2f) ElectricCyan else TextSecondary
+                                    )
+                                    Slider(
+                                        value = gDb,
+                                        onValueChange = { onUpdate10BandEq(idx, it) },
+                                        valueRange = -12f..12f,
+                                        colors = SliderDefaults.colors(thumbColor = ElectricCyan, activeTrackColor = ElectricCyan),
+                                        modifier = Modifier.testTag("voice_10eq_slider_$idx")
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 5C. Update 1.3 #17: In-Game Quick Soundboard SFX Deck
+                item(key = "voice_soundboard_deck") {
+                    VoiceStudioCard(
+                        title = "IN-GAME SOUNDBOARD SFX DECK (#17)",
+                        accent = CyberAmber,
+                        modifier = Modifier.widthIn(max = 720.dp)
+                    ) {
+                        Text(
+                            text = "Trigger real-time synthesized tactical SFX clips directly during squad comms.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextSecondary
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            SoundboardCatalog.clips.forEach { clip ->
+                                val cColor = Color(clip.accentHex)
+                                Column(
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .width(88.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(cColor.copy(alpha = 0.14f))
+                                        .border(1.dp, cColor.copy(alpha = 0.7f), RoundedCornerShape(10.dp))
+                                        .clickable { onPlaySoundboardClip(clip.id) }
+                                        .padding(vertical = 10.dp, horizontal = 6.dp)
+                                        .testTag("soundboard_clip_${clip.id}"),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Text(
+                                        text = clip.badge,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = cColor
+                                    )
+                                    Text(
+                                        text = clip.label,
+                                        style = MaterialTheme.typography.labelLarge.copy(
+                                            fontFamily = RajdhaniFontFamily,
+                                            fontWeight = FontWeight.Bold
+                                        ),
+                                        color = TextPrimary,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
 

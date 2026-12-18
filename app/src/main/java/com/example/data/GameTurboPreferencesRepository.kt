@@ -176,6 +176,27 @@ class GameTurboPreferencesRepository(private val context: Context) {
         val VOICE_PREFERRED_AUDIO_DEVICE = intPreferencesKey("vc_preferred_audio_device")
         val VOICE_CUSTOM_PRESETS_JSON = stringPreferencesKey("vc_custom_presets_json")
         val VOICE_MIC_PERMANENTLY_DENIED = booleanPreferencesKey("vc_mic_permanently_denied")
+        // Update 1.3 BIG UPDATE
+        val V13_ACCENT_PRESET = stringPreferencesKey("v13_accent_preset")
+        val V13_CUSTOM_ACCENT_HEX = longPreferencesKey("v13_custom_accent_hex")
+        val V13_CARD_GLASS_ALPHA = floatPreferencesKey("v13_card_glass_alpha")
+        val V13_GLOW_INTENSITY = floatPreferencesKey("v13_glow_intensity")
+        val V13_GAME_LIBRARY_LAYOUT = stringPreferencesKey("v13_game_library_layout")
+        val V13_HAPTICS_ENABLED = booleanPreferencesKey("v13_haptics_enabled")
+        val V13_SOUND_PACK_ENABLED = booleanPreferencesKey("v13_sound_pack_enabled")
+        val V13_ULTRA_LITE_UI = booleanPreferencesKey("v13_ultra_lite_ui")
+        val V13_FLOATING_PILL_LOCKED = booleanPreferencesKey("v13_floating_pill_locked")
+        val V13_FLOATING_PILL_OPACITY = floatPreferencesKey("v13_floating_pill_opacity")
+        val V13_MINI_TELEMETRY_PILL = booleanPreferencesKey("v13_mini_telemetry_pill")
+        val V13_AUDIO_LATENCY_MODE = stringPreferencesKey("v13_audio_latency_mode")
+        val V13_CROSSHAIR_SLOTS_JSON = stringPreferencesKey("v13_crosshair_slots_json")
+        val V13_PER_GAME_AUTO_RULES_JSON = stringPreferencesKey("v13_per_game_auto_rules_json")
+        val V13_PER_GAME_CUSTOM_META_JSON = stringPreferencesKey("v13_per_game_custom_meta_json")
+        val V13_MATCH_REPORTS_JSON = stringPreferencesKey("v13_match_reports_json")
+        val V13_SCREENSHOT_VAULT_JSON = stringPreferencesKey("v13_screenshot_vault_json")
+        val V13_MOBA_BUBBLE_VISIBLE = booleanPreferencesKey("v13_moba_bubble_visible")
+        val V13_VOICE_10_BAND_EQ_CSV = stringPreferencesKey("v13_voice_10band_eq_csv")
+        val V13_VOICE_DE_ESSER_AMOUNT = floatPreferencesKey("v13_voice_de_esser_amount")
     }
 
     val settingsFlow: Flow<GameTurboSettings> = context.dataStore.data.map { prefs ->
@@ -359,6 +380,26 @@ class GameTurboPreferencesRepository(private val context: Context) {
             prefs[Keys.VOICE_PREFERRED_AUDIO_DEVICE] = updated.voicePreferredAudioDevice
             prefs[Keys.VOICE_CUSTOM_PRESETS_JSON] = updated.voiceCustomPresetsJson
             prefs[Keys.VOICE_MIC_PERMANENTLY_DENIED] = updated.voiceMicPermanentlyDenied
+            prefs[Keys.V13_ACCENT_PRESET] = updated.v13AccentPreset.name
+            prefs[Keys.V13_CUSTOM_ACCENT_HEX] = updated.v13CustomAccentHex
+            prefs[Keys.V13_CARD_GLASS_ALPHA] = updated.v13CardGlassAlpha.coerceIn(0.45f, 0.98f)
+            prefs[Keys.V13_GLOW_INTENSITY] = updated.v13GlowIntensity.coerceIn(0f, 1.5f)
+            prefs[Keys.V13_GAME_LIBRARY_LAYOUT] = updated.v13GameLibraryLayout.name
+            prefs[Keys.V13_HAPTICS_ENABLED] = updated.v13HapticsEnabled
+            prefs[Keys.V13_SOUND_PACK_ENABLED] = updated.v13SoundPackEnabled
+            prefs[Keys.V13_ULTRA_LITE_UI] = updated.v13UltraLiteUi
+            prefs[Keys.V13_FLOATING_PILL_LOCKED] = updated.v13FloatingPillLocked
+            prefs[Keys.V13_FLOATING_PILL_OPACITY] = updated.v13FloatingPillOpacity.coerceIn(0.35f, 1f)
+            prefs[Keys.V13_MINI_TELEMETRY_PILL] = updated.v13MiniTelemetryPillEnabled
+            prefs[Keys.V13_AUDIO_LATENCY_MODE] = updated.v13AudioLatencyMode.name
+            prefs[Keys.V13_CROSSHAIR_SLOTS_JSON] = updated.v13CrosshairSlotsJson
+            prefs[Keys.V13_PER_GAME_AUTO_RULES_JSON] = updated.v13PerGameAutoRulesJson
+            prefs[Keys.V13_PER_GAME_CUSTOM_META_JSON] = updated.v13PerGameCustomMetaJson
+            prefs[Keys.V13_MATCH_REPORTS_JSON] = updated.v13MatchReportsJson
+            prefs[Keys.V13_SCREENSHOT_VAULT_JSON] = updated.v13ScreenshotVaultJson
+            prefs[Keys.V13_MOBA_BUBBLE_VISIBLE] = updated.v13MobaBubbleVisible
+            prefs[Keys.V13_VOICE_10_BAND_EQ_CSV] = updated.voice10BandEqCsv
+            prefs[Keys.V13_VOICE_DE_ESSER_AMOUNT] = updated.voiceDeEsserAmount.coerceIn(0f, 1f)
         }
     }
 
@@ -535,7 +576,27 @@ class GameTurboPreferencesRepository(private val context: Context) {
             voiceWetDryMix = (prefs[Keys.VOICE_WET_DRY_MIX] ?: 1.0f).coerceIn(0f, 1f),
             voicePreferredAudioDevice = prefs[Keys.VOICE_PREFERRED_AUDIO_DEVICE] ?: -1,
             voiceCustomPresetsJson = prefs[Keys.VOICE_CUSTOM_PRESETS_JSON] ?: "",
-            voiceMicPermanentlyDenied = prefs[Keys.VOICE_MIC_PERMANENTLY_DENIED] ?: false
+            voiceMicPermanentlyDenied = prefs[Keys.VOICE_MIC_PERMANENTLY_DENIED] ?: false,
+            v13AccentPreset = enumOrDefault(prefs[Keys.V13_ACCENT_PRESET], Update13AccentPreset.CRIMSON),
+            v13CustomAccentHex = prefs[Keys.V13_CUSTOM_ACCENT_HEX] ?: 0xFFFF2438L,
+            v13CardGlassAlpha = (prefs[Keys.V13_CARD_GLASS_ALPHA] ?: 0.86f).coerceIn(0.45f, 0.98f),
+            v13GlowIntensity = (prefs[Keys.V13_GLOW_INTENSITY] ?: 0.85f).coerceIn(0f, 1.5f),
+            v13GameLibraryLayout = enumOrDefault(prefs[Keys.V13_GAME_LIBRARY_LAYOUT], GameLibraryLayoutMode.CAROUSEL_3D),
+            v13HapticsEnabled = prefs[Keys.V13_HAPTICS_ENABLED] ?: true,
+            v13SoundPackEnabled = prefs[Keys.V13_SOUND_PACK_ENABLED] ?: true,
+            v13UltraLiteUi = prefs[Keys.V13_ULTRA_LITE_UI] ?: false,
+            v13FloatingPillLocked = prefs[Keys.V13_FLOATING_PILL_LOCKED] ?: false,
+            v13FloatingPillOpacity = (prefs[Keys.V13_FLOATING_PILL_OPACITY] ?: 0.88f).coerceIn(0.35f, 1f),
+            v13MiniTelemetryPillEnabled = prefs[Keys.V13_MINI_TELEMETRY_PILL] ?: true,
+            v13AudioLatencyMode = enumOrDefault(prefs[Keys.V13_AUDIO_LATENCY_MODE], AudioRouteLatencyMode.STANDARD),
+            v13CrosshairSlotsJson = prefs[Keys.V13_CROSSHAIR_SLOTS_JSON] ?: "",
+            v13PerGameAutoRulesJson = prefs[Keys.V13_PER_GAME_AUTO_RULES_JSON] ?: "",
+            v13PerGameCustomMetaJson = prefs[Keys.V13_PER_GAME_CUSTOM_META_JSON] ?: "",
+            v13MatchReportsJson = prefs[Keys.V13_MATCH_REPORTS_JSON] ?: "",
+            v13ScreenshotVaultJson = prefs[Keys.V13_SCREENSHOT_VAULT_JSON] ?: "",
+            v13MobaBubbleVisible = prefs[Keys.V13_MOBA_BUBBLE_VISIBLE] ?: false,
+            voice10BandEqCsv = prefs[Keys.V13_VOICE_10_BAND_EQ_CSV] ?: "0,0,0,0,0,0,0,0,0,0",
+            voiceDeEsserAmount = (prefs[Keys.V13_VOICE_DE_ESSER_AMOUNT] ?: 0.25f).coerceIn(0f, 1f)
         )
     }
 

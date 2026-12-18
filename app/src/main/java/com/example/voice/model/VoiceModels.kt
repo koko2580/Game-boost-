@@ -91,6 +91,8 @@ data class DspParameters(
     val eqLowDb: Float = 0f, // -12f..+12f
     val eqMidDb: Float = 0f, // -12f..+12f
     val eqHighDb: Float = 0f, // -12f..+12f
+    val band10EqDb: List<Float> = List(10) { 0f }, // 31Hz..16kHz (-12f..+12f)
+    val deEsserAmount: Float = 0.25f, // 0f..1f high-frequency sibilance ducking
     val inputGain: Float = 1.0f, // 0.2f..2.5f
     val outputGain: Float = 1.0f, // 0.1f..2.0f
     val wetDryMix: Float = 1.0f // 0f..1f
@@ -108,6 +110,7 @@ data class AudioMonitorTelemetry(
     val framesPerBuffer: Int = 256,
     val underrunCount: Int = 0,
     val gateOpen: Boolean = true,
+    val noiseAttenuationDb: Float = 0f,
     val waveformSamples: List<Float> = List(32) { 0f }
 )
 

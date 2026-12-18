@@ -17,15 +17,35 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+data class ScreenshotSaveResult(
+    val displayPath: String,
+    val uriOrPath: String,
+    val displayName: String,
+    val timestampMs: Long
+)
+
 object ScreenshotHelper {
 
     fun captureActivityWindow(activity: Activity, onComplete: (Boolean, String) -> Unit) {
+        captureActivityWindowForVault(activity) { saved, err ->
+            if (saved != null) {
+                onComplete(true, saved.displayPath)
+            } else {
+                onComplete(false, err ?: "Failed to save screenshot")
+            }
+        }
+    }
+
+    fun captureActivityWindowForVault(
+        activity: Activity,
+        onComplete: (ScreenshotSaveResult?, String?) -> Unit
+    ) {
         val window = activity.window
         val decorView = window.decorView
         val width = decorView.width
         val height = decorView.height
         if (width <= 0 || height <= 0) {
-            onComplete(false, "Window not ready for capture")
+            onComplete(null, "Window not ready for capture")
             return
         }
 
@@ -36,12 +56,12 @@ object ScreenshotHelper {
                 bitmap,
                 { result ->
                     if (result == PixelCopy.SUCCESS) {
-                        val saved = saveBitmapToGallery(activity.applicationContext, bitmap)
+                        val saved = saveBitmapToGalleryDetailed(activity.applicationContext, bitmap)
                         bitmap.recycle()
-                        onComplete(saved != null, saved ?: "Failed to save screenshot")
+                        onComplete(saved, if (saved == null) "Failed to save screenshot" else null)
                     } else {
                         bitmap.recycle()
-                        onComplete(false, "Screenshot capture error ($result)")
+                        onComplete(null, "Screenshot capture error ($result)")
                     }
                 },
                 Handler(Looper.getMainLooper())
@@ -49,14 +69,19 @@ object ScreenshotHelper {
         } else {
             val canvas = Canvas(bitmap)
             decorView.draw(canvas)
-            val saved = saveBitmapToGallery(activity.applicationContext, bitmap)
+            val saved = saveBitmapToGalleryDetailed(activity.applicationContext, bitmap)
             bitmap.recycle()
-            onComplete(saved != null, saved ?: "Failed to save screenshot")
+            onComplete(saved, if (saved == null) "Failed to save screenshot" else null)
         }
     }
 
     fun saveBitmapToGallery(context: Context, bitmap: Bitmap): String? {
-        val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+        return saveBitmapToGalleryDetailed(context, bitmap)?.displayPath
+    }
+
+    fun saveBitmapToGalleryDetailed(context: Context, bitmap: Bitmap): ScreenshotSaveResult? {
+        val now = System.currentTimeMillis()
+        val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date(now))
         val filename = "TurboGameX_$timestamp.png"
 
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -76,7 +101,12 @@ object ScreenshotHelper {
                 values.clear()
                 values.put(MediaStore.Images.Media.IS_PENDING, 0)
                 resolver.update(uri, values, null, null)
-                "Pictures/TurboGameX/$filename"
+                ScreenshotSaveResult(
+                    displayPath = "Pictures/TurboGameX/$filename",
+                    uriOrPath = uri.toString(),
+                    displayName = filename,
+                    timestampMs = now
+                )
             }.getOrNull()
         } else {
             runCatching {
@@ -86,7 +116,12 @@ object ScreenshotHelper {
                 FileOutputStream(file).use { out ->
                     bitmap.compress(Bitmap.CompressFormat.PNG, 100, out)
                 }
-                file.name
+                ScreenshotSaveResult(
+                    displayPath = file.name,
+                    uriOrPath = file.absolutePath,
+                    displayName = filename,
+                    timestampMs = now
+                )
             }.getOrNull()
         }
     }

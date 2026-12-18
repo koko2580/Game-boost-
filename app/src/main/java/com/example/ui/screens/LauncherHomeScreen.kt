@@ -136,7 +136,17 @@ import com.example.data.StorageRamHealthSnapshot
 import com.example.data.TelemetryHistorySample
 import com.example.data.TutorialCatalog
 import com.example.data.TutorialLanguage
+import com.example.data.ChargingGuardSnapshot
+import com.example.data.GameLibraryLayoutMode
+import com.example.data.NetworkRadarSnapshot
+import com.example.data.PerGameCustomMeta
+import com.example.data.ThermalPredictionSnapshot
 import com.example.data.WallpaperTheme
+import com.example.data.XSpacePreset
+import androidx.compose.material.icons.rounded.AutoAwesome
+import com.example.ui.components.GameCustomMetaDialog
+import com.example.ui.components.Update13CommandBannerCard
+import com.example.ui.components.Update13InteractiveGameLibrary
 import com.example.ui.components.EsportsTurbineRotor
 import com.example.ui.components.HoldToBoostLaunchButton
 import com.example.ui.components.InteractiveSpinReactorDial
@@ -217,13 +227,21 @@ fun LauncherHomeScreen(
     onSelectTutorialLanguage: (TutorialLanguage) -> Unit = {},
     onNavigatePlugins: () -> Unit = {},
     onNavigateVoiceChanger: () -> Unit = {},
-    lowRamMode: Boolean = settings.lowRamOverlayMode,
+    thermalPrediction: ThermalPredictionSnapshot = ThermalPredictionSnapshot(),
+    chargingGuard: ChargingGuardSnapshot = ChargingGuardSnapshot(),
+    networkRadar: NetworkRadarSnapshot = NetworkRadarSnapshot(),
+    perGameCustomMeta: Map<String, PerGameCustomMeta> = emptyMap(),
+    onSelectGameLibraryLayout: (GameLibraryLayoutMode) -> Unit = {},
+    onSaveGameCustomMeta: (String, String, Long) -> Unit = { _, _, _ -> },
+    onNavigateUpdate13Hub: () -> Unit = {},
+    lowRamMode: Boolean = settings.lowRamOverlayMode || settings.v13UltraLiteUi,
     allowAdBanner: Boolean = true
 ) {
     val palette = LocalTurboAccent.current
     var selectedBottomTab by remember { mutableIntStateOf(0) } // 0 = Cockpit, 1 = Telemetry
     var showWallpaperDialog by remember { mutableStateOf(false) }
     var showQuickDrawDock by remember { mutableStateOf(false) }
+    var editingGameMetaTarget by remember { mutableStateOf<Pair<InstalledAppInfo, PerGameCustomMeta?>?>(null) }
     val spotlightBounds = remember { mutableStateMapOf<String, Rect>() }
     var homeContainerOffsetInRoot by remember { mutableStateOf(Offset.Zero) }
     var homeContainerHeightPx by remember { mutableFloatStateOf(0f) }
@@ -509,6 +527,14 @@ fun LauncherHomeScreen(
                         )
                         if (isWide) {
                             HeaderCircleButton(
+                                icon = Icons.Rounded.AutoAwesome,
+                                description = "Turbo X 1.3 Command Hub",
+                                badgeDotColor = palette.accent,
+                                compact = isCompactHeight,
+                                onClick = onNavigateUpdate13Hub,
+                                testTag = "open_update13_hub_btn"
+                            )
+                            HeaderCircleButton(
                                 icon = Icons.Rounded.GraphicEq,
                                 description = "Voice Changer",
                                 badgeDotColor = ElectricCyan,
@@ -739,23 +765,23 @@ fun LauncherHomeScreen(
                                             .fillMaxWidth()
                                     )
 
-                                    // 3D Perspective Game Deck + Aligned Add Games Tile
-                                    Row(
-                                        modifier = Modifier
-                                            .widthIn(max = 520.dp)
-                                            .fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                                    ) {
-                                        AddGameSquareButton(
-                                            onClick = onNavigateAddApps,
-                                            modifier = Modifier.onGloballyPositioned { coords ->
-                                                if (showSpotlightCoachmarks && coords.isAttached) {
-                                                    spotlightBounds["add_game"] = coords.boundsInRoot()
+                                    // Interactive Game Library Switcher (#3 Banner / Grid / 3D Carousel + Custom Game Card)
+                                    if (addedGames.isEmpty()) {
+                                        Row(
+                                            modifier = Modifier
+                                                .widthIn(max = 520.dp)
+                                                .fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            AddGameSquareButton(
+                                                onClick = onNavigateAddApps,
+                                                modifier = Modifier.onGloballyPositioned { coords ->
+                                                    if (showSpotlightCoachmarks && coords.isAttached) {
+                                                        spotlightBounds["add_game"] = coords.boundsInRoot()
+                                                    }
                                                 }
-                                            }
-                                        )
-                                        if (addedGames.isEmpty()) {
+                                            )
                                             val emptyDeckShape = CutCornerShape(topStart = 12.dp, bottomEnd = 12.dp, topEnd = 4.dp, bottomStart = 4.dp)
                                             Box(
                                                 modifier = Modifier
@@ -774,15 +800,39 @@ fun LauncherHomeScreen(
                                                     color = TextSecondary
                                                 )
                                             }
-                                        } else {
-                                            PerspectiveGameDeck(
+                                        }
+                                    } else {
+                                        Row(
+                                            modifier = Modifier
+                                                .widthIn(max = 520.dp)
+                                                .fillMaxWidth(),
+                                            verticalAlignment = Alignment.Top,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            AddGameSquareButton(
+                                                onClick = onNavigateAddApps,
+                                                modifier = Modifier
+                                                    .padding(top = 6.dp)
+                                                    .onGloballyPositioned { coords ->
+                                                        if (showSpotlightCoachmarks && coords.isAttached) {
+                                                            spotlightBounds["add_game"] = coords.boundsInRoot()
+                                                        }
+                                                    }
+                                            )
+                                            Update13InteractiveGameLibrary(
                                                 games = addedGames,
                                                 selectedPackage = selectedGame?.packageName,
+                                                layoutMode = settings.v13GameLibraryLayout,
+                                                customMetaMap = perGameCustomMeta,
                                                 accentColor = selectedGameAccent,
+                                                lowRamMode = lowRamMode,
                                                 peekAppIcon = peekAppIcon,
                                                 loadAppIconAsync = loadAppIconAsync,
+                                                onSelectLayoutMode = onSelectGameLibraryLayout,
                                                 onSelectGame = onSelectGame,
-                                                lowRamMode = lowRamMode,
+                                                onEditGameMeta = { app, meta ->
+                                                    editingGameMetaTarget = app to meta
+                                                },
                                                 modifier = Modifier.weight(1f)
                                             )
                                         }
@@ -794,6 +844,18 @@ fun LauncherHomeScreen(
                                         accentColor = selectedGameAccent,
                                         compact = false,
                                         onOpenStudio = onOpenProStudio,
+                                        modifier = Modifier
+                                            .widthIn(max = 520.dp)
+                                            .fillMaxWidth()
+                                    )
+
+                                    Update13CommandBannerCard(
+                                        thermalPrediction = thermalPrediction,
+                                        chargingGuard = chargingGuard,
+                                        networkRadar = networkRadar,
+                                        accentColor = selectedGameAccent,
+                                        ultraLite = lowRamMode,
+                                        onOpenCommandHub = onNavigateUpdate13Hub,
                                         modifier = Modifier
                                             .widthIn(max = 520.dp)
                                             .fillMaxWidth()
@@ -1155,6 +1217,17 @@ fun LauncherHomeScreen(
                 showWallpaperDialog = false
             },
             onDismiss = { showWallpaperDialog = false }
+        )
+    }
+
+    editingGameMetaTarget?.let { (targetApp, existingMeta) ->
+        GameCustomMetaDialog(
+            app = targetApp,
+            existing = existingMeta,
+            onSave = { nick, hex ->
+                onSaveGameCustomMeta(targetApp.packageName, nick, hex)
+            },
+            onDismiss = { editingGameMetaTarget = null }
         )
     }
 }

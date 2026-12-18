@@ -32,6 +32,12 @@ class VoiceEngineCoordinator(context: Context) {
             engine.setPreferredOutputDevice(settings.voicePreferredAudioDevice)
         }
         val selectedPreset = presetManager.findByIdOrNull(settings.voiceSelectedPreset)
+        val parsed10Band = settings.voice10BandEqCsv
+            .split(',')
+            .mapNotNull { it.trim().toFloatOrNull()?.coerceIn(-12f, 12f) }
+            .let { list ->
+                if (list.size == 10) list else List(10) { idx -> list.getOrElse(idx) { 0f } }
+            }
         engine.updateParameters { current ->
             current.copy(
                 muted = settings.voiceMuted,
@@ -52,6 +58,8 @@ class VoiceEngineCoordinator(context: Context) {
                 eqLowDb = settings.voiceEqLowDb.coerceIn(-12f, 12f),
                 eqMidDb = settings.voiceEqMidDb.coerceIn(-12f, 12f),
                 eqHighDb = settings.voiceEqHighDb.coerceIn(-12f, 12f),
+                band10EqDb = parsed10Band,
+                deEsserAmount = settings.voiceDeEsserAmount.coerceIn(0f, 1f),
                 inputGain = settings.voiceInputGain.coerceIn(0.2f, 2.5f),
                 outputGain = settings.voiceOutputGain.coerceIn(0.1f, 2.0f),
                 wetDryMix = settings.voiceWetDryMix.coerceIn(0f, 1f)

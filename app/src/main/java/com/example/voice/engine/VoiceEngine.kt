@@ -369,6 +369,7 @@ class VoiceEngine(private val context: Context) {
                             framesPerBuffer = framesPerBuffer,
                             underrunCount = underruns,
                             gateOpen = pipeline.lastGateOpen,
+                            noiseAttenuationDb = pipeline.lastNoiseAttenuationDb,
                             waveformSamples = waveformList
                         )
                     )

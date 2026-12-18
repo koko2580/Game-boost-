@@ -41,10 +41,16 @@ import com.example.data.GamePanelStyle
 import com.example.data.GameTurboSettings
 import com.example.data.GamingOverlayPerfUiState
 import com.example.data.HardwareTelemetry
+import com.example.data.AudioRouteLatencyMode
+import com.example.data.CrosshairSlotProfile
+import com.example.data.NetworkRadarSnapshot
 import com.example.data.PerformanceEngineStatus
 import com.example.data.ScreenColorMode
 import com.example.data.StorageRamHealthSnapshot
 import com.example.data.SystemRefreshLockState
+import com.example.data.TacticalTimerCatalog
+import com.example.data.TacticalTimerItem
+import com.example.data.ThermalPredictionSnapshot
 import com.example.ui.theme.ElectricCyan
 import com.example.voice.model.VoiceEngineUiState
 import com.example.voice.preset.VoicePreset
@@ -130,7 +136,16 @@ data class OverlayCallbacks(
     val onUpdateVoicePitch: (Float) -> Unit = {},
     val onUpdateVoiceFormant: (Float) -> Unit = {},
     val onUpdateVoiceEcho: (Float) -> Unit = {},
-    val onUpdateVoiceReverb: (Float) -> Unit = {}
+    val onUpdateVoiceReverb: (Float) -> Unit = {},
+    // Update 1.3 Pro Overlay Extensions
+    val onPlaySoundboardClip: (String) -> Unit = {},
+    val onUpdateVoiceDeEsser: (Float) -> Unit = {},
+    val onApplyCrosshairSlot: (Int) -> Unit = {},
+    val onSaveCrosshairSlot: (Int) -> Unit = {},
+    val onToggleMobaTimerBubble: () -> Unit = {},
+    val onToggleTacticalTimer: (String) -> Unit = {},
+    val onResetTacticalTimer: (String) -> Unit = {},
+    val onSelectAudioLatencyMode: (AudioRouteLatencyMode) -> Unit = {}
 )
 
 @Composable
@@ -153,6 +168,10 @@ fun GamePanelOverlayContent(
     refreshLockState: SystemRefreshLockState = SystemRefreshLockState(),
     voiceState: VoiceEngineUiState = VoiceEngineUiState(),
     voicePresets: List<VoicePreset> = VoicePresetCatalog.builtInPresets,
+    crosshairSlots: List<CrosshairSlotProfile> = CrosshairSlotProfile.defaultSlots(),
+    tacticalTimers: List<TacticalTimerItem> = TacticalTimerCatalog.defaults(),
+    thermalPrediction: ThermalPredictionSnapshot = ThermalPredictionSnapshot(),
+    networkRadar: NetworkRadarSnapshot = NetworkRadarSnapshot(),
     activeGamePackage: String? = null,
     activeGameLabel: String? = null,
     compactWindowMode: Boolean = false,
@@ -195,6 +214,9 @@ fun GamePanelOverlayContent(
                         callbacks = callbacks,
                         voiceState = voiceState,
                         voicePresets = voicePresets,
+                        crosshairSlots = crosshairSlots,
+                        tacticalTimers = tacticalTimers,
+                        networkRadar = networkRadar,
                         compactWindowMode = true
                     )
                 }
@@ -215,6 +237,9 @@ fun GamePanelOverlayContent(
                         callbacks = callbacks,
                         voiceState = voiceState,
                         voicePresets = voicePresets,
+                        crosshairSlots = crosshairSlots,
+                        tacticalTimers = tacticalTimers,
+                        networkRadar = networkRadar,
                         compactWindowMode = true
                     )
                 }
@@ -292,7 +317,10 @@ fun GamePanelOverlayContent(
                     statusMessage = statusMessage,
                     callbacks = callbacks,
                     voiceState = voiceState,
-                    voicePresets = voicePresets
+                    voicePresets = voicePresets,
+                    crosshairSlots = crosshairSlots,
+                    tacticalTimers = tacticalTimers,
+                    networkRadar = networkRadar
                 )
             }
             GamePanelStyle.X_MODE_DOCK -> {
@@ -311,7 +339,10 @@ fun GamePanelOverlayContent(
                     statusMessage = statusMessage,
                     callbacks = callbacks,
                     voiceState = voiceState,
-                    voicePresets = voicePresets
+                    voicePresets = voicePresets,
+                    crosshairSlots = crosshairSlots,
+                    tacticalTimers = tacticalTimers,
+                    networkRadar = networkRadar
                 )
             }
         }
