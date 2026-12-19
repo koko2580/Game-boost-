@@ -509,7 +509,7 @@ internal fun TurboXGameGenie10Overlay(
                                 )
                                 GenieCornerHardwareBadge(
                                     label = "CPU",
-                                    subtitle = "${displayCpuMhz}MHz",
+                                    subtitle = if (cpuFreqRaw > 0) "${displayCpuMhz}MHz" else "N/A",
                                     accent = GenieCrimsonBright,
                                     liveRatio = displayCpuRatio,
                                     boostSurge = (boostSurge.value + cpuDeltaPulse.value * 0.55f).coerceAtMost(1f),
@@ -532,9 +532,10 @@ internal fun TurboXGameGenie10Overlay(
                                     horizontalArrangement = Arrangement.spacedBy(5.dp),
                                     modifier = Modifier.testTag("genie_status_row")
                                 ) {
+                                    val batteryText = if (telemetry.batteryPercent >= 0) "${telemetry.batteryPercent}%" else "N/A"
                                     Text(clockText, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp, fontWeight = FontWeight.Medium), color = Color(0xFFDCE2F0), maxLines = 1, softWrap = false)
                                     GenieSegmentedBatteryBar(telemetry.batteryPercent)
-                                    Text("${telemetry.batteryPercent}%", style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold), color = Color(0xFFDCE2F0), maxLines = 1, softWrap = false)
+                                    Text(batteryText, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold), color = Color(0xFFDCE2F0), maxLines = 1, softWrap = false)
                                 }
 
                                 GenieBrandEmblem(compact = false)
@@ -848,10 +849,14 @@ private fun GenieMiniTelemetryPill(
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text("FPS ${telemetry.actualFps}", style = MaterialTheme.typography.labelSmall.copy(fontFamily = RajdhaniFontFamily, fontWeight = FontWeight.Bold), color = EmeraldBright, maxLines = 1, softWrap = false)
-        Text("CPU ${animatedCpuMhz}MHz", style = MaterialTheme.typography.labelSmall.copy(fontFamily = RajdhaniFontFamily, fontWeight = FontWeight.Bold), color = Color.White, maxLines = 1, softWrap = false)
-        Text("RAM ${animatedRamPct}%", style = MaterialTheme.typography.labelSmall.copy(fontFamily = RajdhaniFontFamily, fontWeight = FontWeight.Bold), color = CyberAmber, maxLines = 1, softWrap = false)
-        Text(String.format(Locale.US, "%.1f°C", telemetry.batteryTempCelsius), style = MaterialTheme.typography.labelSmall.copy(fontFamily = RajdhaniFontFamily, fontWeight = FontWeight.Bold), color = ElectricCyan, maxLines = 1, softWrap = false)
+        val fpsLabel = if (telemetry.actualFps > 0) "FPS ${telemetry.actualFps}" else "FPS N/A"
+        val cpuLabel = if (telemetry.cpuFreqMHz > 0) "CPU ${animatedCpuMhz}MHz" else "CPU N/A"
+        val ramLabel = "RAM ${animatedRamPct}%"
+        val tempLabel = if (telemetry.batteryTempCelsius > 0f) String.format(Locale.US, "%.1f°C", telemetry.batteryTempCelsius) else "TEMP N/A"
+        Text(fpsLabel, style = MaterialTheme.typography.labelSmall.copy(fontFamily = RajdhaniFontFamily, fontWeight = FontWeight.Bold), color = EmeraldBright, maxLines = 1, softWrap = false)
+        Text(cpuLabel, style = MaterialTheme.typography.labelSmall.copy(fontFamily = RajdhaniFontFamily, fontWeight = FontWeight.Bold), color = Color.White, maxLines = 1, softWrap = false)
+        Text(ramLabel, style = MaterialTheme.typography.labelSmall.copy(fontFamily = RajdhaniFontFamily, fontWeight = FontWeight.Bold), color = CyberAmber, maxLines = 1, softWrap = false)
+        Text(tempLabel, style = MaterialTheme.typography.labelSmall.copy(fontFamily = RajdhaniFontFamily, fontWeight = FontWeight.Bold), color = ElectricCyan, maxLines = 1, softWrap = false)
         Icon(Icons.Rounded.Close, "Close data panel", tint = TextSecondary, modifier = Modifier.size(13.dp).clickable(onClick = onClose))
     }
 }
@@ -1010,9 +1015,10 @@ private fun GeniePortraitConsole(
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    val batteryText = if (telemetry.batteryPercent >= 0) "${telemetry.batteryPercent}%" else "N/A"
                     Text(clockText, style = MaterialTheme.typography.labelSmall, color = Color(0xFFDCE2F0), maxLines = 1, softWrap = false)
                     GenieSegmentedBatteryBar(telemetry.batteryPercent)
-                    Text("${telemetry.batteryPercent}%", style = MaterialTheme.typography.labelSmall, color = Color(0xFFDCE2F0), maxLines = 1, softWrap = false)
+                    Text(batteryText, style = MaterialTheme.typography.labelSmall, color = Color(0xFFDCE2F0), maxLines = 1, softWrap = false)
                 }
                 GenieBrandEmblem(compact = true)
                 GenieAnimatedScrollWing(

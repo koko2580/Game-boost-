@@ -14,6 +14,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.CapabilityStatus
 import com.example.data.CpuMode
@@ -414,44 +416,41 @@ class GamingOverlayPerfTest {
         composeTestRule.waitForIdle()
         assertFalse(currentPerfState.frameDropRisk.bannerVisible)
 
-        // PRO & CORE Page 1: Esports, Cool Boost, Perf Boost, High FPS
-        composeTestRule.onNodeWithTag("overlay_tool_esports").performScrollTo().performClick()
-        assertTrue(currentSettings.esportsModeEnabled)
-        composeTestRule.onNodeWithTag("overlay_tool_perf_boost").performScrollTo().performClick()
-        assertTrue(currentSettings.performanceBoostActive)
-        composeTestRule.onNodeWithTag("overlay_tool_cooling").performScrollTo().performClick()
-        assertTrue(currentPerfState.xCoolingEngineActive)
-        composeTestRule.onNodeWithTag("overlay_tool_framerate").performScrollTo().performClick()
+        // Left wing top tools: High FPS & Touch Lock
+        composeTestRule.onNodeWithTag("overlay_genie10_root").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("overlay_tool_framerate").performClick()
         assertEquals(90, currentSettings.frameRateTarget)
-
-        // PRO & CORE Page 2: 60 FPS & Drop Guard
-        composeTestRule.onNodeWithTag("core_tools_page_btn").performScrollTo().performClick()
-        composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("overlay_tool_drop_guard").performScrollTo().performClick()
-        assertFalse(currentSettings.frameDropProtectionEnabled)
-        composeTestRule.onNodeWithTag("overlay_tool_drop_guard").performScrollTo().performClick()
-        assertTrue(currentSettings.frameDropProtectionEnabled)
-        composeTestRule.onNodeWithTag("overlay_tool_fps60").performScrollTo().performClick()
-        assertTrue(currentSettings.fps60StableEnabled)
-
-        // PRO & CORE Page 3: Touch Lock
-        composeTestRule.onNodeWithTag("core_tools_page_btn").performScrollTo().performClick()
-        composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("overlay_tool_edge_guard").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("overlay_tool_edge_guard").performClick()
         assertTrue(currentSettings.edgeMistouchGuard)
 
-        // Bottom dock Crosshair & SYSTEM TOOLS 1-tap Audio Pro (no popup sheet!) + Page 2 AFK Dim
-        composeTestRule.onNodeWithTag("overlay_tool_crosshair").performClick()
-        assertEquals(CrosshairStyle.RETICLE, currentSettings.crosshairStyle)
+        // Scroll left wing down to reveal Cool Boost, Esports, Perf Boost, 60 FPS
+        composeTestRule.onNodeWithTag("genie_left_scroll_wing").performTouchInput { swipeUp() }
+        composeTestRule.mainClock.advanceTimeBy(450L)
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("overlay_tool_esports").performClick()
+        assertTrue(currentSettings.esportsModeEnabled)
+        composeTestRule.onNodeWithTag("overlay_tool_perf_boost").performClick()
+        assertTrue(currentSettings.performanceBoostActive)
+        composeTestRule.onNodeWithTag("overlay_tool_cooling").performClick()
+        assertTrue(currentPerfState.xCoolingEngineActive)
+        composeTestRule.onNodeWithTag("overlay_tool_fps60").performClick()
+        assertTrue(currentSettings.fps60StableEnabled)
 
-        composeTestRule.onNodeWithTag("overlay_tool_audio_pro").performScrollTo().performClick()
+        // Right wing top tools: Drop Guard & 1-tap Audio Pro (no popup sheet!)
+        composeTestRule.onNodeWithTag("overlay_tool_drop_guard").performClick()
+        assertFalse(currentSettings.frameDropProtectionEnabled)
+        composeTestRule.onNodeWithTag("overlay_tool_drop_guard").performClick()
+        assertTrue(currentSettings.frameDropProtectionEnabled)
+        composeTestRule.onNodeWithTag("overlay_tool_audio_pro").performClick()
         composeTestRule.waitForIdle()
         assertEquals(EqPreset.FPS_FOOTSTEPS, currentSettings.eqPreset)
         assertEquals(0, composeTestRule.onAllNodesWithTag("modeb_audio_pro_sheet").fetchSemanticsNodes().size)
 
-        composeTestRule.onNodeWithTag("sys_tools_page_btn").performScrollTo().performClick()
+        // Scroll right wing down to reveal AFK Dim
+        composeTestRule.onNodeWithTag("genie_right_scroll_wing").performTouchInput { swipeUp() }
+        composeTestRule.mainClock.advanceTimeBy(450L)
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("overlay_tile_afk_dimmer").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("overlay_tile_afk_dimmer").performClick()
         assertTrue(currentSettings.afkDimmerActive)
     }
 

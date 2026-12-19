@@ -717,7 +717,7 @@ internal fun GenieSegmentedBatteryBar(
 ) {
     val clamped = percent.coerceIn(0, 100)
     val segments = 5
-    val activeCount = ((clamped + 10) / 20).coerceIn(1, segments)
+    val activeCount = if (percent < 0) 0 else ((clamped + 10) / 20).coerceIn(1, segments)
     val barColor = when {
         clamped <= 20 -> GenieCrimsonBright
         clamped <= 35 -> Color(0xFFFFB300)

@@ -300,12 +300,6 @@ class Refresh120HzSuiteTest {
             }
         }
 
-        // PRO & CORE page 1 -> 2 -> 3
-        composeTestRule.onNodeWithTag("core_tools_page_btn").performScrollTo().performClick()
-        composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("core_tools_page_btn").performScrollTo().performClick()
-        composeTestRule.waitForIdle()
-
         composeTestRule.onNodeWithTag("overlay_tool_120hz_fix").performScrollTo().performClick()
         composeTestRule.waitForIdle()
         assertEquals(true, lockToggled)

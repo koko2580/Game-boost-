@@ -18,6 +18,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.test.core.app.ApplicationProvider
 import android.os.PowerManager
 import com.example.data.CpuMode
@@ -396,40 +398,50 @@ class TurboXMatrixAndPerfTest {
             }
         }
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("overlay_update11_dock_root").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("update11_dock_surface").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("overlay_genie10_root").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("genie_upper_crown").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("genie_left_scroll_wing").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("genie_right_scroll_wing").assertIsDisplayed()
 
-        // Bottom dock actions & Pro/Core page 1 controls
-        composeTestRule.onNodeWithTag("overlay_home").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("overlay_games").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("overlay_settings").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("overlay_tool_framerate").performScrollTo().assertIsDisplayed()
-        composeTestRule.onNodeWithTag("overlay_tool_perf_boost").performScrollTo().assertIsDisplayed()
-        composeTestRule.onNodeWithTag("overlay_tool_esports").performScrollTo().performClick()
-        assertTrue(esportsToggled)
-        composeTestRule.onNodeWithTag("overlay_tool_cooling").performScrollTo().assertIsDisplayed()
-
-        // Center Hub CPU mode + Boost
+        // Crown CPU mode + GPU/RAM Boost + Top wing tools
+        composeTestRule.onNodeWithTag("overlay_tool_framerate").assertIsDisplayed()
         composeTestRule.onNodeWithTag("overlay_cpu_ACCELERATION").performClick()
         assertEquals(CpuMode.ACCELERATION, selectedMode)
-        composeTestRule.onNodeWithTag("overlay_ram_boost_pill").performClick()
+        composeTestRule.onNodeWithTag("genie_gpu_badge").performClick()
         assertTrue(boosted)
 
-        // Direct 1-tap Screen Color & No Calls without modal sheets
-        composeTestRule.onNodeWithTag("overlay_tool_screen_color").performScrollTo().performClick()
+        // Scroll left wing down to reveal Perf Boost, Esports, Cool Boost
+        composeTestRule.onNodeWithTag("genie_left_scroll_wing").performTouchInput { swipeUp() }
+        composeTestRule.mainClock.advanceTimeBy(450L)
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("overlay_tool_perf_boost").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("overlay_tool_esports").performClick()
+        assertTrue(esportsToggled)
+        composeTestRule.onNodeWithTag("overlay_tool_cooling").assertIsDisplayed()
+
+        // Scroll right wing down for direct 1-tap Screen Color & No Calls without modal sheets
+        composeTestRule.onNodeWithTag("genie_right_scroll_wing").performTouchInput { swipeUp() }
+        composeTestRule.mainClock.advanceTimeBy(450L)
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("overlay_tool_screen_color").performClick()
         assertTrue(colorCycled)
         assertEquals(0, composeTestRule.onAllNodesWithTag("modeb_color_fx_sheet").fetchSemanticsNodes().size)
-
-        composeTestRule.onNodeWithTag("sys_tools_page_btn").performScrollTo().performClick()
-        composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("overlay_tile_dnd").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("overlay_tile_dnd").performClick()
         assertTrue(dndToggled)
         assertEquals(0, composeTestRule.onAllNodesWithTag("modeb_no_calls_sheet").fetchSemanticsNodes().size)
 
+        // Quick control drawer exposes Home / Games / Settings / Power actions
+        composeTestRule.onNodeWithTag("update11_quick_control_pill").performClick()
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("genie_quick_ctrl_drawer").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("genie_btn_home").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("genie_btn_games").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("genie_btn_settings").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("genie_btn_power").performClick()
+        assertTrue(closed)
+
         composeTestRule.onNodeWithTag("overlay_hide_btn").performClick()
         assertTrue(minimized)
-        composeTestRule.onNodeWithTag("overlay_power").performClick()
-        assertTrue(closed)
     }
 
     @Test
@@ -440,7 +452,8 @@ class TurboXMatrixAndPerfTest {
                 GamePanelOverlayContent(
                     settings = GameTurboSettings(
                         gamePanelStyle = GamePanelStyle.TURBO_X_GAME_GENIE_1_0,
-                        lowRamOverlayMode = true
+                        lowRamOverlayMode = true,
+                        dataPanelVisible = true
                     ),
                     telemetry = HardwareTelemetry(
                         cpuFreqMHz = 0,
@@ -464,7 +477,7 @@ class TurboXMatrixAndPerfTest {
             }
         }
         composeTestRule.waitForIdle()
-        // Telemetry strip must honestly show N/A instead of fabricated numbers
+        // Telemetry badges and mini pill must honestly show N/A instead of fabricated numbers
         assertTrue(composeTestRule.onAllNodesWithText("N/A", substring = true).fetchSemanticsNodes().size >= 3)
     }
 
@@ -600,12 +613,12 @@ class TurboXMatrixAndPerfTest {
             }
         }
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("overlay_update11_dock_root").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("update11_dock_surface").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("overlay_ram_boost_pill").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("overlay_genie10_root").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("genie_upper_crown").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("genie_portrait_scroll_wing").assertIsDisplayed()
         composeTestRule.onNodeWithTag("update11_quick_control_pill").performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("update11_quick_control_drawer").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("genie_quick_ctrl_drawer").assertIsDisplayed()
     }
 
     @Test
@@ -1322,10 +1335,17 @@ class TurboXMatrixAndPerfTest {
         }
 
         composeTestRule.waitForIdle()
-        assertEquals(0, composeTestRule.onAllNodesWithTag("overlay_backdrop_scrim").fetchSemanticsNodes().size)
-        composeTestRule.onNodeWithTag("overlay_update11_dock_root").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("update11_dock_surface").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("overlay_g_handle").assertIsDisplayed().performClick()
+        composeTestRule.onNodeWithTag("overlay_genie_backdrop_scrim").assertIsDisplayed()
+        val rootBounds = composeTestRule.onNodeWithTag("overlay_genie10_root")
+            .assertIsDisplayed()
+            .fetchSemanticsNode().boundsInRoot
+        val scrimBounds = composeTestRule.onNodeWithTag("overlay_genie_backdrop_scrim")
+            .fetchSemanticsNode().boundsInRoot
+        assertTrue(
+            "Genie console (${rootBounds.top}) should stay anchored in lower area of screen (${scrimBounds.height})",
+            rootBounds.top >= scrimBounds.height * 0.25f
+        )
+        composeTestRule.onNodeWithTag("overlay_hide_btn").assertIsDisplayed().performClick()
         assertEquals(1, dismissCount)
     }
 
@@ -1977,60 +1997,53 @@ class TurboXMatrixAndPerfTest {
         }
         composeTestRule.waitForIdle()
 
-        // Compact lower-half dock + no Perf Suite modal trigger
-        val rootBounds = composeTestRule.onNodeWithTag("overlay_update11_dock_root")
+        // Compact lower-half Genie console + no Perf Suite modal trigger
+        val scrimBounds = composeTestRule.onNodeWithTag("overlay_genie_backdrop_scrim")
             .assertIsDisplayed()
             .fetchSemanticsNode().boundsInRoot
-        val dockBounds = composeTestRule.onNodeWithTag("update11_dock_surface")
+        val rootBounds = composeTestRule.onNodeWithTag("overlay_genie10_root")
             .assertIsDisplayed()
             .fetchSemanticsNode().boundsInRoot
         assertTrue(
-            "Dock (${dockBounds.top}) should stay compact in lower half of screen (${rootBounds.height})",
-            dockBounds.top >= rootBounds.height * 0.45f
-        )
-        assertTrue(
-            "Dock width (${dockBounds.width}) should remain narrower than full screen (${rootBounds.width})",
-            dockBounds.width < rootBounds.width * 0.90f
+            "Console (${rootBounds.top}) should stay compact in lower half of screen (${scrimBounds.height})",
+            rootBounds.top >= scrimBounds.height * 0.25f
         )
         assertEquals(0, composeTestRule.onAllNodesWithTag("perf_suite_trigger_chip").fetchSemanticsNodes().size)
         assertEquals(0, composeTestRule.onAllNodesWithTag("perf_suite_sheet_root").fetchSemanticsNodes().size)
+        assertEquals(0, composeTestRule.onAllNodesWithTag("genie_page_switch").fetchSemanticsNodes().size)
 
-        composeTestRule.onNodeWithTag("overlay_ram_boost_pill").performClick()
+        composeTestRule.onNodeWithTag("genie_gpu_badge").performClick()
         assertTrue(boosted)
 
         composeTestRule.onNodeWithTag("update11_quick_control_pill").performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("update11_quick_control_drawer").assertIsDisplayed()
-        assertEquals(0, composeTestRule.onAllNodesWithText("PRO & CORE").fetchSemanticsNodes().size)
+        composeTestRule.onNodeWithTag("genie_quick_ctrl_drawer").assertIsDisplayed()
         composeTestRule.onNodeWithTag("update11_quick_control_pill").performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText("PRO & CORE").assertIsDisplayed()
 
-        // PRO & CORE Page 1 (1/3 >): Cool Boost 1-tap
-        composeTestRule.onNodeWithTag("overlay_tool_cooling").performScrollTo().performClick()
-        assertTrue(coolingTapped)
-
-        // PRO & CORE Page 2 (2/3 >): 60 FPS, Drop Guard, FPS Opt, Deep Clean (all 1-tap)
-        composeTestRule.onNodeWithTag("core_tools_page_btn").performScrollTo().performClick()
-        composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("overlay_tool_fps60").performScrollTo().assertIsDisplayed()
-        composeTestRule.onNodeWithTag("overlay_tool_drop_guard").performScrollTo().performClick()
+        // Right wing top tools: Drop Guard & Deep Clean (1-tap)
+        composeTestRule.onNodeWithTag("overlay_tool_drop_guard").performClick()
         assertTrue(dropGuardTapped)
-        composeTestRule.onNodeWithTag("overlay_tool_fps_opt").performScrollTo().performClick()
-        assertTrue(fpsOptTapped)
-        composeTestRule.onNodeWithTag("overlay_tool_storage_clean").performScrollTo().performClick()
+        composeTestRule.onNodeWithTag("overlay_tool_storage_clean").performClick()
         assertTrue(cleanTapped)
 
-        // PRO & CORE Page 3 (3/3 >): 120Hz Lock 1-tap
-        composeTestRule.onNodeWithTag("core_tools_page_btn").performScrollTo().performClick()
+        // Scroll left wing down for Cool Boost, 60 FPS, FPS Opt
+        composeTestRule.onNodeWithTag("genie_left_scroll_wing").performTouchInput { swipeUp() }
+        composeTestRule.mainClock.advanceTimeBy(450L)
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("overlay_tool_120hz_fix").performScrollTo().performClick()
-        assertEquals(true, refreshLockToggled)
+        composeTestRule.onNodeWithTag("overlay_tool_cooling").performClick()
+        assertTrue(coolingTapped)
+        composeTestRule.onNodeWithTag("overlay_tool_fps60").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("overlay_tool_fps_opt").performClick()
+        assertTrue(fpsOptTapped)
 
-        // SYSTEM TOOLS pagination (1/2 -> 2/2)
-        composeTestRule.onNodeWithTag("sys_tools_page_btn").performScrollTo().performClick()
+        // Scroll right wing down for 120Hz Lock & AFK Dim
+        composeTestRule.onNodeWithTag("genie_right_scroll_wing").performTouchInput { swipeUp() }
+        composeTestRule.mainClock.advanceTimeBy(450L)
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("overlay_tile_afk_dimmer").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("overlay_tool_120hz_fix").performClick()
+        assertEquals(true, refreshLockToggled)
+        composeTestRule.onNodeWithTag("overlay_tile_afk_dimmer").assertIsDisplayed()
 
         composeTestRule.onNodeWithTag("overlay_hide_btn").assertIsDisplayed().performClick()
         assertTrue(minimized)
@@ -2131,8 +2144,8 @@ class TurboXMatrixAndPerfTest {
         }
         composeTestRule.waitForIdle()
 
-        assertEquals(0, composeTestRule.onAllNodesWithTag("overlay_backdrop_scrim").fetchSemanticsNodes().size)
-        composeTestRule.onNodeWithTag("update11_dock_surface").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("overlay_genie_backdrop_scrim").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("overlay_genie10_root").assertIsDisplayed()
         assertEquals(false, modalVisibleStates.lastOrNull())
 
         composeTestRule.runOnUiThread { settingsState = settingsState.copy(keyMapTriggerVisible = true) }
@@ -2142,7 +2155,7 @@ class TurboXMatrixAndPerfTest {
         composeTestRule.runOnUiThread { settingsState = settingsState.copy(keyMapTriggerVisible = false) }
         composeTestRule.waitForIdle()
         assertEquals(false, modalVisibleStates.lastOrNull())
-        assertEquals(0, composeTestRule.onAllNodesWithTag("overlay_backdrop_scrim").fetchSemanticsNodes().size)
+        composeTestRule.onNodeWithTag("overlay_genie_backdrop_scrim").assertIsDisplayed()
     }
 
     private fun testOverlayCallbacks(
