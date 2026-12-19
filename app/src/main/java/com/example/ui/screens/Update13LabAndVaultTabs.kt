@@ -390,7 +390,7 @@ fun Update13BackupTab(
     ) {
         HubSectionCard(title = "EXPORT PROFILE SYNC CODE (#20)", accent = accent) {
             Text(
-                text = "Generate one compact TX13 sync code containing Theme Studio, Auto-Rules, Crosshair Slots, 10-Band Voice EQ, and Plugins.",
+                text = "Generate one compact TX13 sync code containing Theme Studio, Auto-Rules, Crosshair Slots, and Plugins.",
                 style = MaterialTheme.typography.bodySmall,
                 color = TextSecondary
             )

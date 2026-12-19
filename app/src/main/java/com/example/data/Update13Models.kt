@@ -96,9 +96,7 @@ data class PerGameAutoRule(
     val autoDnd: Boolean = true,
     val targetCpuMode: CpuMode = CpuMode.ACCELERATION,
     val targetFps: Int = 120,
-    val overlayStyle: GamePanelStyle = GamePanelStyle.TURBO_X_GAME_GENIE_1_0,
-    val voicePresetId: String = "natural",
-    val autoEnableVoice: Boolean = false
+    val overlayStyle: GamePanelStyle = GamePanelStyle.TURBO_X_GAME_GENIE_1_0
 ) {
     companion object {
         fun decodeMap(raw: String): Map<String, PerGameAutoRule> {
@@ -119,9 +117,7 @@ data class PerGameAutoRule(
                                 autoDnd = o.optBoolean("dnd", true),
                                 targetCpuMode = runCatching { CpuMode.valueOf(o.optString("cpu")) }.getOrDefault(CpuMode.ACCELERATION),
                                 targetFps = o.optInt("fps", 120).coerceIn(60, 144),
-                                overlayStyle = runCatching { GamePanelStyle.valueOf(o.optString("panel")) }.getOrDefault(GamePanelStyle.TURBO_X_GAME_GENIE_1_0),
-                                voicePresetId = o.optString("vc", "natural").ifBlank { "natural" },
-                                autoEnableVoice = o.optBoolean("vcOn", false)
+                                overlayStyle = runCatching { GamePanelStyle.valueOf(o.optString("panel")) }.getOrDefault(GamePanelStyle.TURBO_X_GAME_GENIE_1_0)
                             )
                         )
                     }
@@ -141,8 +137,6 @@ data class PerGameAutoRule(
                         put("cpu", r.targetCpuMode.name)
                         put("fps", r.targetFps)
                         put("panel", r.overlayStyle.name)
-                        put("vc", r.voicePresetId)
-                        put("vcOn", r.autoEnableVoice)
                     }
                 )
             }
@@ -611,9 +605,6 @@ object TurboXFullBackupCodec {
             put("crosshairSlots", settings.v13CrosshairSlotsJson)
             put("autoRules", settings.v13PerGameAutoRulesJson)
             put("gameMeta", settings.v13PerGameCustomMetaJson)
-            put("voicePresets", settings.voiceCustomPresetsJson)
-            put("voice10Band", settings.voice10BandEqCsv)
-            put("voiceDeEsser", settings.voiceDeEsserAmount.toDouble())
             put("plugins", JSONArray(settings.enabledPluginIds.toList()))
         }
         val encoded = Base64.encodeToString(root.toString().toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
@@ -667,9 +658,6 @@ object TurboXFullBackupCodec {
                 v13CrosshairSlotsJson = o.optString("crosshairSlots", current.v13CrosshairSlotsJson),
                 v13PerGameAutoRulesJson = o.optString("autoRules", current.v13PerGameAutoRulesJson),
                 v13PerGameCustomMetaJson = o.optString("gameMeta", current.v13PerGameCustomMetaJson),
-                voiceCustomPresetsJson = o.optString("voicePresets", current.voiceCustomPresetsJson),
-                voice10BandEqCsv = o.optString("voice10Band", current.voice10BandEqCsv),
-                voiceDeEsserAmount = o.optDouble("voiceDeEsser", current.voiceDeEsserAmount.toDouble()).toFloat().coerceIn(0f, 1f),
                 enabledPluginIds = if (pluginsSet.isNotEmpty()) pluginsSet else current.enabledPluginIds
             )
             TurboXFullBackupPayload(updated, valid = true)

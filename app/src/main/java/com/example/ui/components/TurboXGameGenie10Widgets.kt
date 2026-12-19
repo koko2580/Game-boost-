@@ -132,7 +132,6 @@ internal fun GenieTopCollapseTab(
 internal fun GenieUpperCrownBar(
     activeCpuMode: CpuMode,
     infoDrawerOpen: Boolean,
-    voiceDrawerOpen: Boolean,
     onSelectToolsTab: () -> Unit,
     onToggleInfoTab: () -> Unit,
     onSelectCpuMode: (CpuMode) -> Unit,
@@ -192,7 +191,7 @@ internal fun GenieUpperCrownBar(
                     .padding(2.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                val toolsActive = !infoDrawerOpen && !voiceDrawerOpen
+                val toolsActive = !infoDrawerOpen
                 Box(
                     modifier = Modifier
                         .testTag("genie_crown_tools_btn")
@@ -775,39 +774,6 @@ internal fun GenieBrandEmblem(
                     )
                 )
         )
-    }
-}
-
-@Composable
-internal fun GenieArmouryMark(
-    active: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Box(
-        modifier = modifier
-            .testTag("genie_armoury_mark")
-            .size(34.dp)
-            .clip(CircleShape)
-            .background(if (active) GenieCrimson.copy(alpha = 0.28f) else Color.Transparent)
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center
-    ) {
-        Canvas(modifier = Modifier.size(16.dp)) {
-            val w = size.width
-            val h = size.height
-            val tri = Path().apply {
-                moveTo(w * 0.50f, h * 0.10f)
-                lineTo(w * 0.92f, h * 0.88f)
-                lineTo(w * 0.68f, h * 0.88f)
-                lineTo(w * 0.50f, h * 0.50f)
-                lineTo(w * 0.32f, h * 0.88f)
-                lineTo(w * 0.08f, h * 0.88f)
-                close()
-            }
-            drawPath(tri, color = if (active) GenieCrimsonBright else Color.White)
-            drawCircle(GenieCrimsonBright, radius = 1.6.dp.toPx(), center = Offset(w * 0.50f, h * 0.78f))
-        }
     }
 }
 

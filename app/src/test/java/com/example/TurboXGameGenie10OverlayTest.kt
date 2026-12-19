@@ -31,8 +31,6 @@ import com.example.ui.components.GamePanelOverlayContent
 import com.example.ui.components.OverlayCallbacks
 import com.example.ui.screens.GamePanelStyleSection
 import com.example.ui.theme.TurboGameXTheme
-import com.example.voice.model.VoiceEngineUiState
-import com.example.voice.preset.VoicePresetCatalog
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -89,6 +87,7 @@ class TurboXGameGenie10OverlayTest {
         var noNotifToggled = false
         var coolingToggled = false
         var zoomToggled = false
+        var dndToggled = false
         var ramBoosted = false
         var minimized = false
 
@@ -120,7 +119,7 @@ class TurboXGameGenie10OverlayTest {
             onToggleAutoRotate = {},
             onToggleAutoBrightness = {},
             onToggleNoNotifications = { noNotifToggled = true },
-            onToggleDnd = {},
+            onToggleDnd = { dndToggled = true },
             onOpenWifi = {},
             onScreenshotInfo = { screenshotClicked = true },
             onQuickApp = { _, _ -> },
@@ -157,8 +156,6 @@ class TurboXGameGenie10OverlayTest {
                     audioFxStatus = AudioFxEngineStatus(),
                     storageHealth = StorageRamHealthSnapshot(),
                     refreshLockState = SystemRefreshLockState(),
-                    voiceState = VoiceEngineUiState(),
-                    voicePresets = VoicePresetCatalog.builtInPresets,
                     compactWindowMode = true,
                     forceWideLandscape = true
                 )
@@ -195,6 +192,7 @@ class TurboXGameGenie10OverlayTest {
         composeTestRule.onNodeWithTag("overlay_tool_ping").performClick()
         composeTestRule.onNodeWithTag("overlay_tile_no_notif").performClick()
         composeTestRule.onNodeWithTag("overlay_tool_turbo_x").performClick()
+        composeTestRule.onNodeWithTag("overlay_tool_zoom").performClick()
         composeTestRule.onNodeWithTag("genie_gpu_badge").performClick()
 
         assertTrue(fpsCycled)
@@ -203,6 +201,7 @@ class TurboXGameGenie10OverlayTest {
         assertTrue(pingClicked)
         assertTrue(noNotifToggled)
         assertTrue(turboXToggled)
+        assertTrue(zoomToggled)
         assertTrue(ramBoosted)
 
         // Extra tools are accessed via smooth vertical scrolling instead of 1/2 page switching
@@ -211,14 +210,12 @@ class TurboXGameGenie10OverlayTest {
         composeTestRule.mainClock.advanceTimeBy(450L)
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("overlay_tool_cooling").performClick()
-        composeTestRule.onNodeWithTag("overlay_tool_zoom").performClick()
+        composeTestRule.onNodeWithTag("overlay_tile_dnd").performClick()
         assertTrue(coolingToggled)
-        assertTrue(zoomToggled)
+        assertTrue(dndToggled)
 
-        composeTestRule.onNodeWithTag("genie_armoury_mark").performClick()
-        composeTestRule.mainClock.advanceTimeBy(300L)
-        composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("overlay_voice_drawer").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("overlay_voice_fx_pill").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("overlay_voice_drawer").assertDoesNotExist()
 
         composeTestRule.onNodeWithTag("genie_crown_info_btn").performClick()
         composeTestRule.mainClock.advanceTimeBy(300L)

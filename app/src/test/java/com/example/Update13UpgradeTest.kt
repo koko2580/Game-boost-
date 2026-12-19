@@ -41,10 +41,6 @@ import com.example.ui.components.GamePanelOverlayContent
 import com.example.ui.components.OverlayCallbacks
 import com.example.ui.screens.Update13CommandCenterScreen
 import com.example.ui.theme.TurboGameXTheme
-import com.example.voice.dsp.VoiceDspPipeline
-import com.example.voice.model.DspParameters
-import com.example.voice.model.VoiceEngineUiState
-import com.example.voice.preset.VoicePresetCatalog
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -55,10 +51,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import kotlin.math.PI
 import kotlin.math.abs
-import kotlin.math.sin
-import kotlin.math.sqrt
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "w412dp-h915dp")
@@ -133,9 +126,7 @@ class Update13UpgradeTest {
                 autoDnd = true,
                 targetCpuMode = CpuMode.MAX_PERFORMANCE,
                 targetFps = 120,
-                overlayStyle = GamePanelStyle.TURBO_X_GAME_GENIE_1_0,
-                voicePresetId = "tactical_radio",
-                autoEnableVoice = true
+                overlayStyle = GamePanelStyle.TURBO_X_GAME_GENIE_1_0
             )
         )
         val customMeta = mapOf(
@@ -157,8 +148,6 @@ class Update13UpgradeTest {
             v13CrosshairSlotsJson = CrosshairSlotProfile.encodeList(slots),
             v13PerGameAutoRulesJson = PerGameAutoRule.encodeMap(rules),
             v13PerGameCustomMetaJson = PerGameCustomMeta.encodeMap(customMeta),
-            voice10BandEqCsv = "2.0,1.0,0.0,-1.0,0.0,1.5,3.0,2.5,1.0,0.5",
-            voiceDeEsserAmount = 0.65f,
             crosshairStyle = CrosshairStyle.TRIANGLE_APEX
         )
 
@@ -177,13 +166,12 @@ class Update13UpgradeTest {
         assertEquals("AKM", CrosshairSlotProfile.decodeList(restored.v13CrosshairSlotsJson).first().name)
         assertEquals("Rank Grinder", PerGameCustomMeta.decodeList(restored.v13PerGameCustomMetaJson)["com.game.fps"]?.customNickname)
         assertEquals(120, PerGameAutoRule.decodeMap(restored.v13PerGameAutoRulesJson)["com.game.fps"]?.targetFps)
-        assertEquals(0.65f, restored.voiceDeEsserAmount, 0.01f)
 
         assertNull(TurboXFullBackupCodec.applyBackupCode(GameTurboSettings(), "INVALID_CODE"))
     }
 
     @Test
-    fun `soundboard_synthesizes_valid_pcm_and_dsp_processes_10_band_eq_and_deesser`() {
+    fun `soundboard_synthesizes_valid_pcm`() {
         val context = ApplicationProvider.getApplicationContext<android.app.Application>()
         val feedback = Update13FeedbackAndSoundboard(context)
 
@@ -192,39 +180,6 @@ class Update13UpgradeTest {
             assertTrue("Clip $idx should produce samples", pcm.size > 1500)
             assertTrue("Clip $idx should have audible amplitude", pcm.any { abs(it.toInt()) > 500 })
         }
-
-        val pipeline = VoiceDspPipeline(48000)
-        val sibilantTone = FloatArray(1024) { i ->
-            val t = i.toDouble() / 48000.0
-            (0.45 * sin(2.0 * PI * 6800.0 * t)).toFloat()
-        }
-        val dryOut = sibilantTone.copyOf()
-        pipeline.processFloatFrame(
-            buffer = dryOut,
-            sampleCount = dryOut.size,
-            params = DspParameters(
-                enabled = true,
-                noiseReductionEnabled = true,
-                deEsserAmount = 0f,
-                band10EqDb = List(10) { 0f }
-            )
-        )
-        val processedOut = sibilantTone.copyOf()
-        pipeline.processFloatFrame(
-            buffer = processedOut,
-            sampleCount = processedOut.size,
-            params = DspParameters(
-                enabled = true,
-                noiseReductionEnabled = true,
-                deEsserAmount = 1.0f,
-                band10EqDb = listOf(0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, -6f, -6f)
-            )
-        )
-
-        val rmsDry = sqrt(dryOut.map { it * it.toDouble() }.average())
-        val rmsCut = sqrt(processedOut.map { it * it.toDouble() }.average())
-        assertTrue("De-Esser + HF cut should attenuate 6.8kHz sibilance ($rmsCut vs $rmsDry)", rmsCut < rmsDry)
-        assertTrue(pipeline.lastNoiseAttenuationDb >= 0f)
     }
 
     @Test
@@ -268,7 +223,6 @@ class Update13UpgradeTest {
                     screenshotVault = emptyList(),
                     tacticalTimers = TacticalTimerCatalog.defaults(),
                     autoRules = emptyMap(),
-                    voicePresets = VoicePresetCatalog.builtInPresets,
                     onUpdateTheme = { p, _, _, _ -> if (p != null) selectedPreset = p },
                     onSetFeedback = { _, _ -> },
                     onSetUltraLite = { ultraLiteState = it },
@@ -317,8 +271,7 @@ class Update13UpgradeTest {
     }
 
     @Test
-    fun `overlay_voice_soundboard_and_crosshair_slots_work_inside_rog12_overlay`() {
-        var playedSfx: String? = null
+    fun `overlay_crosshair_slots_work_inside_genie_overlay`() {
         var appliedSlot = -1
 
         composeTestRule.setContent {
@@ -368,7 +321,6 @@ class Update13UpgradeTest {
                         onOpenWifi = {},
                         onScreenshotInfo = {},
                         onQuickApp = { _, _ -> },
-                        onPlaySoundboardClip = { playedSfx = it },
                         onApplyCrosshairSlot = { appliedSlot = it }
                     ),
                     performanceStatus = PerformanceEngineStatus(),
@@ -376,23 +328,14 @@ class Update13UpgradeTest {
                     audioFxStatus = AudioFxEngineStatus(),
                     storageHealth = StorageRamHealthSnapshot(),
                     refreshLockState = SystemRefreshLockState(),
-                    voiceState = VoiceEngineUiState(),
-                    voicePresets = VoicePresetCatalog.builtInPresets,
                     compactWindowMode = false
                 )
             }
         }
         composeTestRule.waitForIdle()
 
-        // Open Voice Drawer and trigger #17 Soundboard clip
-        composeTestRule.onNodeWithTag("genie_armoury_mark").performClick()
-        composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("overlay_voice_drawer").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("overlay_soundboard_strip").performScrollTo()
-        composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("overlay_sfx_rush").performScrollTo().performClick()
-        composeTestRule.waitForIdle()
-        assertEquals("rush", playedSfx)
+        composeTestRule.onNodeWithTag("overlay_voice_drawer").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("overlay_voice_fx_pill").assertDoesNotExist()
 
         // Open Quick Control Drawer and trigger #12 Crosshair Slot 1
         composeTestRule.onNodeWithTag("update11_quick_control_pill").performClick()

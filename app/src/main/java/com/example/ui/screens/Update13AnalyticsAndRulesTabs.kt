@@ -80,7 +80,6 @@ import com.example.ui.theme.RajdhaniFontFamily
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
-import com.example.voice.preset.VoicePreset
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -432,7 +431,6 @@ fun Update13RulesAndTimersTab(
     addedGames: List<InstalledAppInfo>,
     autoRules: Map<String, PerGameAutoRule>,
     tacticalTimers: List<TacticalTimerItem>,
-    voicePresets: List<VoicePreset>,
     accent: Color,
     onUpsertRule: (PerGameAutoRule) -> Unit,
     onDeleteRule: (String) -> Unit,
@@ -454,7 +452,7 @@ fun Update13RulesAndTimersTab(
         HubSectionCard(title = "PER-GAME AUTO-LAUNCH RULES (#9)", accent = accent) {
             if (addedGames.isEmpty()) {
                 Text(
-                    text = "Add a game to your library first to configure automatic boost, DND, FPS, overlay & voice rules on launch.",
+                    text = "Add a game to your library first to configure automatic boost, DND, FPS & overlay rules on launch.",
                     style = MaterialTheme.typography.bodySmall,
                     color = TextSecondary
                 )
@@ -529,34 +527,17 @@ fun Update13RulesAndTimersTab(
                     }
                 }
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "Voice Preset: ${voicePresets.find { it.id == currentRule.voicePresetId }?.name ?: "Natural"}",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = TextPrimary
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        OutlinedButton(
-                            onClick = {
-                                val nextIdx = (voicePresets.indexOfFirst { it.id == currentRule.voicePresetId } + 1) % voicePresets.size.coerceAtLeast(1)
-                                val nextId = voicePresets.getOrNull(nextIdx)?.id ?: "natural"
-                                onUpsertRule(currentRule.copy(voicePresetId = nextId))
-                            },
+                if (autoRules.containsKey(selectedPkg)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconButton(
+                            onClick = { onDeleteRule(selectedPkg) },
                             modifier = Modifier.minimumInteractiveComponentSize()
                         ) {
-                            Text("Cycle Voice")
-                        }
-                        if (autoRules.containsKey(selectedPkg)) {
-                            IconButton(
-                                onClick = { onDeleteRule(selectedPkg) },
-                                modifier = Modifier.minimumInteractiveComponentSize()
-                            ) {
-                                Icon(Icons.Rounded.Delete, contentDescription = "Delete rule", tint = CrimsonTurbo)
-                            }
+                            Icon(Icons.Rounded.Delete, contentDescription = "Delete rule", tint = CrimsonTurbo)
                         }
                     }
                 }

@@ -415,12 +415,12 @@ object TutorialCatalog {
         "overlay_panel_skins" to ContextualTipSpec(
             id = "overlay_panel_skins",
             title = TutorialBilingualText(
-                "Update 1.1 & Pro Gaming Overlay Skins",
-                "Update 1.1 & Pro Gaming Overlay Skins"
+                "Gaming Overlay Skins (Panel 1.0 & Game Genie)",
+                "Gaming Overlay Skins (Panel 1.0 & Game Genie)"
             ),
             summary = TutorialBilingualText(
-                "Update 1.1 Turbo X Dock, ROG, HyperOS, RedMagic နှင့် Mode B GameSpace Cockpit စတဲ့ Overlay ဒီဇိုင်း ၅ မျိုးကို စိတ်ကြိုက်ပြောင်းသုံးနိုင်ပါတယ်။",
-                "Switch live between Update 1.1 Turbo X Dock (default), ROG Tactical Genie, HyperOS Game Turbo, RedMagic Cyber Matrix, and Mode B GameSpace Cockpit."
+                "Turbo X Panel 1.0 နှင့် Turbo X Game Genie 1.0 စတဲ့ Overlay ဒီဇိုင်း ၂ မျိုးကို စိတ်ကြိုက်ပြောင်းသုံးနိုင်ပါတယ်။ Game Genie မှာ Live CPU MHz/RAM animation ပါဝင်ပြီး Screen အပြင်ကိုနှိပ်ရုံနဲ့ အလွယ်တကူ ပိတ်နိုင်ပါတယ်။",
+                "Switch live between Turbo X Panel 1.0 and Turbo X Game Genie 1.0. Game Genie features real-time CPU MHz/RAM animations, smooth scrolling tool wings, and tap-outside to dismiss."
             ),
             proTip = TutorialBilingualText(
                 "Pro Tip: ဖုန်း RAM နည်းပါက Advanced → Low-RAM Overlay Mode ကို ဖွင့်ထားပါ။",
@@ -445,6 +445,31 @@ object TutorialCatalog {
     )
 
     val whatsNewEntries: List<WhatsNewEntry> = listOf(
+        WhatsNewEntry(
+            version = "v1.3",
+            title = TutorialBilingualText(
+                "Command Hub, Streamlined Overlays & Live Telemetry",
+                "Command Hub, Streamlined Overlays & Live Telemetry"
+            ),
+            highlights = listOf(
+                TutorialBilingualText(
+                    "Turbo X 1.3 Command Hub အသစ် — Theme & RGB Accent Studio, Thermal/Charging/Network Analytics, Per-Game Auto-Rules, MOBA/BR Timers, Touch/Gyro Lab, Screenshot Vault & TX13 Backup Code",
+                    "New Turbo X 1.3 Command Hub: Theme & RGB Accent Studio, Thermal/Charging/Network Analytics, Per-Game Auto-Rules, MOBA/BR Timers, Touch/Gyro Lab, Screenshot Vault & TX13 Backup Code"
+                ),
+                TutorialBilingualText(
+                    "Turbo X Game Genie 1.0 အဆင့်မြှင့်တင်မှု — Real-time CPU MHz/RAM rail animation, TURBO X emblem, Smooth vertical scroll tool wings နှင့် Screen နှိပ်ရုံဖြင့် အလွယ်တကူ ပိတ်နိုင်ခြင်း",
+                    "Upgraded Turbo X Game Genie 1.0: Real-time CPU MHz/RAM animated rails, TURBO X emblem, smooth scrolling tool wings (no 1/2 paging), and tap-outside to dismiss"
+                ),
+                TutorialBilingualText(
+                    "Turbo X Panel 1.0 ပိုမိုရှင်းလင်းစေခြင်း — Overlay ဒီဇိုင်းကို အဓိက ၂ မျိုးတည်းဖြင့် သေသပ်အောင် ပြင်ဆင်ပြီး အလင်း/အသံ vertical bar များ ဖယ်ရှားကာ ဂိမ်းမြင်ကွင်း ပိုကျယ်စေခြင်း",
+                    "Cleaner Turbo X Panel 1.0 & streamlined overlay lineup (2 focused skins) with vertical brightness/volume bars removed for a wider gameplay view"
+                ),
+                TutorialBilingualText(
+                    "Voice Changer နှင့် Microphone Permission အပြီးတိုင် ဖယ်ရှားခြင်း — No-Root ဖုန်းများအတွက် ပိုမိုပေါ့ပါး၊ လုံခြုံပြီး အမှန်တကယ်အလုပ်လုပ်သော Feature များကိုသာ စုစည်းပေးထားခြင်း",
+                    "Removed Voice Changer & Microphone permission for a lighter, safer, more honest No-Root experience"
+                )
+            )
+        ),
         WhatsNewEntry(
             version = "v1.2",
             title = TutorialBilingualText(

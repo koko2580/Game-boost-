@@ -223,8 +223,7 @@ data class PermissionStatus(
     val writeSettingsGranted: Boolean = false,
     val usageStatsGranted: Boolean = false,
     val notificationsGranted: Boolean = true,
-    val secureSettingsGranted: Boolean = false,
-    val microphoneGranted: Boolean = false
+    val secureSettingsGranted: Boolean = false
 ) {
     val grantedCount: Int
         get() = listOf(
@@ -394,28 +393,7 @@ data class GameTurboSettings(
     val showStarterMissionsCard: Boolean = true,
     // Simple 1-Tap Plugins Hub (User-Friendly Modular Add-ons)
     val enabledPluginIds: Set<String> = TurboPluginId.DEFAULT_ENABLED_IDS,
-    // Turbo X v1.3 Real-Time Gaming Voice Changer
-    val voiceSelectedPreset: String = "natural",
-    val voiceMuted: Boolean = false,
-    val voicePitchValue: Float = 0f,
-    val voiceFormantValue: Float = 0f,
-    val voiceEchoValue: Float = 0f,
-    val voiceReverbValue: Float = 0f,
-    val voiceDistortionValue: Float = 0f,
-    val voiceNoiseReductionEnabled: Boolean = true,
-    val voiceVoiceGateEnabled: Boolean = false,
-    val voiceVoiceGateThresholdDb: Float = -42f,
-    val voicePushToTalkEnabled: Boolean = false,
-    val voiceEqLowDb: Float = 0f,
-    val voiceEqMidDb: Float = 0f,
-    val voiceEqHighDb: Float = 0f,
-    val voiceInputGain: Float = 1.0f,
-    val voiceOutputGain: Float = 1.0f,
-    val voiceWetDryMix: Float = 1.0f,
-    val voicePreferredAudioDevice: Int = -1,
-    val voiceCustomPresetsJson: String = "",
-    val voiceMicPermanentlyDenied: Boolean = false,
-    // Update 1.3 BIG UPDATE: Theme Studio, Game Library Layouts, Automation, Reports, Vault & Voice 2.0
+    // Update 1.3 BIG UPDATE: Theme Studio, Game Library Layouts, Automation, Reports & Vault
     val v13AccentPreset: Update13AccentPreset = Update13AccentPreset.CRIMSON,
     val v13CustomAccentHex: Long = 0xFFFF2438L,
     val v13CardGlassAlpha: Float = 0.86f,
@@ -433,9 +411,7 @@ data class GameTurboSettings(
     val v13PerGameCustomMetaJson: String = "",
     val v13MatchReportsJson: String = "",
     val v13ScreenshotVaultJson: String = "",
-    val v13MobaBubbleVisible: Boolean = false,
-    val voice10BandEqCsv: String = "0,0,0,0,0,0,0,0,0,0",
-    val voiceDeEsserAmount: Float = 0.25f
+    val v13MobaBubbleVisible: Boolean = false
 )
 
 const val AD_REWARD_DURATION_MS: Long = 3_600_000L // 1 hour per ad

@@ -50,7 +50,6 @@ import com.example.ui.theme.ObsidianVoid
 import com.example.ui.theme.RajdhaniFontFamily
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
-import com.example.voice.preset.VoicePreset
 
 /**
  * TURBO X — UPDATE 1.3 COMMAND HUB
@@ -68,7 +67,6 @@ fun Update13CommandCenterScreen(
     screenshotVault: List<ScreenshotVaultItem>,
     tacticalTimers: List<TacticalTimerItem>,
     autoRules: Map<String, PerGameAutoRule>,
-    voicePresets: List<VoicePreset>,
     onUpdateTheme: (Update13AccentPreset?, Long?, Float?, Float?) -> Unit,
     onSetFeedback: (Boolean?, Boolean?) -> Unit,
     onSetUltraLite: (Boolean) -> Unit,
@@ -165,7 +163,6 @@ fun Update13CommandCenterScreen(
                     addedGames = addedGames,
                     autoRules = autoRules,
                     tacticalTimers = tacticalTimers,
-                    voicePresets = voicePresets,
                     accent = accent,
                     onUpsertRule = onUpsertRule,
                     onDeleteRule = onDeleteRule,

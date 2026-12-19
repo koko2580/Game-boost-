@@ -73,9 +73,6 @@ import com.example.extreme.UnlockStepResult
 import com.example.service.GameOverlayService
 import com.example.service.PerformanceSessionService
 import com.example.service.ScreenCaptureActivity
-import com.example.voice.VoiceEngineCoordinator
-import com.example.voice.model.VoiceEngineUiState
-import com.example.voice.preset.VoicePreset
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -231,11 +228,6 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
     private val _audioFxStatus = MutableStateFlow(AudioFxEngineStatus())
     val audioFxStatus: StateFlow<AudioFxEngineStatus> = _audioFxStatus.asStateFlow()
 
-    val voiceCoordinator: VoiceEngineCoordinator =
-        (application as? TurboGameApplication)?.voiceCoordinator ?: VoiceEngineCoordinator(application)
-    val voiceState: StateFlow<VoiceEngineUiState> = voiceCoordinator.uiState
-    val voicePresets: StateFlow<List<VoicePreset>> = voiceCoordinator.presets
-
     // Update 1.3 BIG UPDATE Engines & Reactive State
     val feedbackAndSoundboard = Update13FeedbackAndSoundboard(application)
 
@@ -295,13 +287,6 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
     private val createdElapsedMs: Long = android.os.SystemClock.elapsedRealtime()
     private val memoryTrimCallback: (Int) -> Unit = { level ->
         hardware.trimCachesForMemoryPressure(level)
-        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL) {
-            voiceCoordinator.applyThermalOrMemoryThrottle(
-                temperatureCelsius = _telemetry.value.batteryTempCelsius,
-                ramPercent = _telemetry.value.ramUsedPercent,
-                memoryCritical = true
-            )
-        }
     }
 
     init {
@@ -309,7 +294,6 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
         viewModelScope.launch {
             val loaded = repo.settingsFlow.first()
             _prefsLoaded.value = true
-            voiceCoordinator.syncFromSettings(loaded)
             _audioFxStatus.value = AudioFxEngineStatus(
                 engineType = if (loaded.effectSoundEnabled && loaded.eqPreset != EqPreset.OFF) {
                     "Ready (${loaded.eqPreset.label})"
@@ -509,7 +493,6 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
             _hyperPerfState.value = _hyperPerfState.value.copy(
                 refreshLockState = refreshState
             )
-            voiceCoordinator.engine.refreshDiagnostics()
         }
     }
 
@@ -736,11 +719,6 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
                     frameStability = nextFrameStability
                 )
                 evaluateThermalAutoFlushIfNeeded(snapshot.batteryTempCelsius)
-                voiceCoordinator.applyThermalOrMemoryThrottle(
-                    temperatureCelsius = snapshot.batteryTempCelsius,
-                    ramPercent = snapshot.ramUsedPercent,
-                    memoryCritical = false
-                )
                 val intervalMs = when {
                     _hyperPerfState.value.selfThrottleYieldActive && currentSettings.selfThrottleInGameEnabled -> 5500L
                     extremeManager.backgroundOptimizer.turboWorkloadsThrottled.value -> 4000L
@@ -2711,23 +2689,15 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
                 cpuMode = ruleCpu,
                 frameRateTarget = autoRule.targetFps,
                 autoDndOnEnter = autoRule.autoDnd,
-                gamePanelStyle = autoRule.overlayStyle,
-                voiceSelectedPreset = autoRule.voicePresetId
+                gamePanelStyle = autoRule.overlayStyle
             )
             repo.updateSettings {
                 it.copy(
                     cpuMode = ruleCpu,
                     frameRateTarget = autoRule.targetFps,
                     autoDndOnEnter = autoRule.autoDnd,
-                    gamePanelStyle = autoRule.overlayStyle,
-                    voiceSelectedPreset = autoRule.voicePresetId
+                    gamePanelStyle = autoRule.overlayStyle
                 )
-            }
-            if (autoRule.autoEnableVoice) {
-                voiceCoordinator.applyPreset(autoRule.voicePresetId)
-                voiceCoordinator.startVoiceChangerServiceOrEngine()
-            } else if (autoRule.voicePresetId != s.voiceSelectedPreset) {
-                voiceCoordinator.applyPreset(autoRule.voicePresetId)
             }
             if (autoRule.autoBoost) {
                 hardware.performRealMemoryBoost(
@@ -3828,309 +3798,6 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
     }
     // endregion
 
-    // region Turbo X v1.3 Real-Time Voice Changer
-    fun toggleVoiceEngine() {
-        val currentlyEnabled = voiceState.value.params.enabled
-        if (currentlyEnabled) {
-            voiceCoordinator.stopVoiceChangerServiceAndEngine()
-            hardware.audioEnhancer.pulseHaptic(false)
-            showStatus("Voice Changer stopped & microphone released")
-        } else {
-            val started = voiceCoordinator.startVoiceChangerServiceOrEngine()
-            hardware.audioEnhancer.pulseHaptic(started)
-            if (!started) {
-                _permissions.value = hardware.checkPermissions()
-                showStatus("Grant Microphone permission to start Voice Changer")
-            } else {
-                showStatus("Voice Changer active • ${voicePresets.value.firstOrNull { it.id == voiceState.value.params.presetId }?.shortLabel ?: "FX"}")
-            }
-        }
-    }
-
-    fun toggleVoiceMute() {
-        val nextMuted = !voiceState.value.params.muted
-        voiceCoordinator.updateDspParameters { it.copy(muted = nextMuted) }
-        updateSettings { it.copy(voiceMuted = nextMuted) }
-        hardware.audioEnhancer.pulseHaptic(false)
-        showStatus(if (nextMuted) "Voice Mic Muted" else "Voice Mic Live")
-    }
-
-    fun toggleVoiceBypassDry() {
-        val nextBypass = !voiceState.value.params.bypassDry
-        voiceCoordinator.updateDspParameters { it.copy(bypassDry = nextBypass) }
-        hardware.audioEnhancer.pulseHaptic(false)
-        showStatus(if (nextBypass) "Dry Natural Bypass ON" else "Voice FX Active")
-    }
-
-    fun toggleVoiceLivePreview() {
-        val next = !voiceState.value.livePreviewEnabled
-        if (next && voiceState.value.compatibility.headsetRecommendedWarning) {
-            showStatus("Use wired/BT headset to avoid speaker echo feedback")
-        }
-        voiceCoordinator.setLivePreviewEnabled(next)
-        hardware.audioEnhancer.pulseHaptic(next)
-    }
-
-    fun toggleVoicePushToTalkEnabled() {
-        val next = !voiceState.value.params.pushToTalkEnabled
-        voiceCoordinator.updateDspParameters {
-            it.copy(pushToTalkEnabled = next, pushToTalkPressed = false)
-        }
-        updateSettings { it.copy(voicePushToTalkEnabled = next) }
-        hardware.audioEnhancer.pulseHaptic(false)
-        showStatus(if (next) "Push-to-Talk enabled (hold Mic button to speak)" else "Continuous mic active")
-    }
-
-    fun setVoicePushToTalkPressed(pressed: Boolean) {
-        voiceCoordinator.updateDspParameters { it.copy(pushToTalkPressed = pressed) }
-    }
-
-    fun selectVoicePreset(presetId: String) {
-        val preset = voiceCoordinator.applyPreset(presetId) ?: return
-        hardware.audioEnhancer.pulseHaptic(true)
-        updateSettings {
-            it.copy(
-                voiceSelectedPreset = preset.id,
-                voicePitchValue = preset.pitchSemitones,
-                voiceFormantValue = preset.formantShift,
-                voiceEchoValue = preset.echoAmount,
-                voiceReverbValue = preset.reverbAmount,
-                voiceDistortionValue = preset.distortionAmount,
-                voiceNoiseReductionEnabled = preset.noiseReductionEnabled,
-                voiceEqLowDb = preset.eqLowDb,
-                voiceEqMidDb = preset.eqMidDb,
-                voiceEqHighDb = preset.eqHighDb,
-                voiceWetDryMix = preset.wetDryMix
-            )
-        }
-        showStatus("Voice Preset: ${preset.name}")
-    }
-
-    fun updateVoicePitch(semitones: Float) {
-        val clamped = semitones.coerceIn(-12f, 12f)
-        voiceCoordinator.updateDspParameters { it.copy(pitchSemitones = clamped) }
-        updateSettings { it.copy(voicePitchValue = clamped) }
-    }
-
-    fun updateVoiceFormant(formantShift: Float) {
-        val clamped = formantShift.coerceIn(-1f, 1f)
-        voiceCoordinator.updateDspParameters { it.copy(formantShift = clamped) }
-        updateSettings { it.copy(voiceFormantValue = clamped) }
-    }
-
-    fun updateVoiceCharacterFx(
-        robot: Float? = null,
-        monster: Float? = null,
-        alien: Float? = null,
-        radio: Float? = null,
-        distortion: Float? = null
-    ) {
-        voiceCoordinator.updateDspParameters { cur ->
-            cur.copy(
-                robotIntensity = (robot ?: cur.robotIntensity).coerceIn(0f, 1f),
-                monsterIntensity = (monster ?: cur.monsterIntensity).coerceIn(0f, 1f),
-                alienIntensity = (alien ?: cur.alienIntensity).coerceIn(0f, 1f),
-                radioIntensity = (radio ?: cur.radioIntensity).coerceIn(0f, 1f),
-                distortionAmount = (distortion ?: cur.distortionAmount).coerceIn(0f, 1f)
-            )
-        }
-        if (distortion != null) {
-            val clampedDist = distortion.coerceIn(0f, 1f)
-            updateSettings { it.copy(voiceDistortionValue = clampedDist) }
-        }
-    }
-
-    fun updateVoiceSpatialFx(
-        echo: Float? = null,
-        echoDelayMs: Float? = null,
-        reverb: Float? = null,
-        reverbRoomSize: Float? = null
-    ) {
-        voiceCoordinator.updateDspParameters { cur ->
-            cur.copy(
-                echoAmount = (echo ?: cur.echoAmount).coerceIn(0f, 1f),
-                echoDelayMs = (echoDelayMs ?: cur.echoDelayMs).coerceIn(50f, 550f),
-                reverbAmount = (reverb ?: cur.reverbAmount).coerceIn(0f, 1f),
-                reverbRoomSize = (reverbRoomSize ?: cur.reverbRoomSize).coerceIn(0.1f, 1f)
-            )
-        }
-        if (echo != null || reverb != null) {
-            updateSettings { cur ->
-                cur.copy(
-                    voiceEchoValue = (echo ?: cur.voiceEchoValue).coerceIn(0f, 1f),
-                    voiceReverbValue = (reverb ?: cur.voiceReverbValue).coerceIn(0f, 1f)
-                )
-            }
-        }
-    }
-
-    fun toggleVoiceNoiseReduction() {
-        val next = !voiceState.value.params.noiseReductionEnabled
-        voiceCoordinator.updateDspParameters { it.copy(noiseReductionEnabled = next) }
-        updateSettings { it.copy(voiceNoiseReductionEnabled = next) }
-        hardware.audioEnhancer.pulseHaptic(false)
-    }
-
-    fun toggleVoiceVoiceGate() {
-        val next = !voiceState.value.params.voiceGateEnabled
-        voiceCoordinator.updateDspParameters { it.copy(voiceGateEnabled = next) }
-        updateSettings { it.copy(voiceVoiceGateEnabled = next) }
-        hardware.audioEnhancer.pulseHaptic(false)
-    }
-
-    fun updateVoiceGateThreshold(thresholdDb: Float) {
-        val clamped = thresholdDb.coerceIn(-60f, -18f)
-        voiceCoordinator.updateDspParameters { it.copy(voiceGateThresholdDb = clamped) }
-        updateSettings { it.copy(voiceVoiceGateThresholdDb = clamped) }
-    }
-
-    fun updateVoiceGainAndMix(
-        inputGain: Float? = null,
-        outputGain: Float? = null,
-        wetDryMix: Float? = null
-    ) {
-        voiceCoordinator.updateDspParameters { cur ->
-            cur.copy(
-                inputGain = (inputGain ?: cur.inputGain).coerceIn(0.2f, 2.5f),
-                outputGain = (outputGain ?: cur.outputGain).coerceIn(0.1f, 2.0f),
-                wetDryMix = (wetDryMix ?: cur.wetDryMix).coerceIn(0f, 1f)
-            )
-        }
-        updateSettings { cur ->
-            cur.copy(
-                voiceInputGain = (inputGain ?: cur.voiceInputGain).coerceIn(0.2f, 2.5f),
-                voiceOutputGain = (outputGain ?: cur.voiceOutputGain).coerceIn(0.1f, 2.0f),
-                voiceWetDryMix = (wetDryMix ?: cur.voiceWetDryMix).coerceIn(0f, 1f)
-            )
-        }
-    }
-
-    fun updateVoiceEq(
-        lowDb: Float? = null,
-        midDb: Float? = null,
-        highDb: Float? = null
-    ) {
-        voiceCoordinator.updateDspParameters { cur ->
-            cur.copy(
-                eqLowDb = (lowDb ?: cur.eqLowDb).coerceIn(-12f, 12f),
-                eqMidDb = (midDb ?: cur.eqMidDb).coerceIn(-12f, 12f),
-                eqHighDb = (highDb ?: cur.eqHighDb).coerceIn(-12f, 12f)
-            )
-        }
-        updateSettings { cur ->
-            cur.copy(
-                voiceEqLowDb = (lowDb ?: cur.voiceEqLowDb).coerceIn(-12f, 12f),
-                voiceEqMidDb = (midDb ?: cur.voiceEqMidDb).coerceIn(-12f, 12f),
-                voiceEqHighDb = (highDb ?: cur.voiceEqHighDb).coerceIn(-12f, 12f)
-            )
-        }
-    }
-
-    fun resetVoiceParameters() {
-        selectVoicePreset("natural")
-        voiceCoordinator.updateDspParameters {
-            it.copy(
-                bypassDry = false,
-                muted = false,
-                pushToTalkEnabled = false,
-                pushToTalkPressed = false,
-                voiceGateEnabled = false,
-                inputGain = 1.0f,
-                outputGain = 1.0f
-            )
-        }
-        updateSettings {
-            it.copy(
-                voiceMuted = false,
-                voicePushToTalkEnabled = false,
-                voiceVoiceGateEnabled = false,
-                voiceInputGain = 1.0f,
-                voiceOutputGain = 1.0f
-            )
-        }
-        showStatus("Voice FX parameters reset to Natural")
-    }
-
-    fun saveCustomVoicePreset(name: String, editingId: String? = null) {
-        val currentParams = voiceState.value.params
-        val saved = if (editingId != null) {
-            voiceCoordinator.presetManager.updateCustomPreset(editingId, name, currentParams)
-        } else {
-            voiceCoordinator.presetManager.saveCustomPreset(name, currentParams, null)
-        }
-        val json = voiceCoordinator.presetManager.exportCustomPresetsJson()
-        voiceCoordinator.updateDspParameters { it.copy(presetId = saved.id) }
-        updateSettings {
-            it.copy(
-                voiceCustomPresetsJson = json,
-                voiceSelectedPreset = saved.id
-            )
-        }
-        hardware.audioEnhancer.pulseHaptic(true)
-        showStatus("Saved custom voice preset: ${saved.name}")
-    }
-
-    fun deleteCustomVoicePreset(presetId: String) {
-        val deleted = voiceCoordinator.presetManager.deleteCustomPreset(presetId)
-        if (!deleted) return
-        val json = voiceCoordinator.presetManager.exportCustomPresetsJson()
-        val fallbackSelected = if (voiceState.value.params.presetId == presetId) {
-            voiceCoordinator.applyPreset("natural")
-            "natural"
-        } else {
-            settings.value.voiceSelectedPreset
-        }
-        updateSettings {
-            it.copy(
-                voiceCustomPresetsJson = json,
-                voiceSelectedPreset = fallbackSelected
-            )
-        }
-        showStatus("Deleted custom voice preset")
-    }
-
-    fun resetCustomVoicePresets() {
-        voiceCoordinator.presetManager.resetCustomPresets()
-        val json = voiceCoordinator.presetManager.exportCustomPresetsJson()
-        voiceCoordinator.applyPreset("natural")
-        updateSettings {
-            it.copy(
-                voiceCustomPresetsJson = json,
-                voiceSelectedPreset = "natural"
-            )
-        }
-        showStatus("Custom voice presets cleared")
-    }
-
-    fun selectVoiceOutputDevice(deviceId: Int) {
-        voiceCoordinator.setPreferredDevice(deviceId)
-        updateSettings { it.copy(voicePreferredAudioDevice = deviceId) }
-        hardware.audioEnhancer.pulseHaptic(false)
-    }
-
-    fun onVoiceMicPermissionResult(granted: Boolean, permanentlyDenied: Boolean) {
-        _permissions.value = hardware.checkPermissions()
-        voiceCoordinator.engine.refreshDiagnostics()
-        updateSettings {
-            it.copy(voiceMicPermanentlyDenied = !granted && permanentlyDenied)
-        }
-        if (granted) {
-            showStatus("Microphone granted — starting Voice Changer")
-            toggleVoiceEngine()
-        } else {
-            showStatus(
-                if (permanentlyDenied) "Microphone blocked — enable in Android App Settings"
-                else "Microphone permission required for real-time Voice Changer"
-            )
-        }
-    }
-
-    fun openVoiceMicSettings() {
-        suppressAppOpenForExternalFlow()
-        hardware.openAppPermissionSettings()
-    }
-    // endregion
-
     // region Update 1.3 BIG UPDATE Actions
     private fun observeUpdate13Settings() {
         viewModelScope.launch {
@@ -4426,34 +4093,6 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
         updateSettings { it.copy(v13MobaBubbleVisible = visible) }
     }
 
-    fun updateVoice10BandEq(bandIndex: Int, gainDb: Float) {
-        val currentList = voiceState.value.params.band10EqDb.toMutableList().let { list ->
-            if (list.size == 10) list else MutableList(10) { i -> list.getOrElse(i) { 0f } }
-        }
-        val idx = bandIndex.coerceIn(0, 9)
-        currentList[idx] = gainDb.coerceIn(-12f, 12f)
-        applyVoice10BandList(currentList)
-    }
-
-    fun applyVoice10BandPreset(gains: List<Float>, label: String) {
-        playUiFeedback(false)
-        val normalized = List(10) { i -> gains.getOrElse(i) { 0f }.coerceIn(-12f, 12f) }
-        applyVoice10BandList(normalized)
-        showStatus("Voice 10-Band EQ: $label")
-    }
-
-    private fun applyVoice10BandList(gains: List<Float>) {
-        val csv = gains.joinToString(",") { String.format(java.util.Locale.US, "%.1f", it) }
-        voiceCoordinator.updateDspParameters { it.copy(band10EqDb = gains) }
-        updateSettings { it.copy(voice10BandEqCsv = csv) }
-    }
-
-    fun updateVoiceDeEsser(amount: Float) {
-        val clamped = amount.coerceIn(0f, 1f)
-        voiceCoordinator.updateDspParameters { it.copy(deEsserAmount = clamped) }
-        updateSettings { it.copy(voiceDeEsserAmount = clamped) }
-    }
-
     fun playSoundboardClip(clipId: String) {
         val clip = SoundboardCatalog.clips.find { it.id == clipId } ?: SoundboardCatalog.clips.first()
         feedbackAndSoundboard.playSoundboardClip(
@@ -4491,7 +4130,6 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
         }
         viewModelScope.launch {
             repo.updateSettings { payload.settings }
-            voiceCoordinator.syncFromSettings(payload.settings)
         }
         playUiFeedback(true)
         showStatus("Full Turbo X 1.3 profile restored!")
@@ -4502,9 +4140,6 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
     override fun onCleared() {
         super.onCleared()
         (getApplication<Application>() as? TurboGameApplication)?.unregisterMemoryTrimListener(memoryTrimCallback)
-        if (getApplication<Application>() !is TurboGameApplication) {
-            voiceCoordinator.releaseAll()
-        }
         PerformanceSessionService.onExternalStopRequested = null
         hyperPerfEngine.setWifiLowLatencyLock(false)
         extremeManager.resetSessionWithoutPersistedChanges()

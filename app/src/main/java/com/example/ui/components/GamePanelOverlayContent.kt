@@ -54,9 +54,6 @@ import com.example.data.TacticalTimerCatalog
 import com.example.data.TacticalTimerItem
 import com.example.data.ThermalPredictionSnapshot
 import com.example.ui.theme.ElectricCyan
-import com.example.voice.model.VoiceEngineUiState
-import com.example.voice.preset.VoicePreset
-import com.example.voice.preset.VoicePresetCatalog
 import kotlin.math.roundToInt
 
 data class OverlayCallbacks(
@@ -125,23 +122,8 @@ data class OverlayCallbacks(
     val onToggleGameChecklistStep: (String, String) -> Unit = { _, _ -> },
     val onOpenXiaomiRefreshSettings: () -> Unit = {},
     val onOpenGameBatterySettings: (String?) -> Unit = {},
-    // Turbo X v1.3 Real-Time Voice Changer Overlay Callbacks
-    val onToggleVoiceEngine: () -> Unit = {},
-    val onToggleVoiceMute: () -> Unit = {},
-    val onToggleVoiceBypassDry: () -> Unit = {},
-    val onToggleVoiceLivePreview: () -> Unit = {},
-    val onToggleVoiceNoiseReduction: () -> Unit = {},
-    val onToggleVoicePttEnabled: () -> Unit = {},
-    val onVoicePttPressed: (Boolean) -> Unit = {},
-    val onOpenVoiceStudio: () -> Unit = {},
-    val onSelectVoicePreset: (String) -> Unit = {},
-    val onUpdateVoicePitch: (Float) -> Unit = {},
-    val onUpdateVoiceFormant: (Float) -> Unit = {},
-    val onUpdateVoiceEcho: (Float) -> Unit = {},
-    val onUpdateVoiceReverb: (Float) -> Unit = {},
     // Update 1.3 Pro Overlay Extensions
     val onPlaySoundboardClip: (String) -> Unit = {},
-    val onUpdateVoiceDeEsser: (Float) -> Unit = {},
     val onApplyCrosshairSlot: (Int) -> Unit = {},
     val onSaveCrosshairSlot: (Int) -> Unit = {},
     val onToggleMobaTimerBubble: () -> Unit = {},
@@ -168,8 +150,6 @@ fun GamePanelOverlayContent(
     audioFxStatus: AudioFxEngineStatus = AudioFxEngineStatus(),
     storageHealth: StorageRamHealthSnapshot = StorageRamHealthSnapshot(),
     refreshLockState: SystemRefreshLockState = SystemRefreshLockState(),
-    voiceState: VoiceEngineUiState = VoiceEngineUiState(),
-    voicePresets: List<VoicePreset> = VoicePresetCatalog.builtInPresets,
     crosshairSlots: List<CrosshairSlotProfile> = CrosshairSlotProfile.defaultSlots(),
     tacticalTimers: List<TacticalTimerItem> = TacticalTimerCatalog.defaults(),
     thermalPrediction: ThermalPredictionSnapshot = ThermalPredictionSnapshot(),
@@ -261,8 +241,6 @@ fun GamePanelOverlayContent(
                     isStopwatchRunning = isStopwatchRunning,
                     statusMessage = statusMessage,
                     callbacks = callbacks,
-                    voiceState = voiceState,
-                    voicePresets = voicePresets,
                     crosshairSlots = crosshairSlots,
                     tacticalTimers = tacticalTimers,
                     networkRadar = networkRadar
@@ -283,8 +261,6 @@ fun GamePanelOverlayContent(
                     isStopwatchRunning = isStopwatchRunning,
                     statusMessage = statusMessage,
                     callbacks = callbacks,
-                    voiceState = voiceState,
-                    voicePresets = voicePresets,
                     crosshairSlots = crosshairSlots,
                     tacticalTimers = tacticalTimers,
                     networkRadar = networkRadar

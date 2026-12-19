@@ -160,7 +160,6 @@ fun SettingsScreen(
     onOpenHudGuide: () -> Unit = {},
     onStarterMissionAction: (String) -> Unit = {},
     onOpenPlugins: () -> Unit = {},
-    onOpenVoiceChanger: () -> Unit = {},
     remainingTurboSeconds: Long = 0L,
     onSelectCpuMode: (CpuMode) -> Unit = { mode -> onUpdateSettings { it.copy(cpuMode = mode) } }
 ) {
@@ -356,7 +355,6 @@ fun SettingsScreen(
                                     onOpenHudGuide = onOpenHudGuide,
                                     onStarterMissionAction = onStarterMissionAction,
                                     onOpenPlugins = onOpenPlugins,
-                                    onOpenVoiceChanger = onOpenVoiceChanger,
                                     remainingTurboSeconds = remainingTurboSeconds,
                                     onSelectCpuMode = onSelectCpuMode
                                 )
@@ -452,7 +450,6 @@ fun SettingsScreen(
                                 onOpenHudGuide = onOpenHudGuide,
                                 onStarterMissionAction = onStarterMissionAction,
                                 onOpenPlugins = onOpenPlugins,
-                                onOpenVoiceChanger = onOpenVoiceChanger,
                                 remainingTurboSeconds = remainingTurboSeconds,
                                 onSelectCpuMode = onSelectCpuMode
                             )
@@ -492,7 +489,6 @@ private fun SettingsCategoryDetail(
     onOpenHudGuide: () -> Unit,
     onStarterMissionAction: (String) -> Unit,
     onOpenPlugins: () -> Unit = {},
-    onOpenVoiceChanger: () -> Unit = {},
     remainingTurboSeconds: Long = 0L,
     onSelectCpuMode: (CpuMode) -> Unit = { mode -> onUpdateSettings { it.copy(cpuMode = mode) } }
 ) {
@@ -581,20 +577,6 @@ private fun SettingsCategoryDetail(
                         text = "OPEN TURBO PLUGINS HUB (${settings.enabledPluginIds.size} ACTIVE)",
                         fontFamily = RajdhaniFontFamily,
                         fontWeight = FontWeight.Bold
-                    )
-                }
-                OutlinedButton(
-                    onClick = onOpenVoiceChanger,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .minimumInteractiveComponentSize()
-                        .testTag("settings_open_voice_changer_btn")
-                ) {
-                    Text(
-                        text = "OPEN REAL-TIME VOICE CHANGER STUDIO",
-                        fontFamily = RajdhaniFontFamily,
-                        fontWeight = FontWeight.Bold,
-                        color = ElectricCyan
                     )
                 }
                 CrosshairAndMistouchCard(

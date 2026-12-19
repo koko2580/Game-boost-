@@ -28,8 +28,6 @@ import com.example.ui.components.GamePanelOverlayContent
 import com.example.ui.components.OverlayCallbacks
 import com.example.ui.screens.GamePanelStyleSection
 import com.example.ui.theme.TurboGameXTheme
-import com.example.voice.model.VoiceEngineUiState
-import com.example.voice.preset.VoicePresetCatalog
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -151,8 +149,6 @@ class TurboXPanel10OverlayTest {
                     audioFxStatus = AudioFxEngineStatus(),
                     storageHealth = StorageRamHealthSnapshot(),
                     refreshLockState = SystemRefreshLockState(),
-                    voiceState = VoiceEngineUiState(),
-                    voicePresets = VoicePresetCatalog.builtInPresets,
                     compactWindowMode = true,
                     forceWideLandscape = true
                 )
@@ -197,15 +193,14 @@ class TurboXPanel10OverlayTest {
         assertTrue(ramBoosted)
         assertTrue(cacheCleared)
 
-        // Left tool strip: Data Panel, View Toggle Grid, Voice FX & Quick Ctrl drawers
+        // Left tool strip: Data Panel, View Toggle Grid, and Quick Ctrl drawer
         composeTestRule.onNodeWithTag("overlay_tool_data_panel").performScrollTo().performClick()
         assertTrue(dataPanelToggled)
 
         composeTestRule.onNodeWithTag("panel10_view_grid").performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("overlay_voice_fx_pill").performScrollTo().performClick()
-        composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("overlay_voice_drawer").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("overlay_voice_fx_pill").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("overlay_voice_drawer").assertDoesNotExist()
 
         composeTestRule.onNodeWithTag("update11_quick_control_pill").performScrollTo().performClick()
         composeTestRule.waitForIdle()

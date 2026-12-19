@@ -123,10 +123,6 @@ import com.example.ui.theme.ObsidianVoid
 import com.example.ui.theme.RajdhaniFontFamily
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.TurboGameXTheme
-import com.example.voice.VoiceEngineCoordinator
-import com.example.voice.model.VoiceEngineUiState
-import com.example.voice.preset.VoicePreset
-import com.example.voice.preset.VoicePresetCatalog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -160,7 +156,6 @@ class GameOverlayService : Service() {
     private lateinit var overlayPerfController: GamingOverlayPerfController
     private lateinit var storageCleaner: StoragePressureCleaner
     private lateinit var feedbackAndSoundboard: Update13FeedbackAndSoundboard
-    private var voiceCoordinator: VoiceEngineCoordinator? = null
     private var networkMonitor: NetworkGateMonitor? = null
     private var controlView: ComposeView? = null
     private var hudPassThroughView: View? = null
@@ -264,7 +259,6 @@ class GameOverlayService : Service() {
         overlayPerfController = GamingOverlayPerfController(hardware)
         storageCleaner = StoragePressureCleaner(applicationContext, hardware)
         feedbackAndSoundboard = Update13FeedbackAndSoundboard(applicationContext)
-        voiceCoordinator = (application as? TurboGameApplication)?.voiceCoordinator
         networkMonitor = NetworkGateMonitor(applicationContext)
         serviceScope.launch {
             storageHealthFlow.value = storageCleaner.inspectHealth()
@@ -380,11 +374,6 @@ class GameOverlayService : Service() {
                 }
                 telemetryFlow.value = snapshot
                 networkRadarFlow.value = Update13IntelligenceEngine.evaluateNetworkRadar(snapshot)
-                voiceCoordinator?.applyThermalOrMemoryThrottle(
-                    temperatureCelsius = snapshot.batteryTempCelsius,
-                    ramPercent = snapshot.ramUsedPercent,
-                    memoryCritical = false
-                )
                 brightnessFlow.value = hardware.getBrightnessFraction()
                 volumeFlow.value = hardware.getVolumeFraction()
                 if (stopwatchRunningFlow.value) {
@@ -725,12 +714,6 @@ class GameOverlayService : Service() {
                         val stopwatchRunning by stopwatchRunningFlow.collectAsState()
                         val statusMsg by statusMsgFlow.collectAsState()
                         val storageHealth by storageHealthFlow.collectAsState()
-                        val voiceState by remember(voiceCoordinator) {
-                            voiceCoordinator?.uiState ?: MutableStateFlow(VoiceEngineUiState())
-                        }.collectAsState()
-                        val voicePresets by remember(voiceCoordinator) {
-                            voiceCoordinator?.presets ?: MutableStateFlow(VoicePresetCatalog.builtInPresets)
-                        }.collectAsState()
                         val tacticalTimers by tacticalTimersFlow.collectAsState()
                         val networkRadar by networkRadarFlow.collectAsState()
                         val crosshairSlots = remember(settings.v13CrosshairSlotsJson) {
@@ -754,8 +737,6 @@ class GameOverlayService : Service() {
                             audioFxStatus = audioFxStatus,
                             storageHealth = storageHealth,
                             refreshLockState = refreshLockState,
-                            voiceState = voiceState,
-                            voicePresets = voicePresets,
                             crosshairSlots = crosshairSlots,
                             tacticalTimers = tacticalTimers,
                             networkRadar = networkRadar,
@@ -1708,139 +1689,10 @@ class GameOverlayService : Service() {
             toggleExpanded(false, settings.controlPanelLayout)
             hardware.refreshRateGuard.openAppBatteryUnrestrictedSettings(pkg)
         },
-        onToggleVoiceEngine = {
-            val vc = voiceCoordinator
-            if (vc == null) {
-                toggleExpanded(false, settings.controlPanelLayout)
-                openMainActivity("voice_changer")
-            } else if (vc.uiState.value.params.enabled) {
-                vc.stopVoiceChangerServiceAndEngine()
-                hardware.audioEnhancer.pulseHaptic(false)
-                showTransientStatus("Voice Changer stopped")
-            } else {
-                val started = vc.startVoiceChangerServiceOrEngine()
-                hardware.audioEnhancer.pulseHaptic(started)
-                if (started) {
-                    showTransientStatus("Voice Changer active")
-                } else {
-                    showTransientStatus("Grant Microphone permission in Voice Studio")
-                    toggleExpanded(false, settings.controlPanelLayout)
-                    openMainActivity("voice_changer")
-                }
-            }
-        },
-        onToggleVoiceMute = {
-            val vc = voiceCoordinator
-            if (vc != null) {
-                val next = !vc.uiState.value.params.muted
-                vc.updateDspParameters { it.copy(muted = next) }
-                serviceScope.launch { repo.updateSettings { it.copy(voiceMuted = next) } }
-                hardware.audioEnhancer.pulseHaptic(false)
-                showTransientStatus(if (next) "Voice Muted" else "Voice Mic Live")
-            }
-        },
-        onToggleVoiceBypassDry = {
-            val vc = voiceCoordinator
-            if (vc != null) {
-                val next = !vc.uiState.value.params.bypassDry
-                vc.updateDspParameters { it.copy(bypassDry = next) }
-                hardware.audioEnhancer.pulseHaptic(false)
-                showTransientStatus(if (next) "Natural Dry Bypass" else "Voice FX Active")
-            }
-        },
-        onToggleVoiceLivePreview = {
-            val vc = voiceCoordinator
-            if (vc != null) {
-                val next = !vc.uiState.value.livePreviewEnabled
-                vc.setLivePreviewEnabled(next)
-                hardware.audioEnhancer.pulseHaptic(next)
-                if (next && vc.uiState.value.compatibility.headsetRecommendedWarning) {
-                    showTransientStatus("Use headset to avoid speaker echo feedback")
-                } else {
-                    showTransientStatus(if (next) "Headset Preview ON" else "Preview OFF")
-                }
-            }
-        },
-        onToggleVoiceNoiseReduction = {
-            val vc = voiceCoordinator
-            if (vc != null) {
-                val next = !vc.uiState.value.params.noiseReductionEnabled
-                vc.updateDspParameters { it.copy(noiseReductionEnabled = next) }
-                serviceScope.launch { repo.updateSettings { it.copy(voiceNoiseReductionEnabled = next) } }
-                hardware.audioEnhancer.pulseHaptic(false)
-            }
-        },
-        onToggleVoicePttEnabled = {
-            val vc = voiceCoordinator
-            if (vc != null) {
-                val next = !vc.uiState.value.params.pushToTalkEnabled
-                vc.updateDspParameters { it.copy(pushToTalkEnabled = next, pushToTalkPressed = false) }
-                serviceScope.launch { repo.updateSettings { it.copy(voicePushToTalkEnabled = next) } }
-                showTransientStatus(if (next) "Push-to-Talk ON" else "Push-to-Talk OFF")
-            }
-        },
-        onVoicePttPressed = { pressed ->
-            voiceCoordinator?.updateDspParameters { it.copy(pushToTalkPressed = pressed) }
-        },
-        onOpenVoiceStudio = {
-            toggleExpanded(false, settings.controlPanelLayout)
-            openMainActivity("voice_changer")
-        },
-        onSelectVoicePreset = { presetId ->
-            val vc = voiceCoordinator
-            val preset = vc?.applyPreset(presetId)
-            if (preset != null) {
-                hardware.audioEnhancer.pulseHaptic(true)
-                serviceScope.launch {
-                    repo.updateSettings {
-                        it.copy(
-                            voiceSelectedPreset = preset.id,
-                            voicePitchValue = preset.pitchSemitones,
-                            voiceFormantValue = preset.formantShift,
-                            voiceEchoValue = preset.echoAmount,
-                            voiceReverbValue = preset.reverbAmount,
-                            voiceDistortionValue = preset.distortionAmount,
-                            voiceNoiseReductionEnabled = preset.noiseReductionEnabled,
-                            voiceEqLowDb = preset.eqLowDb,
-                            voiceEqMidDb = preset.eqMidDb,
-                            voiceEqHighDb = preset.eqHighDb,
-                            voiceWetDryMix = preset.wetDryMix
-                        )
-                    }
-                }
-                showTransientStatus("Voice: ${preset.shortLabel}")
-            }
-        },
-        onUpdateVoicePitch = { semitones ->
-            val clamped = semitones.coerceIn(-12f, 12f)
-            voiceCoordinator?.updateDspParameters { it.copy(pitchSemitones = clamped) }
-            serviceScope.launch { repo.updateSettings { it.copy(voicePitchValue = clamped) } }
-        },
-        onUpdateVoiceFormant = { formant ->
-            val clamped = formant.coerceIn(-1f, 1f)
-            voiceCoordinator?.updateDspParameters { it.copy(formantShift = clamped) }
-            serviceScope.launch { repo.updateSettings { it.copy(voiceFormantValue = clamped) } }
-        },
-        onUpdateVoiceEcho = { echo ->
-            val clamped = echo.coerceIn(0f, 1f)
-            voiceCoordinator?.updateDspParameters { it.copy(echoAmount = clamped) }
-            serviceScope.launch { repo.updateSettings { it.copy(voiceEchoValue = clamped) } }
-        },
-        onUpdateVoiceReverb = { reverb ->
-            val clamped = reverb.coerceIn(0f, 1f)
-            voiceCoordinator?.updateDspParameters { it.copy(reverbAmount = clamped) }
-            serviceScope.launch { repo.updateSettings { it.copy(voiceReverbValue = clamped) } }
-        },
         onPlaySoundboardClip = { clipId ->
             val clip = SoundboardCatalog.clips.find { it.id == clipId } ?: SoundboardCatalog.clips.first()
             feedbackAndSoundboard.playSoundboardClip(clip, hapticsEnabled = settings.v13HapticsEnabled)
             showTransientStatus("SFX: ${clip.label}")
-        },
-        onUpdateVoiceDeEsser = { amount ->
-            val clamped = amount.coerceIn(0f, 1f)
-            voiceCoordinator?.updateDspParameters { it.copy(deEsserAmount = clamped) }
-            serviceScope.launch { repo.updateSettings { it.copy(voiceDeEsserAmount = clamped) } }
-            showTransientStatus(if (clamped > 0.05f) "Voice De-Esser ON" else "Voice De-Esser OFF")
         },
         onApplyCrosshairSlot = { slotIdx ->
             val slot = CrosshairSlotProfile.decodeList(settings.v13CrosshairSlotsJson)

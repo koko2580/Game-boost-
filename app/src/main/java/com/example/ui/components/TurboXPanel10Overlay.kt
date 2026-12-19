@@ -56,7 +56,6 @@ import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MonitorHeart
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.NetworkCheck
@@ -113,9 +112,6 @@ import com.example.ui.theme.EmeraldBright
 import com.example.ui.theme.RajdhaniFontFamily
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
-import com.example.voice.model.VoiceEngineUiState
-import com.example.voice.preset.VoicePreset
-import com.example.voice.preset.VoicePresetCatalog
 import java.util.Locale
 
 /**
@@ -138,8 +134,6 @@ internal fun TurboXPanel10Overlay(
     isStopwatchRunning: Boolean,
     statusMessage: String?,
     callbacks: OverlayCallbacks,
-    voiceState: VoiceEngineUiState = VoiceEngineUiState(),
-    voicePresets: List<VoicePreset> = VoicePresetCatalog.builtInPresets,
     crosshairSlots: List<CrosshairSlotProfile> = CrosshairSlotProfile.defaultSlots(),
     tacticalTimers: List<TacticalTimerItem> = TacticalTimerCatalog.defaults(),
     networkRadar: NetworkRadarSnapshot = NetworkRadarSnapshot()
@@ -147,7 +141,6 @@ internal fun TurboXPanel10Overlay(
     var leftGridMode by remember { mutableStateOf(false) }
     var cpuMenuOpen by remember { mutableStateOf(false) }
     var ramMenuOpen by remember { mutableStateOf(false) }
-    var voiceDrawerOpen by remember { mutableStateOf(false) }
     var quickControlOpen by remember { mutableStateOf(false) }
     var crosshairPickerOpen by remember { mutableStateOf(false) }
     var boostSurgeTick by remember { mutableIntStateOf(0) }
@@ -187,7 +180,8 @@ internal fun TurboXPanel10Overlay(
         0.18f
     }
 
-    val rawCpuMhz = if (telemetry.cpuFreqMHz <= 0) 1457 else telemetry.cpuFreqMHz
+    val hasRealCpuFreq = telemetry.cpuFreqMHz > 0
+    val rawCpuMhz = telemetry.cpuFreqMHz.coerceAtLeast(0)
     val rawRamPct = telemetry.ramUsedPercent.coerceIn(0, 100)
     var observedPeakCpuMhz by remember { mutableIntStateOf(rawCpuMhz.coerceAtLeast(2200)) }
     LaunchedEffect(rawCpuMhz, telemetry.cpuMaxFreqMHz) {
@@ -216,7 +210,9 @@ internal fun TurboXPanel10Overlay(
         }
     }
 
-    val mhzTarget = (rawCpuMhz.coerceAtLeast(250).toFloat() / effectiveMaxCpuMhz.toFloat()).coerceIn(0.18f, 1f)
+    val mhzTarget = if (hasRealCpuFreq) {
+        (rawCpuMhz.coerceAtLeast(250).toFloat() / effectiveMaxCpuMhz.toFloat()).coerceIn(0.18f, 1f)
+    } else 0f
     val ramTarget = (rawRamPct.coerceAtLeast(5) / 100f).coerceIn(0.15f, 1f)
     val animDuration = if (settings.lowRamOverlayMode) 120 else 340
     val animatedMhzRatio by animateFloatAsState(mhzTarget, tween(animDuration, easing = FastOutSlowInEasing), label = "p10_mhz")
@@ -245,13 +241,13 @@ internal fun TurboXPanel10Overlay(
     val animatedCpuGhz by animateFloatAsState(rawCpuMhz / 1000f, tween(animDuration, easing = FastOutSlowInEasing), label = "p10_cpu_ghz_float")
     val animatedRamPct by animateIntAsState(rawRamPct, tween(animDuration, easing = FastOutSlowInEasing), label = "p10_ram_pct_int")
 
-    val cpuValueText = if (settings.cpuUnitFormat == CpuUnitFormat.GHZ) {
-        String.format(Locale.US, "%.2f", animatedCpuGhz)
-    } else {
-        "$animatedCpuMhz"
+    val cpuValueText = when {
+        !hasRealCpuFreq -> "N/A"
+        settings.cpuUnitFormat == CpuUnitFormat.GHZ -> String.format(Locale.US, "%.2f", animatedCpuGhz)
+        else -> "$animatedCpuMhz"
     }
     val ramValueText = "${animatedRamPct}%"
-    val cpuUnitText = if (settings.cpuUnitFormat == CpuUnitFormat.GHZ) "GHz" else "MHz"
+    val cpuUnitText = if (!hasRealCpuFreq) "" else if (settings.cpuUnitFormat == CpuUnitFormat.GHZ) "GHz" else "MHz"
     val cpuModeLabel = when (settings.cpuMode) {
         CpuMode.BALANCED -> "Normal Mode"
         CpuMode.ACCELERATION -> "Acceleration mode"
@@ -270,13 +266,9 @@ internal fun TurboXPanel10Overlay(
         DockToolTile("crosshair", "Crosshair", Icons.Rounded.MyLocation, settings.crosshairStyle != CrosshairStyle.NONE, "overlay_tool_crosshair", onClick = callbacks.onCycleCrosshair),
         DockToolTile("color_fx", "Color FX", Icons.Rounded.ColorLens, settings.screenColorMode != ScreenColorMode.DEFAULT, "overlay_tool_screen_color", onClick = callbacks.onCycleScreenColor),
         DockToolTile("scope_zoom", "Zoom Tool", Icons.Rounded.ZoomIn, settings.screenZoomEnabled, "overlay_tool_zoom", onClick = callbacks.onToggleScreenZoom),
-        DockToolTile("voice_fx", "Voice FX", Icons.Rounded.Mic, voiceDrawerOpen || voiceState.params.enabled, "overlay_voice_fx_pill", onClick = {
-            voiceDrawerOpen = !voiceDrawerOpen
-            if (voiceDrawerOpen) { quickControlOpen = false; crosshairPickerOpen = false }
-        }),
         DockToolTile("quick_ctrl", "Quick Ctrl", Icons.Rounded.Tune, quickControlOpen, "update11_quick_control_pill", onClick = {
             quickControlOpen = !quickControlOpen
-            if (quickControlOpen) { voiceDrawerOpen = false; crosshairPickerOpen = false }
+            if (quickControlOpen) { crosshairPickerOpen = false }
         }),
         DockToolTile("perf_boost", "Perf Boost", Icons.Rounded.Bolt, settings.performanceBoostActive, "overlay_tool_perf_boost", onClick = { callbacks.onTogglePerformanceBoost(!settings.performanceBoostActive) }),
         DockToolTile("esports", "Esports", Icons.Rounded.SportsEsports, settings.esportsModeEnabled, "overlay_tool_esports", onClick = { callbacks.onToggleEsportsMode(!settings.esportsModeEnabled) }),
@@ -366,10 +358,7 @@ internal fun TurboXPanel10Overlay(
                 volumeFraction = volumeFraction,
                 leftAllTools = leftAllTools,
                 rightGridTiles = rightGridTiles,
-                voiceDrawerOpen = voiceDrawerOpen,
                 quickControlOpen = quickControlOpen,
-                voiceState = voiceState,
-                voicePresets = voicePresets,
                 crosshairSlots = crosshairSlots,
                 tacticalTimers = tacticalTimers,
                 networkRadar = networkRadar,
@@ -377,7 +366,7 @@ internal fun TurboXPanel10Overlay(
                 statusMessage = statusMessage,
                 callbacks = callbacks,
                 onBoostSurge = { boostSurgeTick++ },
-                onCloseDrawers = { voiceDrawerOpen = false; quickControlOpen = false }
+                onCloseDrawers = { quickControlOpen = false }
             )
             return@Box
         }
@@ -492,7 +481,7 @@ internal fun TurboXPanel10Overlay(
                                     badgeText = tile.badgeText,
                                     showOverflowDots = tile.id == "crosshair" || tile.id == "color_fx",
                                     onOverflowClick = if (tile.id == "crosshair") {
-                                        { crosshairPickerOpen = !crosshairPickerOpen; voiceDrawerOpen = false; quickControlOpen = false }
+                                        { crosshairPickerOpen = !crosshairPickerOpen; quickControlOpen = false }
                                     } else null,
                                     onClick = tile.onClick
                                 )
@@ -745,18 +734,18 @@ internal fun TurboXPanel10Overlay(
             }
         }
 
-        // Bottom-Center inline drawers (Voice FX, Quick Ctrl, Crosshair Picker) + subtle Hide Pill
+        // Bottom-Center inline drawers (Quick Ctrl, Crosshair Picker) + subtle Hide Pill
         Column(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .fillMaxWidth(if (voiceDrawerOpen || quickControlOpen || crosshairPickerOpen) 0.44f else 0.24f)
+                .fillMaxWidth(if (quickControlOpen || crosshairPickerOpen) 0.44f else 0.24f)
                 .safeDrawingPadding()
                 .padding(bottom = 6.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             AnimatedVisibility(
-                visible = voiceDrawerOpen || quickControlOpen || crosshairPickerOpen,
+                visible = quickControlOpen || crosshairPickerOpen,
                 enter = fadeIn(tween(160)) + expandVertically(tween(200)),
                 exit = fadeOut(tween(140)) + shrinkVertically(tween(160))
             ) {
@@ -771,7 +760,6 @@ internal fun TurboXPanel10Overlay(
                         .padding(6.dp)
                 ) {
                     when {
-                        voiceDrawerOpen -> VoiceOverlayPanel(voiceState, voicePresets, callbacks)
                         quickControlOpen -> Panel10QuickControlContent(
                             settings = settings,
                             brightnessFraction = brightnessFraction,
@@ -933,10 +921,7 @@ private fun TurboXPanel10PortraitLayout(
     volumeFraction: Float,
     leftAllTools: List<DockToolTile>,
     rightGridTiles: List<DockToolTile>,
-    voiceDrawerOpen: Boolean,
     quickControlOpen: Boolean,
-    voiceState: VoiceEngineUiState,
-    voicePresets: List<VoicePreset>,
     crosshairSlots: List<CrosshairSlotProfile>,
     tacticalTimers: List<TacticalTimerItem>,
     networkRadar: NetworkRadarSnapshot,
@@ -988,7 +973,6 @@ private fun TurboXPanel10PortraitLayout(
                     })
                 }
             }
-            if (voiceDrawerOpen) VoiceOverlayPanel(voiceState, voicePresets, callbacks)
             if (quickControlOpen) Panel10QuickControlContent(settings, brightnessFraction, volumeFraction, crosshairSlots, tacticalTimers, networkRadar, callbacks)
             rightGridTiles.chunked(4).forEach { row ->
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {

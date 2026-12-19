@@ -655,8 +655,7 @@ fun QuickDrawToolDockSheet(
     onToggleOverlay: () -> Unit,
     onOpenProStudio: (ProToolkitStudioTab) -> Unit,
     onOpenHyperLab: () -> Unit = {},
-    onOpenPlugins: () -> Unit = {},
-    onOpenVoiceChanger: () -> Unit = {}
+    onOpenPlugins: () -> Unit = {}
 ) {
     AnimatedVisibility(
         visible = visible,
@@ -792,16 +791,6 @@ fun QuickDrawToolDockSheet(
                         modifier = Modifier
                             .weight(1f)
                             .testTag("quick_dock_plugins_btn")
-                    )
-                    QuickDockActionTile(
-                        title = "Voice FX",
-                        subtitle = "Real-Time DSP",
-                        icon = Icons.Rounded.GraphicEq,
-                        color = ElectricCyan,
-                        onClick = { onDismiss(); onOpenVoiceChanger() },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("quick_dock_voice_changer_btn")
                     )
                 }
             }

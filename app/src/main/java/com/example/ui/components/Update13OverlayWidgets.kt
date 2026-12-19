@@ -234,7 +234,7 @@ fun FloatingMobaTimerBubble(
 }
 
 /**
- * #17 Compact 1-Row Soundboard SFX Trigger Strip for Voice Overlay Drawer
+ * #17 Compact 1-Row Soundboard SFX Trigger Strip
  */
 @Composable
 fun OverlaySoundboardStrip(

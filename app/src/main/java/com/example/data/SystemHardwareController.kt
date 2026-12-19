@@ -145,18 +145,13 @@ class SystemHardwareController(private val context: Context) {
             true
         }
         val secureSettingsGranted = refreshRateGuard.hasWriteSecureSettings()
-        val microphoneGranted = ContextCompat.checkSelfPermission(
-            context,
-            Manifest.permission.RECORD_AUDIO
-        ) == PackageManager.PERMISSION_GRANTED
         return PermissionStatus(
             dndGranted = dndGranted,
             overlayGranted = overlayGranted,
             writeSettingsGranted = writeSettingsGranted,
             usageStatsGranted = usageStatsGranted,
             notificationsGranted = notificationsGranted,
-            secureSettingsGranted = secureSettingsGranted,
-            microphoneGranted = microphoneGranted
+            secureSettingsGranted = secureSettingsGranted
         )
     }
 

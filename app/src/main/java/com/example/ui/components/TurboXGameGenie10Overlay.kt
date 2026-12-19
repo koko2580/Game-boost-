@@ -58,7 +58,6 @@ import androidx.compose.material.icons.rounded.Gamepad
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MonitorHeart
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.NotificationsOff
@@ -120,9 +119,6 @@ import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.EmeraldBright
 import com.example.ui.theme.RajdhaniFontFamily
 import com.example.ui.theme.TextSecondary
-import com.example.voice.model.VoiceEngineUiState
-import com.example.voice.preset.VoicePreset
-import com.example.voice.preset.VoicePresetCatalog
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -158,15 +154,12 @@ internal fun TurboXGameGenie10Overlay(
     isStopwatchRunning: Boolean,
     statusMessage: String?,
     callbacks: OverlayCallbacks,
-    voiceState: VoiceEngineUiState = VoiceEngineUiState(),
-    voicePresets: List<VoicePreset> = VoicePresetCatalog.builtInPresets,
     crosshairSlots: List<CrosshairSlotProfile> = CrosshairSlotProfile.defaultSlots(),
     tacticalTimers: List<TacticalTimerItem> = TacticalTimerCatalog.defaults(),
     networkRadar: NetworkRadarSnapshot = NetworkRadarSnapshot(),
     compactWindowMode: Boolean = false
 ) {
     var infoDrawerOpen by remember { mutableStateOf(false) }
-    var voiceDrawerOpen by remember { mutableStateOf(false) }
     var boostSurgeTick by remember { mutableIntStateOf(0) }
 
     val entranceProgress = remember { Animatable(0f) }
@@ -309,10 +302,6 @@ internal fun TurboXGameGenie10Overlay(
         GenieToolSpec("no_alerts", "No Alert", Icons.Rounded.NotificationsOff, settings.notificationMuteMode, "overlay_tile_no_notif", onClick = callbacks.onToggleNoNotifications)
     )
     val rightPage0 = listOf(
-        GenieToolSpec("voice_fx", "Voice FX", Icons.Rounded.Mic, voiceDrawerOpen || voiceState.params.enabled, "overlay_voice_fx_pill", onClick = {
-            voiceDrawerOpen = !voiceDrawerOpen
-            if (voiceDrawerOpen) infoDrawerOpen = false
-        }),
         GenieToolSpec("turbo_x", "Turbo X", Icons.Rounded.RocketLaunch, settings.turboXMode, "overlay_tool_turbo_x", onClick = {
             boostSurgeTick++
             callbacks.onToggleTurboX()
@@ -401,18 +390,7 @@ internal fun TurboXGameGenie10Overlay(
                 }
             }
 
-            AnimatedVisibility(visible = voiceDrawerOpen, enter = expandVertically(tween(200)) + fadeIn(tween(180)), exit = shrinkVertically(tween(160)) + fadeOut(tween(140))) {
-                Box(
-                    modifier = Modifier
-                        .padding(horizontal = 14.dp, vertical = 4.dp)
-                        .heightIn(max = if (isWideLandscape) 140.dp else 280.dp)
-                        .verticalScroll(rememberScrollState())
-                ) {
-                    VoiceOverlayPanel(voiceState, voicePresets, callbacks)
-                }
-            }
-
-            if (settings.dataPanelVisible && !infoDrawerOpen && !voiceDrawerOpen) {
+            if (settings.dataPanelVisible && !infoDrawerOpen) {
                 GenieMiniTelemetryPill(telemetry, displayCpuMhz, displayRamPct, onClose = callbacks.onToggleDataPanel)
                 Spacer(Modifier.height(2.dp))
             }
@@ -428,15 +406,14 @@ internal fun TurboXGameGenie10Overlay(
                             translationY = (1f - crownAlpha) * 26f
                         }
                     ) {
-                        GenieTopCollapseTab(onClick = { infoDrawerOpen = false; voiceDrawerOpen = false; callbacks.onMinimizeClick() })
+                        GenieTopCollapseTab(onClick = { infoDrawerOpen = false; callbacks.onMinimizeClick() })
                     }
 
                     GenieUpperCrownBar(
                         activeCpuMode = settings.cpuMode,
                         infoDrawerOpen = infoDrawerOpen,
-                        voiceDrawerOpen = voiceDrawerOpen,
-                        onSelectToolsTab = { infoDrawerOpen = false; voiceDrawerOpen = false },
-                        onToggleInfoTab = { infoDrawerOpen = !infoDrawerOpen; if (infoDrawerOpen) voiceDrawerOpen = false },
+                        onSelectToolsTab = { infoDrawerOpen = false },
+                        onToggleInfoTab = { infoDrawerOpen = !infoDrawerOpen },
                         onSelectCpuMode = { mode -> boostSurgeTick++; callbacks.onSelectCpuMode(mode) },
                         modifier = Modifier
                             .fillMaxWidth(0.64f)
@@ -545,13 +522,7 @@ internal fun TurboXGameGenie10Overlay(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    GenieArmouryMark(
-                                        active = voiceDrawerOpen || voiceState.params.enabled,
-                                        onClick = {
-                                            voiceDrawerOpen = !voiceDrawerOpen
-                                            if (voiceDrawerOpen) infoDrawerOpen = false
-                                        }
-                                    )
+                                    Spacer(modifier = Modifier.size(34.dp))
                                     Box(
                                         modifier = Modifier
                                             .width(44.dp)
@@ -571,7 +542,6 @@ internal fun TurboXGameGenie10Overlay(
                                             .background(if (infoDrawerOpen) GenieCrimson.copy(alpha = 0.35f) else Color.Transparent)
                                             .clickable {
                                                 infoDrawerOpen = !infoDrawerOpen
-                                                if (infoDrawerOpen) voiceDrawerOpen = false
                                             },
                                         contentAlignment = Alignment.Center
                                     ) {
@@ -618,7 +588,6 @@ internal fun TurboXGameGenie10Overlay(
                     telemetry = telemetry,
                     allTools = allLeftTools + allRightTools,
                     infoDrawerOpen = infoDrawerOpen,
-                    voiceDrawerOpen = voiceDrawerOpen,
                     wireframeProgress = wireframeProgress,
                     chassisFillAlpha = chassisFillAlpha,
                     flareProgress = flareProgress,
@@ -630,10 +599,9 @@ internal fun TurboXGameGenie10Overlay(
                     ramPulse = ramDeltaPulse.value,
                     lowRamMode = settings.lowRamOverlayMode,
                     onSelectCpuMode = { mode -> boostSurgeTick++; callbacks.onSelectCpuMode(mode) },
-                    onSelectToolsTab = { infoDrawerOpen = false; voiceDrawerOpen = false },
-                    onToggleInfoTab = { infoDrawerOpen = !infoDrawerOpen; if (infoDrawerOpen) voiceDrawerOpen = false },
-                    onToggleVoiceTab = { voiceDrawerOpen = !voiceDrawerOpen; if (voiceDrawerOpen) infoDrawerOpen = false },
-                    onMinimize = { infoDrawerOpen = false; voiceDrawerOpen = false; callbacks.onMinimizeClick() }
+                    onSelectToolsTab = { infoDrawerOpen = false },
+                    onToggleInfoTab = { infoDrawerOpen = !infoDrawerOpen },
+                    onMinimize = { infoDrawerOpen = false; callbacks.onMinimizeClick() }
                 )
             }
         }
@@ -651,7 +619,6 @@ internal fun TurboXGameGenie10Overlay(
                 .pointerInput(Unit) {
                     detectTapGestures(onTap = {
                         infoDrawerOpen = false
-                        voiceDrawerOpen = false
                         callbacks.onMinimizeClick()
                     })
                 },
@@ -892,7 +859,10 @@ private fun GenieQuickInfoDrawer(
                 GenieQuickActionIcon(Icons.Rounded.Settings, "Settings", "genie_btn_settings", callbacks.onSettingsClick)
                 GenieQuickActionIcon(Icons.Rounded.SportsEsports, "Games", "genie_btn_games", callbacks.onGamesClick)
                 GenieQuickActionIcon(Icons.Rounded.PowerSettingsNew, "Exit", "genie_btn_power", callbacks.onPowerExitClick)
-                Text("${telemetry.actualFps} FPS • ${String.format(Locale.US, "%.1f°C", telemetry.batteryTempCelsius)} • ${telemetry.pingMs?.let { "${it}ms" } ?: "--ms"}", style = MaterialTheme.typography.labelSmall.copy(fontFamily = RajdhaniFontFamily, fontWeight = FontWeight.Bold), color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val drawerFps = if (telemetry.actualFps > 0) "${telemetry.actualFps} FPS" else "FPS N/A"
+                val drawerTemp = if (telemetry.batteryTempCelsius > 0f) String.format(Locale.US, "%.1f°C", telemetry.batteryTempCelsius) else "TEMP N/A"
+                val drawerPing = telemetry.pingMs?.let { "${it}ms" } ?: "--ms"
+                Text("$drawerFps • $drawerTemp • $drawerPing", style = MaterialTheme.typography.labelSmall.copy(fontFamily = RajdhaniFontFamily, fontWeight = FontWeight.Bold), color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Icon(Icons.Rounded.Close, "Close drawer", tint = TextSecondary, modifier = Modifier.size(16.dp).clickable(onClick = onClose))
         }
@@ -960,7 +930,6 @@ private fun GeniePortraitConsole(
     telemetry: HardwareTelemetry,
     allTools: List<GenieToolSpec>,
     infoDrawerOpen: Boolean,
-    voiceDrawerOpen: Boolean,
     wireframeProgress: Float,
     chassisFillAlpha: Float,
     flareProgress: Float,
@@ -974,7 +943,6 @@ private fun GeniePortraitConsole(
     onSelectCpuMode: (CpuMode) -> Unit,
     onSelectToolsTab: () -> Unit,
     onToggleInfoTab: () -> Unit,
-    onToggleVoiceTab: () -> Unit,
     onMinimize: () -> Unit
 ) {
     Column(
@@ -985,7 +953,6 @@ private fun GeniePortraitConsole(
         GenieUpperCrownBar(
             activeCpuMode = settings.cpuMode,
             infoDrawerOpen = infoDrawerOpen,
-            voiceDrawerOpen = voiceDrawerOpen,
             onSelectToolsTab = onSelectToolsTab,
             onToggleInfoTab = onToggleInfoTab,
             onSelectCpuMode = onSelectCpuMode,
@@ -1031,7 +998,7 @@ private fun GeniePortraitConsole(
                     modifier = Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(8.dp))
                 )
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    GenieArmouryMark(voiceDrawerOpen, onToggleVoiceTab)
+                    Spacer(modifier = Modifier.size(34.dp))
                     Box(
                         modifier = Modifier
                             .width(44.dp)

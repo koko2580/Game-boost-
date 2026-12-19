@@ -85,7 +85,8 @@ class MaxPerformanceModeTest {
         assertFalse(CpuMode.ACCELERATION.requiresTurboTime)
         assertTrue(CpuMode.MAX_PERFORMANCE.requiresTurboTime)
 
-        assertEquals("v1.2", TutorialCatalog.whatsNewEntries.first().version)
+        assertEquals("v1.3", TutorialCatalog.whatsNewEntries.first().version)
+        assertTrue(TutorialCatalog.whatsNewEntries.any { it.version == "v1.2" })
     }
 
     @Test

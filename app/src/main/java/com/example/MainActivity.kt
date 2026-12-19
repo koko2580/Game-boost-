@@ -115,7 +115,6 @@ import com.example.ui.screens.SuperHighPerformanceScreen
 import com.example.ui.screens.TurboSplashScreen
 import com.example.ui.screens.TurboXGamingPanel
 import com.example.ui.screens.Update13CommandCenterScreen
-import com.example.ui.screens.VoiceChangerScreen
 import com.example.ui.screens.XSpaceBlackHoleIntroScreen
 import com.example.ui.theme.CyberBorder
 import com.example.ui.theme.EmeraldBright
@@ -141,7 +140,6 @@ private const val ROUTE_X_GAME_SPACE = "x_game_space"
 private const val ROUTE_SUPER_PERF = PerformanceSessionService.ROUTE_SUPER_PERF
 private const val ROUTE_HYPER_PERF_LAB = "hyper_perf_lab"
 private const val ROUTE_PLUGINS = "plugins"
-private const val ROUTE_VOICE_CHANGER = "voice_changer"
 private const val ROUTE_UPDATE_13_HUB = "update_13_hub"
 
 class MainActivity : ComponentActivity() {
@@ -204,8 +202,6 @@ class MainActivity : ComponentActivity() {
             val storageHealth by viewModel.storageRamHealth.collectAsStateWithLifecycle()
             val storageCleanState by viewModel.storageCleanState.collectAsStateWithLifecycle()
             val audioFxStatus by viewModel.audioFxStatus.collectAsStateWithLifecycle()
-            val voiceState by viewModel.voiceState.collectAsStateWithLifecycle()
-            val voicePresets by viewModel.voicePresets.collectAsStateWithLifecycle()
             val thermalPrediction by viewModel.thermalPrediction.collectAsStateWithLifecycle()
             val chargingGuard by viewModel.chargingGuard.collectAsStateWithLifecycle()
             val networkRadar by viewModel.networkRadar.collectAsStateWithLifecycle()
@@ -598,9 +594,6 @@ class MainActivity : ComponentActivity() {
                                 onNavigatePlugins = {
                                     navController.navigate(ROUTE_PLUGINS) { launchSingleTop = true }
                                 },
-                                onNavigateVoiceChanger = {
-                                    navController.navigate(ROUTE_VOICE_CHANGER) { launchSingleTop = true }
-                                },
                                 thermalPrediction = thermalPrediction,
                                 chargingGuard = chargingGuard,
                                 networkRadar = networkRadar,
@@ -834,9 +827,6 @@ class MainActivity : ComponentActivity() {
                                 onStarterMissionAction = handleStarterMissionAction,
                                 onOpenPlugins = {
                                     navController.navigate(ROUTE_PLUGINS) { launchSingleTop = true }
-                                },
-                                onOpenVoiceChanger = {
-                                    navController.navigate(ROUTE_VOICE_CHANGER) { launchSingleTop = true }
                                 }
                             )
                         }
@@ -948,54 +938,6 @@ class MainActivity : ComponentActivity() {
                             )
                         }
 
-                        composable(ROUTE_VOICE_CHANGER) {
-                            LaunchedEffect(Unit) {
-                                viewModel.refreshPermissionsAndHardware()
-                            }
-                            VoiceChangerScreen(
-                                uiState = voiceState,
-                                presets = voicePresets,
-                                micPermanentlyDenied = settings.voiceMicPermanentlyDenied,
-                                statusMessage = statusMessage,
-                                onToggleEngine = viewModel::toggleVoiceEngine,
-                                onToggleMute = viewModel::toggleVoiceMute,
-                                onToggleBypassDry = viewModel::toggleVoiceBypassDry,
-                                onToggleLivePreview = viewModel::toggleVoiceLivePreview,
-                                onTogglePushToTalkEnabled = viewModel::toggleVoicePushToTalkEnabled,
-                                onPushToTalkPressed = viewModel::setVoicePushToTalkPressed,
-                                onSelectPreset = viewModel::selectVoicePreset,
-                                onUpdatePitch = viewModel::updateVoicePitch,
-                                onUpdateFormant = viewModel::updateVoiceFormant,
-                                onUpdateCharacterFx = { robot, monster, alien, radio, dist ->
-                                    viewModel.updateVoiceCharacterFx(robot, monster, alien, radio, dist)
-                                },
-                                onUpdateSpatialFx = { echo, delayMs, reverb, room ->
-                                    viewModel.updateVoiceSpatialFx(echo, delayMs, reverb, room)
-                                },
-                                onToggleNoiseReduction = viewModel::toggleVoiceNoiseReduction,
-                                onToggleVoiceGate = viewModel::toggleVoiceVoiceGate,
-                                onUpdateVoiceGateThreshold = viewModel::updateVoiceGateThreshold,
-                                onUpdateGainAndMix = { inGain, outGain, wetDry ->
-                                    viewModel.updateVoiceGainAndMix(inGain, outGain, wetDry)
-                                },
-                                onUpdateEq = { low, mid, high ->
-                                    viewModel.updateVoiceEq(low, mid, high)
-                                },
-                                onResetAll = viewModel::resetVoiceParameters,
-                                onSaveCustomPreset = viewModel::saveCustomVoicePreset,
-                                onDeleteCustomPreset = viewModel::deleteCustomVoicePreset,
-                                onResetCustomPresets = viewModel::resetCustomVoicePresets,
-                                onSelectOutputDevice = viewModel::selectVoiceOutputDevice,
-                                onMicPermissionResult = viewModel::onVoiceMicPermissionResult,
-                                onOpenMicSettings = viewModel::openVoiceMicSettings,
-                                onUpdate10BandEq = viewModel::updateVoice10BandEq,
-                                onApply10BandPreset = viewModel::applyVoice10BandPreset,
-                                onUpdateDeEsser = viewModel::updateVoiceDeEsser,
-                                onPlaySoundboardClip = viewModel::playSoundboardClip,
-                                onBack = { navController.popBackStack() }
-                            )
-                        }
-
                         composable(ROUTE_UPDATE_13_HUB) {
                             Update13CommandCenterScreen(
                                 settings = settings,
@@ -1007,7 +949,6 @@ class MainActivity : ComponentActivity() {
                                 screenshotVault = screenshotVault,
                                 tacticalTimers = tacticalTimers,
                                 autoRules = perGameAutoRules,
-                                voicePresets = voicePresets,
                                 onUpdateTheme = viewModel::updateAccentTheme,
                                 onSetFeedback = viewModel::setHapticsAndSoundPack,
                                 onSetUltraLite = viewModel::setUltraLiteUi,
@@ -1202,24 +1143,7 @@ class MainActivity : ComponentActivity() {
                                 onToggleGameChecklistStep = viewModel::toggleGame120HzChecklistStep,
                                 onOpenXiaomiRefreshSettings = viewModel::openXiaomiRefreshSettings,
                                 onOpenGameBatterySettings = viewModel::openGameBatterySettings,
-                                onToggleVoiceEngine = viewModel::toggleVoiceEngine,
-                                onToggleVoiceMute = viewModel::toggleVoiceMute,
-                                onToggleVoiceBypassDry = viewModel::toggleVoiceBypassDry,
-                                onToggleVoiceLivePreview = viewModel::toggleVoiceLivePreview,
-                                onToggleVoiceNoiseReduction = viewModel::toggleVoiceNoiseReduction,
-                                onToggleVoicePttEnabled = viewModel::toggleVoicePushToTalkEnabled,
-                                onVoicePttPressed = viewModel::setVoicePushToTalkPressed,
-                                onOpenVoiceStudio = {
-                                    viewModel.closeInAppOverlay()
-                                    navController.navigate(ROUTE_VOICE_CHANGER) { launchSingleTop = true }
-                                },
-                                onSelectVoicePreset = viewModel::selectVoicePreset,
-                                onUpdateVoicePitch = viewModel::updateVoicePitch,
-                                onUpdateVoiceFormant = viewModel::updateVoiceFormant,
-                                onUpdateVoiceEcho = { echo -> viewModel.updateVoiceSpatialFx(echo = echo) },
-                                onUpdateVoiceReverb = { reverb -> viewModel.updateVoiceSpatialFx(reverb = reverb) },
                                 onPlaySoundboardClip = viewModel::playSoundboardClip,
-                                onUpdateVoiceDeEsser = viewModel::updateVoiceDeEsser,
                                 onApplyCrosshairSlot = viewModel::applyCrosshairSlot,
                                 onSaveCrosshairSlot = { idx -> viewModel.saveCurrentCrosshairToSlot(idx) },
                                 onToggleMobaTimerBubble = {
@@ -1234,8 +1158,6 @@ class MainActivity : ComponentActivity() {
                             audioFxStatus = audioFxStatus,
                             storageHealth = storageHealth,
                             refreshLockState = hyperPerfState.refreshLockState,
-                            voiceState = voiceState,
-                            voicePresets = voicePresets,
                             crosshairSlots = crosshairSlots,
                             tacticalTimers = tacticalTimers,
                             thermalPrediction = thermalPrediction,
