@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -395,9 +396,9 @@ internal fun Update11TacticalDockOverlay(
     val dockCluster: @Composable (Modifier) -> Unit = { clusterMod ->
         Column(
             modifier = clusterMod
-                .safeDrawingPadding()
-                .padding(horizontal = if (isWideLandscape) 16.dp else 8.dp, vertical = 4.dp)
-                .widthIn(max = if (isWideLandscape) 690.dp else 440.dp)
+                .then(if (!compactWindowMode) Modifier.safeDrawingPadding() else Modifier)
+                .padding(horizontal = if (isWideLandscape) 8.dp else 6.dp, vertical = 4.dp)
+                .widthIn(max = if (isWideLandscape) 720.dp else 440.dp)
                 .fillMaxWidth()
                 .pointerInput(Unit) { detectTapGestures { /* shield dock surface */ } },
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -587,7 +588,8 @@ internal fun Update11TacticalDockOverlay(
     if (compactWindowMode) {
         Column(
             modifier = Modifier
-                .wrapContentSize()
+                .fillMaxWidth()
+                .wrapContentHeight()
                 .testTag("overlay_update11_dock_root"),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -776,12 +778,16 @@ private fun Update11CenterHub(
             Text(
                 text = "MEM ${telemetry.ramAvailableMb}MB",
                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp, fontWeight = FontWeight.SemiBold),
-                color = ElectricCyan
+                color = ElectricCyan,
+                maxLines = 1,
+                softWrap = false
             )
             Text(
                 text = "BAT ${telemetry.batteryPercent.coerceAtLeast(0)}%",
                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp, fontWeight = FontWeight.Bold),
-                color = CyberAmber
+                color = CyberAmber,
+                maxLines = 1,
+                softWrap = false
             )
         }
 
@@ -870,7 +876,11 @@ private fun Update11PaginatedToolSection(
                     letterSpacing = 0.7.sp,
                     fontSize = 8.5.sp
                 ),
-                color = TextSecondary
+                color = TextSecondary,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false).padding(end = 4.dp)
             )
             Box(
                 modifier = Modifier
@@ -884,7 +894,9 @@ private fun Update11PaginatedToolSection(
                 Text(
                     text = "${page + 1}/$totalPages >",
                     style = MaterialTheme.typography.labelSmall.copy(fontFamily = RajdhaniFontFamily, fontWeight = FontWeight.Bold, fontSize = 8.5.sp),
-                    color = Color.White
+                    color = Color.White,
+                    maxLines = 1,
+                    softWrap = false
                 )
             }
         }

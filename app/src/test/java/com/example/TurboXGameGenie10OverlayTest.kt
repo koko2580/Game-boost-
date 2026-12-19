@@ -160,7 +160,6 @@ class TurboXGameGenie10OverlayTest {
             }
         }
 
-        // Advance smoothly past the 440ms 3-stage opening animation
         composeTestRule.mainClock.advanceTimeBy(600L)
         composeTestRule.waitForIdle()
 
@@ -175,11 +174,15 @@ class TurboXGameGenie10OverlayTest {
         composeTestRule.onNodeWithTag("genie_gpu_badge").assertIsDisplayed()
         composeTestRule.onNodeWithTag("genie_data_panel_card").assertIsDisplayed()
 
-        // Upper crown mode rings
+        // Verify all 4 crown mode rings are visible without clipping
+        composeTestRule.onNodeWithTag("overlay_cpu_MAX_PERFORMANCE").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("overlay_cpu_ACCELERATION").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("overlay_cpu_ENERGY_SAVING").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("overlay_cpu_BALANCED").assertIsDisplayed()
+
         composeTestRule.onNodeWithTag("overlay_cpu_ACCELERATION").performClick()
         assertEquals(CpuMode.ACCELERATION, selectedCpu)
 
-        // Page 1 wing tools (photo layout + real 1.1 Dock actions)
         composeTestRule.onNodeWithTag("overlay_tool_framerate").performClick()
         composeTestRule.onNodeWithTag("overlay_tool_data_panel").performClick()
         composeTestRule.onNodeWithTag("overlay_tile_screenshot").performClick()
@@ -196,7 +199,6 @@ class TurboXGameGenie10OverlayTest {
         assertTrue(turboXToggled)
         assertTrue(ramBoosted)
 
-        // Switch to Page 2 for extended 1.1 Dock features (Cooling, Scope Zoom, etc.)
         composeTestRule.onNodeWithTag("genie_page_switch").performClick()
         composeTestRule.mainClock.advanceTimeBy(120L)
         composeTestRule.waitForIdle()
@@ -205,19 +207,16 @@ class TurboXGameGenie10OverlayTest {
         assertTrue(coolingToggled)
         assertTrue(zoomToggled)
 
-        // Voice FX drawer via Armoury A mark
         composeTestRule.onNodeWithTag("genie_armoury_mark").performClick()
         composeTestRule.mainClock.advanceTimeBy(300L)
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("overlay_voice_drawer").assertIsDisplayed()
 
-        // Quick Control / Info drawer via top crown (i) button
         composeTestRule.onNodeWithTag("genie_crown_info_btn").performClick()
         composeTestRule.mainClock.advanceTimeBy(300L)
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("genie_quick_ctrl_drawer").assertIsDisplayed()
 
-        // Collapse via top crimson chevron tab
         composeTestRule.onNodeWithTag("overlay_hide_btn").performClick()
         assertTrue(minimized)
     }

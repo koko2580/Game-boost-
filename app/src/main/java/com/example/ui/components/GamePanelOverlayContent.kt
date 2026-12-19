@@ -7,10 +7,12 @@ import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
@@ -197,7 +199,7 @@ fun GamePanelOverlayContent(
 
     if (useCompactBottomWindow) {
         val wideLayout = forceWideLandscape ?: true
-        Box(modifier = modifier.wrapContentSize()) {
+        Box(modifier = modifier.fillMaxWidth().wrapContentHeight()) {
             when (settings.gamePanelStyle) {
                 GamePanelStyle.ROG_1_2_NEW -> {
                     Rog12NewGameOverlay(

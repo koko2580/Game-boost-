@@ -8,17 +8,17 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Eco
 import androidx.compose.material.icons.rounded.Info
@@ -28,13 +28,11 @@ import androidx.compose.material.icons.rounded.SportsEsports
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -42,7 +40,6 @@ import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontStyle
@@ -56,8 +53,8 @@ import com.example.data.CpuMode
 import com.example.ui.theme.RajdhaniFontFamily
 import kotlin.math.abs
 
-internal val GenieObsidian = Color(0xF0060609)
-internal val GenieCrownFill = Color(0xE60D0B10)
+internal val GenieObsidian = Color(0xF2060609)
+internal val GenieCrownFill = Color(0xEA0D0B10)
 internal val GenieCrimson = Color(0xFFD61930)
 internal val GenieCrimsonBright = Color(0xFFFF2442)
 internal val GenieCrimsonDeep = Color(0xFF6B0B17)
@@ -66,7 +63,7 @@ internal val GenieRailTick = Color(0xFF9C1627)
 internal val GenieFlareMagenta = Color(0xFFE022D0)
 internal val GenieFlarePurple = Color(0xFF7B2BFF)
 internal val GenieBatteryGreen = Color(0xFF28DC4C)
-internal val GenieRingStroke = Color(0xB8DDE3F0)
+internal val GenieRingStroke = Color(0xC4DDE3F0)
 internal val GenieIconWhite = Color(0xFFF3F6FC)
 
 /**
@@ -85,7 +82,7 @@ internal fun GenieTopCollapseTab(
     ) {
         Canvas(
             modifier = Modifier
-                .width(96.dp)
+                .width(104.dp)
                 .height(22.dp)
         ) {
             val w = size.width
@@ -109,7 +106,6 @@ internal fun GenieTopCollapseTab(
                 end = Offset(w * 0.84f, h * 0.12f),
                 strokeWidth = 1.dp.toPx()
             )
-            // Downward crisp chevron
             val chev = Path().apply {
                 moveTo(w * 0.43f, h * 0.42f)
                 lineTo(w * 0.50f, h * 0.72f)
@@ -125,8 +121,8 @@ internal fun GenieTopCollapseTab(
 }
 
 /**
- * Upper raised trapezoidal crown console containing the active tool/info toggle pill
- * and the 4 circular ROG mode selector rings (X-Mode, Dynamic, Battery Save, Balanced).
+ * Upper raised trapezoidal crown console with pill toggle (Tools / Info) and
+ * 4 strictly circular ROG mode rings (X-Mode, Performance, Eco, Balanced).
  */
 @Composable
 internal fun GenieUpperCrownBar(
@@ -139,7 +135,7 @@ internal fun GenieUpperCrownBar(
     compact: Boolean = false,
     modifier: Modifier = Modifier
 ) {
-    val ringSize = if (compact) 34.dp else 38.dp
+    val ringSize = if (compact) 32.dp else 36.dp
     Box(
         modifier = modifier
             .height(if (compact) 46.dp else 52.dp)
@@ -148,7 +144,7 @@ internal fun GenieUpperCrownBar(
         Canvas(modifier = Modifier.fillMaxSize()) {
             val w = size.width
             val h = size.height
-            val slope = w * 0.08f
+            val slope = w * 0.065f
             val crownPath = Path().apply {
                 moveTo(slope, h * 0.08f)
                 lineTo(w - slope, h * 0.08f)
@@ -157,7 +153,6 @@ internal fun GenieUpperCrownBar(
                 close()
             }
             drawPath(crownPath, color = GenieCrownFill)
-            // Inner bevel sheen
             drawLine(
                 brush = Brush.horizontalGradient(
                     listOf(Color.Transparent, GenieCrimsonBright.copy(alpha = 0.55f), Color.Transparent)
@@ -166,7 +161,6 @@ internal fun GenieUpperCrownBar(
                 end = Offset(w - slope * 1.4f, h * 0.14f),
                 strokeWidth = 2.dp.toPx()
             )
-            // Crimson outer border
             drawPath(
                 Path().apply {
                     moveTo(0f, h)
@@ -182,11 +176,10 @@ internal fun GenieUpperCrownBar(
         Row(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = if (compact) 20.dp else 30.dp),
+                .padding(horizontal = if (compact) 16.dp else 28.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 14.dp, Alignment.CenterHorizontally)
         ) {
-            // Left dual pill toggle: Gamepad Tools vs Info / Quick Control
             Row(
                 modifier = Modifier
                     .clip(RoundedCornerShape(999.dp))
@@ -199,11 +192,10 @@ internal fun GenieUpperCrownBar(
                 Box(
                     modifier = Modifier
                         .testTag("genie_crown_tools_btn")
-                        .minimumInteractiveComponentSize()
                         .clip(RoundedCornerShape(999.dp))
                         .background(if (toolsActive) GenieCrimson else Color.Transparent)
                         .clickable { onSelectToolsTab() }
-                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                        .padding(horizontal = if (compact) 9.dp else 12.dp, vertical = 6.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
@@ -216,11 +208,10 @@ internal fun GenieUpperCrownBar(
                 Box(
                     modifier = Modifier
                         .testTag("genie_crown_info_btn")
-                        .minimumInteractiveComponentSize()
                         .clip(RoundedCornerShape(999.dp))
                         .background(if (infoDrawerOpen) GenieCrimson else Color.Transparent)
                         .clickable { onToggleInfoTab() }
-                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                        .padding(horizontal = if (compact) 9.dp else 12.dp, vertical = 6.dp),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
@@ -232,7 +223,6 @@ internal fun GenieUpperCrownBar(
                 }
             }
 
-            // 4 circular mode rings matching the reference photo
             GenieModeRingButton(
                 selected = activeCpuMode == CpuMode.MAX_PERFORMANCE,
                 size = ringSize,
@@ -286,11 +276,11 @@ private fun GenieModeRingButton(
     Box(
         modifier = Modifier
             .testTag(testTag)
-            .minimumInteractiveComponentSize()
-            .size(size)
+            .requiredSize(size)
+            .aspectRatio(1f)
             .clip(CircleShape)
             .background(
-                if (selected) Brush.radialGradient(listOf(GenieCrimson.copy(alpha = 0.55f), Color(0xCC24060B)))
+                if (selected) Brush.radialGradient(listOf(GenieCrimson.copy(alpha = 0.58f), Color(0xCC24060B)))
                 else Brush.radialGradient(listOf(Color(0x9920232D), Color(0xCC0D0E14)))
             )
             .border(
@@ -343,12 +333,12 @@ internal fun GenieChassisCanvas(
         if (w <= 4f || h <= 4f) return@Canvas
 
         val shoulderTop = h * 0.08f
-        val leftShoulderX = w * 0.135f
-        val rightShoulderX = w * 0.865f
-        val leftMidX = w * 0.015f
-        val rightMidX = w * 0.985f
+        val leftShoulderX = w * 0.11f
+        val rightShoulderX = w * 0.89f
+        val leftMidX = w * 0.01f
+        val rightMidX = w * 0.99f
         val cornerApexY = h * 0.82f
-        val bottomInsetX = w * 0.06f
+        val bottomInsetX = w * 0.045f
 
         val chassisPath = Path().apply {
             moveTo(bottomInsetX, h)
@@ -362,14 +352,13 @@ internal fun GenieChassisCanvas(
             close()
         }
 
-        // Smoked dark cockpit fill fading in after the laser sweep leads
         if (fillAlpha > 0.01f) {
             drawPath(
                 chassisPath,
                 brush = Brush.verticalGradient(
                     colorStops = arrayOf(
-                        0.0f to Color(0xD80E0C12).copy(alpha = 0.85f * fillAlpha),
-                        0.28f to GenieObsidian.copy(alpha = 0.93f * fillAlpha),
+                        0.0f to Color(0xDA0E0C12).copy(alpha = 0.88f * fillAlpha),
+                        0.28f to GenieObsidian.copy(alpha = 0.94f * fillAlpha),
                         1.0f to Color(0xFA040406).copy(alpha = 0.98f * fillAlpha)
                     )
                 )
@@ -398,8 +387,8 @@ internal fun GenieChassisCanvas(
                 }
             }
 
-            // Segmented diagonal outer rail slats (left)
-            val railW = w * 0.032f
+            // Segmented diagonal outer rail slats (left & right)
+            val railW = w * 0.028f
             val leftRailOuter = Path().apply {
                 moveTo(bottomInsetX, h)
                 lineTo(leftMidX, cornerApexY)
@@ -411,7 +400,6 @@ internal fun GenieChassisCanvas(
             }
             drawPath(leftRailOuter, GenieRailFill.copy(alpha = 0.92f * fillAlpha))
 
-            // Segmented diagonal outer rail slats (right)
             val rightRailOuter = Path().apply {
                 moveTo(w - bottomInsetX, h)
                 lineTo(rightMidX, cornerApexY)
@@ -443,27 +431,27 @@ internal fun GenieChassisCanvas(
                 )
             }
 
-            // Neon crimson → magenta → purple corner flare sweeps (signature photo detail)
+            // Neon crimson -> magenta -> purple corner flare sweeps
             if (flareProgress > 0.01f) {
-                val flareAlpha = (0.78f + boostSurge * 0.22f) * flareProgress
+                val flareAlpha = (0.80f + boostSurge * 0.20f) * flareProgress
                 drawLine(
                     brush = Brush.linearGradient(
                         colors = listOf(GenieFlarePurple.copy(alpha = flareAlpha), GenieFlareMagenta.copy(alpha = flareAlpha), GenieCrimsonBright.copy(alpha = flareAlpha * 0.8f)),
                         start = Offset(bottomInsetX, h * 0.99f),
-                        end = Offset(leftMidX + w * 0.06f, cornerApexY - h * 0.08f)
+                        end = Offset(leftMidX + w * 0.05f, cornerApexY - h * 0.08f)
                     ),
                     start = Offset(bottomInsetX * 0.95f, h * 0.99f),
                     end = Offset(leftMidX + w * 0.015f, cornerApexY),
-                    strokeWidth = (3.4f + flareProgress * 2.4f).dp.toPx(),
+                    strokeWidth = (3.4f + flareProgress * 2.2f).dp.toPx(),
                     cap = StrokeCap.Round
                 )
                 drawCircle(
                     brush = Brush.radialGradient(
-                        colors = listOf(GenieFlareMagenta.copy(alpha = 0.48f * flareAlpha), GenieFlarePurple.copy(alpha = 0.24f * flareAlpha), Color.Transparent),
+                        colors = listOf(GenieFlareMagenta.copy(alpha = 0.45f * flareAlpha), GenieFlarePurple.copy(alpha = 0.22f * flareAlpha), Color.Transparent),
                         center = Offset(leftMidX + w * 0.05f, h * 0.93f),
-                        radius = w * 0.09f
+                        radius = w * 0.085f
                     ),
-                    radius = w * 0.09f,
+                    radius = w * 0.085f,
                     center = Offset(leftMidX + w * 0.05f, h * 0.93f)
                 )
 
@@ -471,41 +459,29 @@ internal fun GenieChassisCanvas(
                     brush = Brush.linearGradient(
                         colors = listOf(GenieFlarePurple.copy(alpha = flareAlpha), GenieFlareMagenta.copy(alpha = flareAlpha), GenieCrimsonBright.copy(alpha = flareAlpha * 0.8f)),
                         start = Offset(w - bottomInsetX, h * 0.99f),
-                        end = Offset(rightMidX - w * 0.06f, cornerApexY - h * 0.08f)
+                        end = Offset(rightMidX - w * 0.05f, cornerApexY - h * 0.08f)
                     ),
                     start = Offset(w - bottomInsetX * 0.95f, h * 0.99f),
                     end = Offset(rightMidX - w * 0.015f, cornerApexY),
-                    strokeWidth = (3.4f + flareProgress * 2.4f).dp.toPx(),
+                    strokeWidth = (3.4f + flareProgress * 2.2f).dp.toPx(),
                     cap = StrokeCap.Round
                 )
                 drawCircle(
                     brush = Brush.radialGradient(
-                        colors = listOf(GenieFlareMagenta.copy(alpha = 0.48f * flareAlpha), GenieFlarePurple.copy(alpha = 0.24f * flareAlpha), Color.Transparent),
+                        colors = listOf(GenieFlareMagenta.copy(alpha = 0.45f * flareAlpha), GenieFlarePurple.copy(alpha = 0.22f * flareAlpha), Color.Transparent),
                         center = Offset(rightMidX - w * 0.05f, h * 0.93f),
-                        radius = w * 0.09f
+                        radius = w * 0.085f
                     ),
-                    radius = w * 0.09f,
+                    radius = w * 0.085f,
                     center = Offset(rightMidX - w * 0.05f, h * 0.93f)
                 )
             }
 
-            // Subtle slanted inner divider ribs framing the center core column
             val dividerColor = GenieCrimson.copy(alpha = 0.58f * fillAlpha)
-            drawLine(
-                color = dividerColor,
-                start = Offset(w * 0.365f, h * 0.22f),
-                end = Offset(w * 0.345f, h * 0.98f),
-                strokeWidth = 1.dp.toPx()
-            )
-            drawLine(
-                color = dividerColor,
-                start = Offset(w * 0.635f, h * 0.22f),
-                end = Offset(w * 0.655f, h * 0.98f),
-                strokeWidth = 1.dp.toPx()
-            )
+            drawLine(dividerColor, Offset(w * 0.365f, h * 0.22f), Offset(w * 0.345f, h * 0.98f), strokeWidth = 1.dp.toPx())
+            drawLine(dividerColor, Offset(w * 0.635f, h * 0.22f), Offset(w * 0.655f, h * 0.98f), strokeWidth = 1.dp.toPx())
         }
 
-        // Video-matched symmetric glowing red laser wireframe contour draw-in
         val wp = wireframeProgress.coerceIn(0f, 1f)
         if (wp > 0.01f) {
             val leftContour = Path().apply {
@@ -524,14 +500,8 @@ internal fun GenieChassisCanvas(
             }
             val leftSeg = Path()
             val rightSeg = Path()
-            PathMeasure().apply {
-                setPath(leftContour, false)
-                getSegment(0f, length * wp, leftSeg, true)
-            }
-            PathMeasure().apply {
-                setPath(rightContour, false)
-                getSegment(0f, length * wp, rightSeg, true)
-            }
+            PathMeasure().apply { setPath(leftContour, false); getSegment(0f, length * wp, leftSeg, true) }
+            PathMeasure().apply { setPath(rightContour, false); getSegment(0f, length * wp, rightSeg, true) }
 
             val glowAlpha = (0.32f + boostSurge * 0.40f + 0.12f * kotlin.math.sin(pulsePhase * Math.PI * 2).toFloat()).coerceIn(0.1f, 0.9f)
             drawPath(leftSeg, GenieCrimsonBright.copy(alpha = glowAlpha), style = Stroke(width = 4.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
@@ -542,9 +512,6 @@ internal fun GenieChassisCanvas(
     }
 }
 
-/**
- * Glowing arched crimson ribbon banner right at top-center displaying active mode (X-MODE).
- */
 @Composable
 internal fun GenieXModeRibbon(
     label: String,
@@ -554,7 +521,6 @@ internal fun GenieXModeRibbon(
     Box(
         modifier = modifier
             .testTag("genie_xmode_ribbon")
-            .minimumInteractiveComponentSize()
             .clickable(onClick = onClick),
         contentAlignment = Alignment.TopCenter
     ) {
@@ -600,15 +566,13 @@ internal fun GenieXModeRibbon(
                 ),
                 color = Color.White,
                 maxLines = 1,
+                softWrap = false,
                 modifier = Modifier.padding(top = 4.dp)
             )
         }
     }
 }
 
-/**
- * Green diagonal-slat battery indicator matching the reference photo status bar.
- */
 @Composable
 internal fun GenieSegmentedBatteryBar(
     percent: Int,
@@ -637,17 +601,11 @@ internal fun GenieSegmentedBatteryBar(
                 lineTo(sx, h)
                 close()
             }
-            drawPath(
-                p,
-                color = if (i < activeCount) barColor else Color(0x55757D8F)
-            )
+            drawPath(p, color = if (i < activeCount) barColor else Color(0x55757D8F))
         }
     }
 }
 
-/**
- * Wide futuristic italic GAME GENIE emblem matching the photo typography.
- */
 @Composable
 internal fun GenieBrandEmblem(
     compact: Boolean = false,
@@ -663,15 +621,16 @@ internal fun GenieBrandEmblem(
                 fontFamily = RajdhaniFontFamily,
                 fontWeight = FontWeight.Black,
                 fontStyle = FontStyle.Italic,
-                fontSize = if (compact) 16.sp else 20.sp,
+                fontSize = if (compact) 16.sp else 21.sp,
                 letterSpacing = if (compact) 1.6.sp else 2.2.sp
             ),
             color = Color.White,
-            maxLines = 1
+            maxLines = 1,
+            softWrap = false
         )
         Box(
             modifier = Modifier
-                .width(if (compact) 72.dp else 94.dp)
+                .width(if (compact) 76.dp else 104.dp)
                 .height(1.5.dp)
                 .background(
                     Brush.horizontalGradient(
@@ -682,9 +641,6 @@ internal fun GenieBrandEmblem(
     }
 }
 
-/**
- * Bottom-left Armoury/ROG geometric stylized "A" mark (opens Voice FX drawer).
- */
 @Composable
 internal fun GenieArmouryMark(
     active: Boolean,
@@ -694,39 +650,33 @@ internal fun GenieArmouryMark(
     Box(
         modifier = modifier
             .testTag("genie_armoury_mark")
-            .minimumInteractiveComponentSize()
+            .size(34.dp)
+            .clip(CircleShape)
+            .background(if (active) GenieCrimson.copy(alpha = 0.28f) else Color.Transparent)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
-        Box(
-            modifier = Modifier
-                .size(28.dp)
-                .clip(CircleShape)
-                .background(if (active) GenieCrimson.copy(alpha = 0.28f) else Color.Transparent),
-            contentAlignment = Alignment.Center
-        ) {
-            Canvas(modifier = Modifier.size(16.dp)) {
-                val w = size.width
-                val h = size.height
-                val tri = Path().apply {
-                    moveTo(w * 0.50f, h * 0.10f)
-                    lineTo(w * 0.92f, h * 0.88f)
-                    lineTo(w * 0.68f, h * 0.88f)
-                    lineTo(w * 0.50f, h * 0.50f)
-                    lineTo(w * 0.32f, h * 0.88f)
-                    lineTo(w * 0.08f, h * 0.88f)
-                    close()
-                }
-                drawPath(tri, color = if (active) GenieCrimsonBright else Color.White)
-                drawCircle(GenieCrimsonBright, radius = 1.6.dp.toPx(), center = Offset(w * 0.50f, h * 0.78f))
+        Canvas(modifier = Modifier.size(16.dp)) {
+            val w = size.width
+            val h = size.height
+            val tri = Path().apply {
+                moveTo(w * 0.50f, h * 0.10f)
+                lineTo(w * 0.92f, h * 0.88f)
+                lineTo(w * 0.68f, h * 0.88f)
+                lineTo(w * 0.50f, h * 0.50f)
+                lineTo(w * 0.32f, h * 0.88f)
+                lineTo(w * 0.08f, h * 0.88f)
+                close()
             }
+            drawPath(tri, color = if (active) GenieCrimsonBright else Color.White)
+            drawCircle(GenieCrimsonBright, radius = 1.6.dp.toPx(), center = Offset(w * 0.50f, h * 0.78f))
         }
     }
 }
 
 /**
- * Circular tool button inside the left/right 2x3 Game Genie wing grids.
- * Shows crisp white line icon, subtle crimson highlight and glowing red dot when active.
+ * Strictly circular tool button inside the left/right 2x3 Game Genie wing grids.
+ * Uses requiredSize + aspectRatio(1f) so icons NEVER squish into ovals on any screen width.
  */
 @Composable
 internal fun GenieWingToolCircle(
@@ -743,7 +693,6 @@ internal fun GenieWingToolCircle(
     Column(
         modifier = modifier
             .testTag(testTag)
-            .minimumInteractiveComponentSize()
             .clip(RoundedCornerShape(8.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 2.dp, vertical = 2.dp),
@@ -751,20 +700,21 @@ internal fun GenieWingToolCircle(
         verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
         Box(
-            modifier = Modifier.size(circleSize + 2.dp),
+            modifier = Modifier.requiredSize(circleSize + 4.dp),
             contentAlignment = Alignment.Center
         ) {
             Box(
                 modifier = Modifier
-                    .size(circleSize)
+                    .requiredSize(circleSize)
+                    .aspectRatio(1f)
                     .clip(CircleShape)
                     .background(
-                        if (active) Brush.radialGradient(listOf(GenieCrimson.copy(alpha = 0.52f), Color(0xCC1E080D)))
+                        if (active) Brush.radialGradient(listOf(GenieCrimson.copy(alpha = 0.55f), Color(0xCC1E080D)))
                         else Brush.radialGradient(listOf(Color(0x991E212B), Color(0xCC0D0E13)))
                     )
                     .border(
-                        width = if (active) 1.2.dp else 0.9.dp,
-                        color = if (active) GenieCrimsonBright else Color(0x55DCE3F0),
+                        width = if (active) 1.3.dp else 0.9.dp,
+                        color = if (active) GenieCrimsonBright else Color(0x66DCE3F0),
                         shape = CircleShape
                     ),
                 contentAlignment = Alignment.Center
@@ -778,7 +728,8 @@ internal fun GenieWingToolCircle(
                             fontSize = 9.5.sp
                         ),
                         color = Color.White,
-                        maxLines = 1
+                        maxLines = 1,
+                        softWrap = false
                     )
                 } else {
                     Icon(
@@ -803,21 +754,19 @@ internal fun GenieWingToolCircle(
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall.copy(
-                fontSize = 8.6.sp,
-                lineHeight = 9.6.sp,
+                fontSize = 9.sp,
+                lineHeight = 10.sp,
                 fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal
             ),
-            color = if (active) Color.White else Color(0xFFD6DCE8),
+            color = if (active) Color.White else Color(0xFFDCE2F0),
             textAlign = TextAlign.Center,
-            maxLines = 2,
+            maxLines = 1,
+            softWrap = false,
             overflow = TextOverflow.Ellipsis
         )
     }
 }
 
-/**
- * Corner neon CPU / GPU badge anchored on the slanted outer wings.
- */
 @Composable
 internal fun GenieCornerHardwareBadge(
     label: String,
@@ -830,10 +779,9 @@ internal fun GenieCornerHardwareBadge(
     Column(
         modifier = modifier
             .testTag(testTag)
-            .minimumInteractiveComponentSize()
             .clip(RoundedCornerShape(6.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 4.dp, vertical = 2.dp),
+            .padding(horizontal = 3.dp, vertical = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(
@@ -844,7 +792,9 @@ internal fun GenieCornerHardwareBadge(
                 fontSize = 11.sp,
                 letterSpacing = 0.8.sp
             ),
-            color = accent
+            color = accent,
+            maxLines = 1,
+            softWrap = false
         )
         Text(
             text = subtitle,
@@ -853,7 +803,8 @@ internal fun GenieCornerHardwareBadge(
                 fontWeight = FontWeight.SemiBold
             ),
             color = Color(0xFFCFD6E6),
-            maxLines = 1
+            maxLines = 1,
+            softWrap = false
         )
     }
 }

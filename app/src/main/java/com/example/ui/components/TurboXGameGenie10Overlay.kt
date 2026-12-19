@@ -31,9 +31,8 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.wrapContentSize
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -50,7 +49,6 @@ import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ColorLens
 import androidx.compose.material.icons.rounded.Crop
-import androidx.compose.material.icons.rounded.DataUsage
 import androidx.compose.material.icons.rounded.Gamepad
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Home
@@ -58,7 +56,6 @@ import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MonitorHeart
 import androidx.compose.material.icons.rounded.MyLocation
-import androidx.compose.material.icons.rounded.NetworkCheck
 import androidx.compose.material.icons.rounded.NotificationsOff
 import androidx.compose.material.icons.rounded.PhoneDisabled
 import androidx.compose.material.icons.rounded.PowerSettingsNew
@@ -78,7 +75,6 @@ import androidx.compose.material.icons.rounded.ZoomIn
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -91,6 +87,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -99,7 +96,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.CpuMode
 import com.example.data.CrosshairSlotProfile
-import com.example.data.CrosshairStyle
 import com.example.data.EqPreset
 import com.example.data.GameTurboSettings
 import com.example.data.GamingOverlayPerfUiState
@@ -124,7 +120,7 @@ import java.util.Locale
 private data class GenieToolSpec(
     val id: String,
     val label: String,
-    val icon: androidx.compose.ui.graphics.vector.ImageVector,
+    val icon: ImageVector,
     val active: Boolean,
     val testTag: String,
     val badgeText: String? = null,
@@ -133,10 +129,9 @@ private data class GenieToolSpec(
 )
 
 /**
- * Turbo X Game Genie 1.0 — Faithful ROG Game Genie bottom trapezoid console
- * with 3-stage video-matched entrance animation (laser wireframe trace ->
- * crown & X-Mode unfold with magenta/purple CPU/GPU corner flares ->
- * staggered icon materialization) and every real Turbo X 1.1 Dock feature.
+ * Turbo X Game Genie 1.0 — Spacious, non-blocking ROG Game Genie bottom trapezoid
+ * console sized cleanly for real landscape & portrait phone screens, with smooth
+ * 3-stage opening animation and every real Turbo X 1.1 Dock feature.
  */
 @Composable
 internal fun TurboXGameGenie10Overlay(
@@ -160,12 +155,11 @@ internal fun TurboXGameGenie10Overlay(
     networkRadar: NetworkRadarSnapshot = NetworkRadarSnapshot(),
     compactWindowMode: Boolean = false
 ) {
-    var toolPage by remember { mutableIntStateOf(0) } // 0 = Main 12 tools, 1 = Extended 1.1 Dock 12 tools
+    var toolPage by remember { mutableIntStateOf(0) }
     var infoDrawerOpen by remember { mutableStateOf(false) }
     var voiceDrawerOpen by remember { mutableStateOf(false) }
     var boostSurgeTick by remember { mutableIntStateOf(0) }
 
-    // Video-matched 3-stage entrance animation timeline (0f -> 1f)
     val entranceProgress = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
         entranceProgress.animateTo(
@@ -216,14 +210,14 @@ internal fun TurboXGameGenie10Overlay(
         CpuMode.BALANCED -> "BALANCED"
     }
 
-    // Complete Turbo X 1.1 Dock feature catalog across Page 0 (photo-matched layout) & Page 1 (all remaining)
+    // Concise, non-truncating labels for real phone landscape screens
     val leftPage0 = listOf(
-        GenieToolSpec("framerate", "Refresh rate", Icons.Rounded.AutoMode, settings.frameRateTarget > 60 || settings.highFpsModeEnabled, "overlay_tool_framerate", badgeText = "${settings.frameRateTarget}Hz", showRedDot = settings.frameRateTarget >= 90, onClick = callbacks.onCycleFrameRate),
-        GenieToolSpec("real_info", "Real-time info", Icons.Rounded.Info, settings.dataPanelVisible, "overlay_tool_data_panel", onClick = callbacks.onToggleDataPanel),
-        GenieToolSpec("capture", "X Capture", Icons.Rounded.Crop, false, "overlay_tile_screenshot", showRedDot = false, onClick = callbacks.onScreenshotInfo),
-        GenieToolSpec("network", "Network switch", Icons.Rounded.Wifi, telemetry.pingMs != null, "overlay_tool_ping", showRedDot = true, onClick = callbacks.onPingTest),
-        GenieToolSpec("nav_block", "Navigation block", Icons.Rounded.TouchApp, settings.edgeMistouchGuard, "overlay_tool_edge_guard", onClick = { callbacks.onToggleEdgeMistouchGuard(!settings.edgeMistouchGuard) }),
-        GenieToolSpec("no_alerts", "No alerts", Icons.Rounded.NotificationsOff, settings.notificationMuteMode, "overlay_tile_no_notif", onClick = callbacks.onToggleNoNotifications)
+        GenieToolSpec("framerate", "Refresh", Icons.Rounded.AutoMode, settings.frameRateTarget > 60 || settings.highFpsModeEnabled, "overlay_tool_framerate", badgeText = "${settings.frameRateTarget}Hz", showRedDot = settings.frameRateTarget >= 90, onClick = callbacks.onCycleFrameRate),
+        GenieToolSpec("real_info", "Info", Icons.Rounded.Info, settings.dataPanelVisible, "overlay_tool_data_panel", onClick = callbacks.onToggleDataPanel),
+        GenieToolSpec("capture", "Capture", Icons.Rounded.Crop, false, "overlay_tile_screenshot", showRedDot = false, onClick = callbacks.onScreenshotInfo),
+        GenieToolSpec("network", "Network", Icons.Rounded.Wifi, telemetry.pingMs != null, "overlay_tool_ping", showRedDot = true, onClick = callbacks.onPingTest),
+        GenieToolSpec("nav_block", "Nav Lock", Icons.Rounded.TouchApp, settings.edgeMistouchGuard, "overlay_tool_edge_guard", onClick = { callbacks.onToggleEdgeMistouchGuard(!settings.edgeMistouchGuard) }),
+        GenieToolSpec("no_alerts", "No Alert", Icons.Rounded.NotificationsOff, settings.notificationMuteMode, "overlay_tile_no_notif", onClick = callbacks.onToggleNoNotifications)
     )
     val rightPage0 = listOf(
         GenieToolSpec("voice_fx", "Voice FX", Icons.Rounded.Mic, voiceDrawerOpen || voiceState.params.enabled, "overlay_voice_fx_pill", onClick = {
@@ -234,23 +228,23 @@ internal fun TurboXGameGenie10Overlay(
             boostSurgeTick++
             callbacks.onToggleTurboX()
         }),
-        GenieToolSpec("clean", "Deep Clean", Icons.Rounded.CleaningServices, false, "overlay_tool_storage_clean", showRedDot = false, onClick = {
+        GenieToolSpec("clean", "Clean", Icons.Rounded.CleaningServices, false, "overlay_tool_storage_clean", showRedDot = false, onClick = {
             boostSurgeTick++
             (callbacks.onOneTapStorageClean ?: callbacks.onRunPreLaunchStorageClean)()
         }),
         GenieToolSpec("macro", "Macro", Icons.Rounded.Gamepad, settings.keyMapTriggerVisible, "overlay_tool_keymap", onClick = callbacks.onToggleKeyMap),
-        GenieToolSpec("edges", "Blocked touch", Icons.Rounded.Shield, settings.frameDropProtectionEnabled, "overlay_tool_drop_guard", showRedDot = settings.frameDropProtectionEnabled, onClick = {
+        GenieToolSpec("edges", "Drop Grd", Icons.Rounded.Shield, settings.frameDropProtectionEnabled, "overlay_tool_drop_guard", showRedDot = settings.frameDropProtectionEnabled, onClick = {
             (callbacks.onOneTapDropGuard ?: { callbacks.onToggleFrameDropProtection(!settings.frameDropProtectionEnabled) })()
         }),
-        GenieToolSpec("audio_pro", if (settings.eqPreset == EqPreset.OFF) "Audio Pro" else settings.eqPreset.label, Icons.Rounded.GraphicEq, settings.effectSoundEnabled, "overlay_tool_audio_pro", onClick = callbacks.onToggleEffectSound)
+        GenieToolSpec("audio_pro", if (settings.eqPreset == EqPreset.OFF) "Audio" else settings.eqPreset.label, Icons.Rounded.GraphicEq, settings.effectSoundEnabled, "overlay_tool_audio_pro", onClick = callbacks.onToggleEffectSound)
     )
 
     val leftPage1 = listOf(
-        GenieToolSpec("cooling", "Cool Boost", Icons.Rounded.AcUnit, overlayPerfState.xCoolingEngineActive, "overlay_tool_cooling", onClick = {
+        GenieToolSpec("cooling", "Cool", Icons.Rounded.AcUnit, overlayPerfState.xCoolingEngineActive, "overlay_tool_cooling", onClick = {
             (callbacks.onOneTapCooling ?: { callbacks.onToggleCoolingEngine(!overlayPerfState.xCoolingEngineActive) })()
         }),
         GenieToolSpec("esports", "Esports", Icons.Rounded.SportsEsports, settings.esportsModeEnabled, "overlay_tool_esports", onClick = { callbacks.onToggleEsportsMode(!settings.esportsModeEnabled) }),
-        GenieToolSpec("perf_boost", "Perf Boost", Icons.Rounded.Bolt, settings.performanceBoostActive, "overlay_tool_perf_boost", onClick = { callbacks.onTogglePerformanceBoost(!settings.performanceBoostActive) }),
+        GenieToolSpec("perf_boost", "Boost", Icons.Rounded.Bolt, settings.performanceBoostActive, "overlay_tool_perf_boost", onClick = { callbacks.onTogglePerformanceBoost(!settings.performanceBoostActive) }),
         GenieToolSpec("fps60", "60 FPS", Icons.Rounded.Speed, settings.fps60StableEnabled, "overlay_tool_fps60", onClick = { callbacks.onToggle60FpsStable(!settings.fps60StableEnabled) }),
         GenieToolSpec("fps_opt", "FPS Opt", Icons.Rounded.Tune, settings.fpsOptimizationTarget > 0, "overlay_tool_fps_opt", badgeText = if (settings.fpsOptimizationTarget > 0) "${settings.fpsOptimizationTarget}" else "OPT", onClick = {
             val custom = callbacks.onOneTapCycleFpsOpt
@@ -260,15 +254,15 @@ internal fun TurboXGameGenie10Overlay(
                 callbacks.onSelectFpsOptTarget(next)
             }
         }),
-        GenieToolSpec("active_hud", "ActiveHUD", Icons.Rounded.MonitorHeart, settings.activeInfoHud, "overlay_tool_active_info", onClick = callbacks.onToggleActiveInfo)
+        GenieToolSpec("active_hud", "HUD", Icons.Rounded.MonitorHeart, settings.activeInfoHud, "overlay_tool_active_info", onClick = callbacks.onToggleActiveInfo)
     )
     val rightPage1 = listOf(
-        GenieToolSpec("zoom", "Scope Zoom", Icons.Rounded.ZoomIn, settings.screenZoomEnabled, "overlay_tool_zoom", onClick = callbacks.onToggleScreenZoom),
+        GenieToolSpec("zoom", "Scope", Icons.Rounded.ZoomIn, settings.screenZoomEnabled, "overlay_tool_zoom", onClick = callbacks.onToggleScreenZoom),
         GenieToolSpec("color", settings.screenColorMode.label, Icons.Rounded.ColorLens, settings.screenColorMode != ScreenColorMode.DEFAULT, "overlay_tool_screen_color", onClick = callbacks.onCycleScreenColor),
         GenieToolSpec("dnd", "No Calls", Icons.Rounded.PhoneDisabled, settings.dndMode, "overlay_tile_dnd", onClick = callbacks.onToggleDnd),
-        GenieToolSpec("stopwatch", "Stopwatch", Icons.Rounded.Timer, isStopwatchRunning || stopwatchSeconds > 0L, "overlay_tool_stopwatch", onClick = callbacks.onToggleStopwatch),
+        GenieToolSpec("stopwatch", "Timer", Icons.Rounded.Timer, isStopwatchRunning || stopwatchSeconds > 0L, "overlay_tool_stopwatch", onClick = callbacks.onToggleStopwatch),
         GenieToolSpec("afk_dim", "AFK Dim", Icons.Rounded.Brightness2, settings.afkDimmerActive, "overlay_tile_afk_dimmer", onClick = { callbacks.onSetAfkDimmerActive(!settings.afkDimmerActive) }),
-        GenieToolSpec("fix_120hz", "120Hz Lock", Icons.Rounded.MyLocation, settings.systemRefreshLockEnabled, "overlay_tool_120hz_fix", onClick = { callbacks.onToggleSystemRefreshLock(!settings.systemRefreshLockEnabled) })
+        GenieToolSpec("fix_120hz", "120Hz", Icons.Rounded.MyLocation, settings.systemRefreshLockEnabled, "overlay_tool_120hz_fix", onClick = { callbacks.onToggleSystemRefreshLock(!settings.systemRefreshLockEnabled) })
     )
 
     val activeLeft = if (toolPage == 0) leftPage0 else leftPage1
@@ -277,7 +271,7 @@ internal fun TurboXGameGenie10Overlay(
     val genieConsole: @Composable (Modifier) -> Unit = { mod ->
         Column(
             modifier = mod
-                .safeDrawingPadding()
+                .then(if (!compactWindowMode) Modifier.safeDrawingPadding() else Modifier)
                 .widthIn(max = if (isWideLandscape) 780.dp else 440.dp)
                 .fillMaxWidth()
                 .pointerInput(Unit) { detectTapGestures { /* shield touch from falling through */ } },
@@ -300,9 +294,8 @@ internal fun TurboXGameGenie10Overlay(
                 Spacer(Modifier.height(4.dp))
             }
 
-            // Inline Info / Quick Control drawer (from crown (i) button or bottom gear icon)
             AnimatedVisibility(visible = infoDrawerOpen, enter = expandVertically(tween(200)) + fadeIn(tween(180)), exit = shrinkVertically(tween(160)) + fadeOut(tween(140))) {
-                Box(modifier = Modifier.heightIn(max = if (isWideLandscape) 140.dp else 300.dp).verticalScroll(rememberScrollState())) {
+                Box(modifier = Modifier.heightIn(max = if (isWideLandscape) 140.dp else 280.dp).verticalScroll(rememberScrollState())) {
                     GenieQuickInfoDrawer(
                         settings = settings,
                         telemetry = telemetry,
@@ -319,31 +312,27 @@ internal fun TurboXGameGenie10Overlay(
                 }
             }
 
-            // Inline Voice FX drawer (from Voice FX tool or bottom-left Armoury mark)
             AnimatedVisibility(visible = voiceDrawerOpen, enter = expandVertically(tween(200)) + fadeIn(tween(180)), exit = shrinkVertically(tween(160)) + fadeOut(tween(140))) {
                 Box(
                     modifier = Modifier
                         .padding(horizontal = 14.dp, vertical = 4.dp)
-                        .heightIn(max = if (isWideLandscape) 140.dp else 300.dp)
+                        .heightIn(max = if (isWideLandscape) 140.dp else 280.dp)
                         .verticalScroll(rememberScrollState())
                 ) {
                     VoiceOverlayPanel(voiceState, voicePresets, callbacks)
                 }
             }
 
-            // Optional floating real-time info chip right above crown when toggled
             if (settings.dataPanelVisible && !infoDrawerOpen && !voiceDrawerOpen) {
                 GenieMiniTelemetryPill(telemetry, onClose = callbacks.onToggleDataPanel)
                 Spacer(Modifier.height(2.dp))
             }
 
             if (isWideLandscape) {
-                // Signature ROG Game Genie Landscape Trapezoid Cockpit
                 Column(
                     modifier = Modifier.fillMaxWidth().testTag("overlay_genie10_root"),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    // Top crimson collapse tab with downward chevron
                     Box(
                         modifier = Modifier.graphicsLayer {
                             alpha = crownAlpha
@@ -353,7 +342,6 @@ internal fun TurboXGameGenie10Overlay(
                         GenieTopCollapseTab(onClick = { infoDrawerOpen = false; voiceDrawerOpen = false; callbacks.onMinimizeClick() })
                     }
 
-                    // Upper raised crown bar (Pill toggle + 4 mode rings)
                     GenieUpperCrownBar(
                         activeCpuMode = settings.cpuMode,
                         infoDrawerOpen = infoDrawerOpen,
@@ -362,7 +350,7 @@ internal fun TurboXGameGenie10Overlay(
                         onToggleInfoTab = { infoDrawerOpen = !infoDrawerOpen; if (infoDrawerOpen) voiceDrawerOpen = false },
                         onSelectCpuMode = { mode -> boostSurgeTick++; callbacks.onSelectCpuMode(mode) },
                         modifier = Modifier
-                            .fillMaxWidth(0.58f)
+                            .fillMaxWidth(0.64f)
                             .graphicsLayer {
                                 alpha = crownAlpha
                                 translationY = (1f - crownAlpha) * 34f
@@ -370,14 +358,11 @@ internal fun TurboXGameGenie10Overlay(
                             }
                     )
 
-                    // Lower main trapezoid wing chassis overlapping crown bottom edge seamlessly
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(164.dp)
-                            .graphicsLayer {
-                                translationY = (1f - master) * 42f
-                            }
+                            .height(158.dp)
+                            .graphicsLayer { translationY = (1f - master) * 42f }
                     ) {
                         GenieChassisCanvas(
                             wireframeProgress = wireframeProgress,
@@ -388,7 +373,6 @@ internal fun TurboXGameGenie10Overlay(
                             modifier = Modifier.fillMaxSize()
                         )
 
-                        // Center arched X-MODE crimson ribbon
                         GenieXModeRibbon(
                             label = xModeLabel,
                             onClick = {
@@ -404,24 +388,23 @@ internal fun TurboXGameGenie10Overlay(
                                 }
                         )
 
-                        // Inner content row (Left CPU Wing | Center Brand Core | Right GPU Wing)
                         Row(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(start = 26.dp, end = 26.dp, top = 22.dp, bottom = 6.dp)
+                                .padding(start = 24.dp, end = 24.dp, top = 22.dp, bottom = 6.dp)
                                 .graphicsLayer { alpha = iconProgress },
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            // Left Wing: CPU corner badge + 2x3 tool grid
-                            Box(modifier = Modifier.weight(1.16f).fillMaxSize()) {
+                            // Left Wing: CPU badge + spacious 2x3 tool circles
+                            Box(modifier = Modifier.weight(1.18f).fillMaxSize()) {
                                 Column(
-                                    modifier = Modifier.fillMaxSize().padding(start = 34.dp, end = 6.dp),
+                                    modifier = Modifier.fillMaxSize().padding(start = 38.dp, end = 4.dp),
                                     verticalArrangement = Arrangement.SpaceEvenly
                                 ) {
                                     activeLeft.chunked(3).forEach { rowTools ->
                                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                                             rowTools.forEach { t ->
-                                                GenieWingToolCircle(t.label, t.icon, t.active, t.testTag, t.badgeText, t.showRedDot, 31.dp, t.onClick, Modifier.weight(1f))
+                                                GenieWingToolCircle(t.label, t.icon, t.active, t.testTag, t.badgeText, t.showRedDot, 32.dp, t.onClick, Modifier.weight(1f))
                                             }
                                         }
                                     }
@@ -432,32 +415,30 @@ internal fun TurboXGameGenie10Overlay(
                                     accent = GenieCrimsonBright,
                                     testTag = "genie_cpu_badge",
                                     onClick = { boostSurgeTick++; callbacks.onTogglePerformanceBoost(!settings.performanceBoostActive) },
-                                    modifier = Modifier.align(Alignment.BottomStart).padding(bottom = 12.dp)
+                                    modifier = Modifier.align(Alignment.BottomStart).padding(bottom = 10.dp)
                                 )
                             }
 
-                            // Center Core Column: Time + Battery, GAME GENIE emblem, Armoury mark + Gear
+                            // Center Core Column: Status row, GAME GENIE emblem, Armoury A / Page / Settings
                             Column(
-                                modifier = Modifier.weight(0.86f).fillMaxSize().padding(top = 6.dp, bottom = 2.dp),
+                                modifier = Modifier.weight(0.84f).fillMaxSize().padding(top = 8.dp, bottom = 2.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.SpaceBetween
                             ) {
-                                // Status bar: clock + green diagonal battery + %
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(5.dp),
                                     modifier = Modifier.testTag("genie_status_row")
                                 ) {
-                                    Text(clockText, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp, fontWeight = FontWeight.Medium), color = Color(0xFFDCE2F0), maxLines = 1)
+                                    Text(clockText, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp, fontWeight = FontWeight.Medium), color = Color(0xFFDCE2F0), maxLines = 1, softWrap = false)
                                     GenieSegmentedBatteryBar(telemetry.batteryPercent)
-                                    Text("${telemetry.batteryPercent}%", style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold), color = Color(0xFFDCE2F0), maxLines = 1)
+                                    Text("${telemetry.batteryPercent}%", style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold), color = Color(0xFFDCE2F0), maxLines = 1, softWrap = false)
                                 }
 
                                 GenieBrandEmblem(compact = false)
 
-                                // Bottom control row: Armoury A (Voice FX) | Page Switch (1/2) | Settings gear (Quick Ctrl)
                                 Row(
-                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
@@ -468,59 +449,47 @@ internal fun TurboXGameGenie10Overlay(
                                             if (voiceDrawerOpen) infoDrawerOpen = false
                                         }
                                     )
-                                    Box(
+                                    Row(
                                         modifier = Modifier
                                             .testTag("genie_page_switch")
-                                            .minimumInteractiveComponentSize()
-                                            .clickable { toolPage = if (toolPage == 0) 1 else 0 },
-                                        contentAlignment = Alignment.Center
+                                            .clip(RoundedCornerShape(999.dp))
+                                            .background(Color(0xBB190A0E))
+                                            .border(0.9.dp, GenieCrimson.copy(alpha = 0.78f), RoundedCornerShape(999.dp))
+                                            .clickable { toolPage = if (toolPage == 0) 1 else 0 }
+                                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(3.dp)
                                     ) {
-                                        Row(
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(999.dp))
-                                                .background(Color(0xBB190A0E))
-                                                .border(0.8.dp, GenieCrimson.copy(alpha = 0.7f), RoundedCornerShape(999.dp))
-                                                .padding(horizontal = 9.dp, vertical = 3.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(3.dp)
-                                        ) {
-                                            Icon(Icons.Rounded.SwapHoriz, "Switch tool page", tint = GenieCrimsonBright, modifier = Modifier.size(11.dp))
-                                            Text("${toolPage + 1}/2", style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp, fontWeight = FontWeight.Bold), color = Color.White)
-                                        }
+                                        Icon(Icons.Rounded.SwapHoriz, "Switch tool page", tint = GenieCrimsonBright, modifier = Modifier.size(12.dp))
+                                        Text("${toolPage + 1}/2", style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, fontWeight = FontWeight.Bold), color = Color.White, maxLines = 1, softWrap = false)
                                     }
                                     Box(
                                         modifier = Modifier
                                             .testTag("update11_quick_control_pill")
-                                            .minimumInteractiveComponentSize()
+                                            .size(34.dp)
+                                            .clip(CircleShape)
+                                            .background(if (infoDrawerOpen) GenieCrimson.copy(alpha = 0.35f) else Color.Transparent)
                                             .clickable {
                                                 infoDrawerOpen = !infoDrawerOpen
                                                 if (infoDrawerOpen) voiceDrawerOpen = false
                                             },
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(28.dp)
-                                                .clip(CircleShape)
-                                                .background(if (infoDrawerOpen) GenieCrimson.copy(alpha = 0.35f) else Color.Transparent),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Icon(Icons.Rounded.Settings, "Quick control settings", tint = Color.White, modifier = Modifier.size(17.dp))
-                                        }
+                                        Icon(Icons.Rounded.Settings, "Quick control settings", tint = Color.White, modifier = Modifier.size(18.dp))
                                     }
                                 }
                             }
 
-                            // Right Wing: 2x3 tool grid + GPU corner badge
-                            Box(modifier = Modifier.weight(1.16f).fillMaxSize()) {
+                            // Right Wing: spacious 2x3 tool circles + GPU badge
+                            Box(modifier = Modifier.weight(1.18f).fillMaxSize()) {
                                 Column(
-                                    modifier = Modifier.fillMaxSize().padding(start = 6.dp, end = 34.dp),
+                                    modifier = Modifier.fillMaxSize().padding(start = 4.dp, end = 38.dp),
                                     verticalArrangement = Arrangement.SpaceEvenly
                                 ) {
                                     activeRight.chunked(3).forEach { rowTools ->
                                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                                             rowTools.forEach { t ->
-                                                GenieWingToolCircle(t.label, t.icon, t.active, t.testTag, t.badgeText, t.showRedDot, 31.dp, t.onClick, Modifier.weight(1f))
+                                                GenieWingToolCircle(t.label, t.icon, t.active, t.testTag, t.badgeText, t.showRedDot, 32.dp, t.onClick, Modifier.weight(1f))
                                             }
                                         }
                                     }
@@ -531,14 +500,13 @@ internal fun TurboXGameGenie10Overlay(
                                     accent = GenieCrimsonBright,
                                     testTag = "genie_gpu_badge",
                                     onClick = { boostSurgeTick++; callbacks.onBoostRam() },
-                                    modifier = Modifier.align(Alignment.BottomEnd).padding(bottom = 12.dp)
+                                    modifier = Modifier.align(Alignment.BottomEnd).padding(bottom = 10.dp)
                                 )
                             }
                         }
                     }
                 }
             } else {
-                // Clean Responsive Portrait Mode preserving the exact ROG Game Genie identity
                 GeniePortraitConsole(
                     xModeLabel = xModeLabel,
                     clockText = clockText,
@@ -565,7 +533,7 @@ internal fun TurboXGameGenie10Overlay(
     }
 
     if (compactWindowMode) {
-        Box(modifier = Modifier.wrapContentSize(), contentAlignment = Alignment.BottomCenter) {
+        Box(modifier = Modifier.fillMaxWidth().wrapContentHeight(), contentAlignment = Alignment.BottomCenter) {
             genieConsole(Modifier)
         }
     } else {
@@ -598,10 +566,10 @@ private fun GenieMiniTelemetryPill(telemetry: HardwareTelemetry, onClose: () -> 
         horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text("FPS ${telemetry.actualFps}", style = MaterialTheme.typography.labelSmall.copy(fontFamily = RajdhaniFontFamily, fontWeight = FontWeight.Bold), color = EmeraldBright)
-        Text("CPU ${telemetry.cpuFreqMHz}MHz", style = MaterialTheme.typography.labelSmall.copy(fontFamily = RajdhaniFontFamily, fontWeight = FontWeight.Bold), color = Color.White)
-        Text("RAM ${telemetry.ramUsedPercent}%", style = MaterialTheme.typography.labelSmall.copy(fontFamily = RajdhaniFontFamily, fontWeight = FontWeight.Bold), color = CyberAmber)
-        Text(String.format(Locale.US, "%.1f°C", telemetry.batteryTempCelsius), style = MaterialTheme.typography.labelSmall.copy(fontFamily = RajdhaniFontFamily, fontWeight = FontWeight.Bold), color = ElectricCyan)
+        Text("FPS ${telemetry.actualFps}", style = MaterialTheme.typography.labelSmall.copy(fontFamily = RajdhaniFontFamily, fontWeight = FontWeight.Bold), color = EmeraldBright, maxLines = 1, softWrap = false)
+        Text("CPU ${telemetry.cpuFreqMHz}MHz", style = MaterialTheme.typography.labelSmall.copy(fontFamily = RajdhaniFontFamily, fontWeight = FontWeight.Bold), color = Color.White, maxLines = 1, softWrap = false)
+        Text("RAM ${telemetry.ramUsedPercent}%", style = MaterialTheme.typography.labelSmall.copy(fontFamily = RajdhaniFontFamily, fontWeight = FontWeight.Bold), color = CyberAmber, maxLines = 1, softWrap = false)
+        Text(String.format(Locale.US, "%.1f°C", telemetry.batteryTempCelsius), style = MaterialTheme.typography.labelSmall.copy(fontFamily = RajdhaniFontFamily, fontWeight = FontWeight.Bold), color = ElectricCyan, maxLines = 1, softWrap = false)
         Icon(Icons.Rounded.Close, "Close data panel", tint = TextSecondary, modifier = Modifier.size(13.dp).clickable(onClick = onClose))
     }
 }
@@ -666,11 +634,10 @@ private fun GenieQuickInfoDrawer(
 }
 
 @Composable
-private fun GenieQuickActionIcon(icon: androidx.compose.ui.graphics.vector.ImageVector, desc: String, tag: String, onClick: () -> Unit) {
+private fun GenieQuickActionIcon(icon: ImageVector, desc: String, tag: String, onClick: () -> Unit) {
     Box(
         modifier = Modifier
             .testTag(tag)
-            .minimumInteractiveComponentSize()
             .size(28.dp)
             .clip(CircleShape)
             .background(Color(0xFF1A1216))
@@ -681,11 +648,10 @@ private fun GenieQuickActionIcon(icon: androidx.compose.ui.graphics.vector.Image
 }
 
 @Composable
-private fun GenieMiniChip(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, active: Boolean, tag: String, onClick: () -> Unit) {
+private fun GenieMiniChip(label: String, icon: ImageVector, active: Boolean, tag: String, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .testTag(tag)
-            .minimumInteractiveComponentSize()
             .clip(RoundedCornerShape(999.dp))
             .background(if (active) GenieCrimson.copy(alpha = 0.4f) else Color(0xFF1A1519))
             .border(0.9.dp, if (active) GenieCrimsonBright else CyberBorder, RoundedCornerShape(999.dp))
@@ -695,7 +661,7 @@ private fun GenieMiniChip(label: String, icon: androidx.compose.ui.graphics.vect
         horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         Icon(icon, label, tint = Color.White, modifier = Modifier.size(12.dp))
-        Text(label, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp), color = Color.White, maxLines = 1)
+        Text(label, style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp), color = Color.White, maxLines = 1, softWrap = false)
     }
 }
 
@@ -734,9 +700,9 @@ private fun GeniePortraitConsole(
             onToggleInfoTab = onToggleInfoTab,
             onSelectCpuMode = onSelectCpuMode,
             compact = true,
-            modifier = Modifier.fillMaxWidth(0.94f)
+            modifier = Modifier.fillMaxWidth(0.96f)
         )
-        Box(modifier = Modifier.fillMaxWidth().height(250.dp)) {
+        Box(modifier = Modifier.fillMaxWidth().height(256.dp)) {
             GenieChassisCanvas(wireframeProgress, chassisFillAlpha, flareProgress, pulsePhase, boostSurge, Modifier.fillMaxSize())
             GenieXModeRibbon(xModeLabel, {
                 onSelectCpuMode(CpuMode.entries[(CpuMode.entries.indexOf(settings.cpuMode) + 1) % CpuMode.entries.size])
@@ -747,9 +713,9 @@ private fun GeniePortraitConsole(
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(clockText, style = MaterialTheme.typography.labelSmall, color = Color(0xFFDCE2F0))
+                    Text(clockText, style = MaterialTheme.typography.labelSmall, color = Color(0xFFDCE2F0), maxLines = 1, softWrap = false)
                     GenieSegmentedBatteryBar(telemetry.batteryPercent)
-                    Text("${telemetry.batteryPercent}%", style = MaterialTheme.typography.labelSmall, color = Color(0xFFDCE2F0))
+                    Text("${telemetry.batteryPercent}%", style = MaterialTheme.typography.labelSmall, color = Color(0xFFDCE2F0), maxLines = 1, softWrap = false)
                 }
                 GenieBrandEmblem(compact = true)
                 activeTools.chunked(4).forEach { row ->

@@ -179,6 +179,8 @@ class GameOverlayService : Service() {
         val compactBottomDock: Boolean,
         val isWideLandscape: Boolean,
         val screenWidthPx: Int,
+        val screenHeightPx: Int,
+        val panelStyle: com.example.data.GamePanelStyle,
         val layout: ControlPanelLayout,
         val perfSignature: String
     )
@@ -829,11 +831,14 @@ class GameOverlayService : Service() {
         val compactBottomDock = isExpanded && !needsFullWindowModal
         val showModalOnControl = needsFullWindowModal || compactBottomDock
         val screenW = overlayViewportWidthPx.coerceAtLeast(resources.displayMetrics.widthPixels).coerceAtLeast(320)
+        val screenH = overlayViewportHeightPx.coerceAtLeast(resources.displayMetrics.heightPixels).coerceAtLeast(320)
         return OverlayWindowSyncKey(
             showModalOnControl = showModalOnControl,
             compactBottomDock = compactBottomDock,
             isWideLandscape = isWideLandscapeOverlay,
             screenWidthPx = screenW,
+            screenHeightPx = screenH,
+            panelStyle = settings.gamePanelStyle,
             layout = settings.controlPanelLayout,
             perfSignature = buildPerfWindowSignature(settings)
         )
@@ -846,6 +851,7 @@ class GameOverlayService : Service() {
     }
 
     private fun syncOverlayWindows() {
+        refreshViewportDimensions()
         val syncKey = buildOverlaySyncKey(latestSettings)
         if (syncKey == lastOverlaySyncKey) return
         lastOverlaySyncKey = syncKey
@@ -938,14 +944,29 @@ class GameOverlayService : Service() {
         compactBottomDock: Boolean = false
     ): WindowManager.LayoutParams {
         return if (expanded && compactBottomDock) {
+            val density = resources.displayMetrics.density.coerceAtLeast(1f)
+            val screenW = overlayViewportWidthPx
+                .coerceAtLeast(resources.displayMetrics.widthPixels)
+                .coerceAtLeast((320f * density).roundToInt())
+            val horizontalMarginPx = ((if (isWideLandscapeOverlay) 36f else 12f) * density).roundToInt()
+            val maxDockWidthDp = when (latestSettings.gamePanelStyle) {
+                com.example.data.GamePanelStyle.TURBO_X_GAME_GENIE_1_0 -> 780f
+                com.example.data.GamePanelStyle.ROG_1_2_NEW -> 740f
+                else -> 720f
+            }
+            val maxDockWidthPx = (maxDockWidthDp * density).roundToInt()
+            val targetWidthPx = (screenW - horizontalMarginPx)
+                .coerceAtMost(maxDockWidthPx)
+                .coerceAtLeast(minOf(screenW, (300f * density).roundToInt()))
             WindowManager.LayoutParams(
-                WindowManager.LayoutParams.WRAP_CONTENT,
+                targetWidthPx,
                 WindowManager.LayoutParams.WRAP_CONTENT,
                 overlayWindowType(),
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                 PixelFormat.TRANSLUCENT
             ).apply {
                 gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+                y = (4f * density).roundToInt()
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                     layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
                 }

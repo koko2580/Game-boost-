@@ -40,6 +40,7 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -223,9 +224,9 @@ internal fun Rog12NewGameOverlay(
     val dockCluster: @Composable (Modifier) -> Unit = { clusterMod ->
         Column(
             modifier = clusterMod
-                .safeDrawingPadding()
-                .padding(horizontal = if (isWideLandscape) 12.dp else 4.dp, vertical = 4.dp)
-                .widthIn(max = if (isWideLandscape) 720.dp else 456.dp)
+                .then(if (!compactWindowMode) Modifier.safeDrawingPadding() else Modifier)
+                .padding(horizontal = if (isWideLandscape) 8.dp else 4.dp, vertical = 4.dp)
+                .widthIn(max = if (isWideLandscape) 740.dp else 456.dp)
                 .fillMaxWidth()
                 .pointerInput(Unit) { detectTapGestures { /* shield touch passthrough on HUD body */ } },
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -520,7 +521,8 @@ internal fun Rog12NewGameOverlay(
     if (compactWindowMode) {
         Column(
             modifier = Modifier
-                .wrapContentSize()
+                .fillMaxWidth()
+                .wrapContentHeight()
                 .testTag("overlay_rog12_root"),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(4.dp)
