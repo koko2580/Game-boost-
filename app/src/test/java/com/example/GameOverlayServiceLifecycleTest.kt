@@ -153,14 +153,8 @@ class GameOverlayServiceLifecycleTest {
                 get(service) as? WindowManager.LayoutParams
             }
             assertNotNull(lp)
-            val density = service.resources.displayMetrics.density.coerceAtLeast(1f)
-            val screenW = service.resources.displayMetrics.widthPixels
-            val maxExpectedPx = (780f * density).toInt()
-            assertTrue("Expected explicit positive pixel width, was ${lp!!.width}", lp.width > 0)
-            assertTrue("Expected width (${lp.width}) <= screenW ($screenW)", lp.width <= screenW)
-            assertTrue("Expected width (${lp.width}) <= maxDockPx ($maxExpectedPx)", lp.width <= maxExpectedPx)
-            assertEquals(WindowManager.LayoutParams.WRAP_CONTENT, lp.height)
-            assertEquals(Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL, lp.gravity)
+            assertEquals(WindowManager.LayoutParams.MATCH_PARENT, lp!!.width)
+            assertEquals(WindowManager.LayoutParams.MATCH_PARENT, lp.height)
             assertTrue((lp.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE) != 0)
         } finally {
             controller.destroy()
@@ -169,7 +163,7 @@ class GameOverlayServiceLifecycleTest {
 
     @Test
     @Config(sdk = [36], qualifiers = "w840dp-h412dp")
-    fun `expanding compact dock in landscape uses wide explicit pixel width up to dock cap`() {
+    fun `expanding overlay in landscape uses full-screen tap-outside window`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         ShadowSettings.setCanDrawOverlays(true)
         val controller = Robolectric.buildService(GameOverlayService::class.java)
@@ -215,12 +209,9 @@ class GameOverlayServiceLifecycleTest {
                 get(service) as? WindowManager.LayoutParams
             }
             assertNotNull(lp)
-            val density = service.resources.displayMetrics.density.coerceAtLeast(1f)
-            val widthDp = lp!!.width / density
-            assertTrue("Expected spacious landscape dock width >= 680dp, was ${widthDp}dp", widthDp >= 680f)
-            assertTrue("Expected landscape dock width <= 780dp, was ${widthDp}dp", widthDp <= 780f)
-            assertEquals(WindowManager.LayoutParams.WRAP_CONTENT, lp.height)
-            assertEquals(Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL, lp.gravity)
+            assertEquals(WindowManager.LayoutParams.MATCH_PARENT, lp!!.width)
+            assertEquals(WindowManager.LayoutParams.MATCH_PARENT, lp.height)
+            assertTrue((lp.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE) != 0)
         } finally {
             controller.destroy()
         }

@@ -61,7 +61,7 @@ import com.example.voice.preset.VoicePreset
 import java.util.Locale
 
 /**
- * Compact ROG-themed inline Voice Changer drawer inside Update11TacticalDockOverlay.
+ * Compact ROG-themed inline Voice Changer drawer inside the in-game overlays.
  * Implements user-selected overlay features 1, 2, 3, 4, 5, 6, 7, 9, and 10 cleanly
  * without full-screen blocking modals.
  */

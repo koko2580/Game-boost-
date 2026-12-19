@@ -96,7 +96,7 @@ data class PerGameAutoRule(
     val autoDnd: Boolean = true,
     val targetCpuMode: CpuMode = CpuMode.ACCELERATION,
     val targetFps: Int = 120,
-    val overlayStyle: GamePanelStyle = GamePanelStyle.ROG_1_2_NEW,
+    val overlayStyle: GamePanelStyle = GamePanelStyle.TURBO_X_GAME_GENIE_1_0,
     val voicePresetId: String = "natural",
     val autoEnableVoice: Boolean = false
 ) {
@@ -119,7 +119,7 @@ data class PerGameAutoRule(
                                 autoDnd = o.optBoolean("dnd", true),
                                 targetCpuMode = runCatching { CpuMode.valueOf(o.optString("cpu")) }.getOrDefault(CpuMode.ACCELERATION),
                                 targetFps = o.optInt("fps", 120).coerceIn(60, 144),
-                                overlayStyle = runCatching { GamePanelStyle.valueOf(o.optString("panel")) }.getOrDefault(GamePanelStyle.ROG_1_2_NEW),
+                                overlayStyle = runCatching { GamePanelStyle.valueOf(o.optString("panel")) }.getOrDefault(GamePanelStyle.TURBO_X_GAME_GENIE_1_0),
                                 voicePresetId = o.optString("vc", "natural").ifBlank { "natural" },
                                 autoEnableVoice = o.optBoolean("vcOn", false)
                             )

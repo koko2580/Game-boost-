@@ -447,12 +447,16 @@ internal fun TurboXGameGenie10Overlay(
                             }
                     )
 
-                    Box(
+                    BoxWithConstraints(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(158.dp)
+                            .height(166.dp)
                             .graphicsLayer { translationY = (1f - master) * 42f }
                     ) {
+                        val safeEdgePad = (maxWidth * 0.068f).coerceAtLeast(42.dp)
+                        val wingShoulderInset = (maxWidth * 0.056f).coerceAtLeast(36.dp)
+                        val toolCircleSize = if (maxWidth >= 700.dp) 30.dp else 26.dp
+
                         GenieChassisCanvas(
                             wireframeProgress = wireframeProgress,
                             fillAlpha = chassisFillAlpha,
@@ -485,20 +489,23 @@ internal fun TurboXGameGenie10Overlay(
                         Row(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .padding(start = 24.dp, end = 24.dp, top = 22.dp, bottom = 6.dp)
+                                .padding(start = safeEdgePad, end = safeEdgePad, top = 24.dp, bottom = 10.dp)
                                 .graphicsLayer { alpha = iconProgress },
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            // Left Wing: CPU badge + smooth animated scrollable tool list
-                            Box(modifier = Modifier.weight(1.18f).fillMaxSize()) {
+                            // Left Wing: CPU badge + smooth animated scrollable tool list kept strictly inside the slanted rail
+                            Box(modifier = Modifier.weight(1.26f).fillMaxSize()) {
                                 GenieAnimatedScrollWing(
                                     tools = allLeftTools,
                                     columns = 3,
-                                    circleSize = 32.dp,
+                                    circleSize = toolCircleSize,
                                     indicatorOnEnd = true,
                                     lowRamMode = settings.lowRamOverlayMode,
                                     testTag = "genie_left_scroll_wing",
-                                    modifier = Modifier.fillMaxSize().padding(start = 40.dp, end = 2.dp)
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(start = wingShoulderInset + 4.dp, end = 4.dp)
+                                        .clip(RoundedCornerShape(8.dp))
                                 )
                                 GenieCornerHardwareBadge(
                                     label = "CPU",
@@ -508,13 +515,15 @@ internal fun TurboXGameGenie10Overlay(
                                     boostSurge = (boostSurge.value + cpuDeltaPulse.value * 0.55f).coerceAtMost(1f),
                                     testTag = "genie_cpu_badge",
                                     onClick = { boostSurgeTick++; callbacks.onTogglePerformanceBoost(!settings.performanceBoostActive) },
-                                    modifier = Modifier.align(Alignment.BottomStart).padding(bottom = 10.dp)
+                                    modifier = Modifier
+                                        .align(Alignment.BottomStart)
+                                        .padding(start = 4.dp, bottom = 4.dp)
                                 )
                             }
 
                             // Center Core Column: Status row, TURBO X emblem, Armoury A / accent bar / Settings
                             Column(
-                                modifier = Modifier.weight(0.84f).fillMaxSize().padding(top = 8.dp, bottom = 2.dp),
+                                modifier = Modifier.weight(0.84f).fillMaxSize().padding(top = 6.dp, bottom = 2.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.SpaceBetween
                             ) {
@@ -570,16 +579,19 @@ internal fun TurboXGameGenie10Overlay(
                                 }
                             }
 
-                            // Right Wing: smooth animated scrollable tool list + GPU badge
-                            Box(modifier = Modifier.weight(1.18f).fillMaxSize()) {
+                            // Right Wing: smooth animated scrollable tool list + GPU badge kept strictly inside the slanted rail
+                            Box(modifier = Modifier.weight(1.26f).fillMaxSize()) {
                                 GenieAnimatedScrollWing(
                                     tools = allRightTools,
                                     columns = 3,
-                                    circleSize = 32.dp,
+                                    circleSize = toolCircleSize,
                                     indicatorOnEnd = false,
                                     lowRamMode = settings.lowRamOverlayMode,
                                     testTag = "genie_right_scroll_wing",
-                                    modifier = Modifier.fillMaxSize().padding(start = 2.dp, end = 40.dp)
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(start = 4.dp, end = wingShoulderInset + 4.dp)
+                                        .clip(RoundedCornerShape(8.dp))
                                 )
                                 GenieCornerHardwareBadge(
                                     label = "GPU",
@@ -589,7 +601,9 @@ internal fun TurboXGameGenie10Overlay(
                                     boostSurge = (boostSurge.value + ramDeltaPulse.value * 0.55f).coerceAtMost(1f),
                                     testTag = "genie_gpu_badge",
                                     onClick = { boostSurgeTick++; callbacks.onBoostRam() },
-                                    modifier = Modifier.align(Alignment.BottomEnd).padding(bottom = 10.dp)
+                                    modifier = Modifier
+                                        .align(Alignment.BottomEnd)
+                                        .padding(end = 4.dp, bottom = 4.dp)
                                 )
                             }
                         }
@@ -991,7 +1005,7 @@ private fun GeniePortraitConsole(
                 onSelectCpuMode(CpuMode.entries[(CpuMode.entries.indexOf(settings.cpuMode) + 1) % CpuMode.entries.size])
             }, Modifier.align(Alignment.TopCenter).offset(y = (-2).dp))
             Column(
-                modifier = Modifier.fillMaxSize().padding(start = 22.dp, end = 22.dp, top = 28.dp, bottom = 10.dp),
+                modifier = Modifier.fillMaxSize().padding(start = 36.dp, end = 36.dp, top = 28.dp, bottom = 10.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
@@ -1004,11 +1018,11 @@ private fun GeniePortraitConsole(
                 GenieAnimatedScrollWing(
                     tools = allTools,
                     columns = 4,
-                    circleSize = 30.dp,
+                    circleSize = 28.dp,
                     indicatorOnEnd = true,
                     lowRamMode = lowRamMode,
                     testTag = "genie_portrait_scroll_wing",
-                    modifier = Modifier.fillMaxWidth().weight(1f)
+                    modifier = Modifier.fillMaxWidth().weight(1f).clip(RoundedCornerShape(8.dp))
                 )
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     GenieArmouryMark(voiceDrawerOpen, onToggleVoiceTab)

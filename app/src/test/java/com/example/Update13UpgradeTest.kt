@@ -133,7 +133,7 @@ class Update13UpgradeTest {
                 autoDnd = true,
                 targetCpuMode = CpuMode.MAX_PERFORMANCE,
                 targetFps = 120,
-                overlayStyle = GamePanelStyle.ROG_1_2_NEW,
+                overlayStyle = GamePanelStyle.TURBO_X_GAME_GENIE_1_0,
                 voicePresetId = "tactical_radio",
                 autoEnableVoice = true
             )
@@ -325,7 +325,7 @@ class Update13UpgradeTest {
             TurboGameXTheme {
                 GamePanelOverlayContent(
                     settings = GameTurboSettings(
-                        gamePanelStyle = GamePanelStyle.ROG_1_2_NEW,
+                        gamePanelStyle = GamePanelStyle.TURBO_X_GAME_GENIE_1_0,
                         lowRamOverlayMode = true
                     ),
                     telemetry = HardwareTelemetry(cpuFreqMHz = 2600, ramUsedPercent = 48, actualFps = 120),
@@ -384,8 +384,8 @@ class Update13UpgradeTest {
         }
         composeTestRule.waitForIdle()
 
-        // Open Voice Drawer (Slot C) and trigger #17 Soundboard clip
-        composeTestRule.onNodeWithTag("overlay_voice_fx_pill").performClick()
+        // Open Voice Drawer and trigger #17 Soundboard clip
+        composeTestRule.onNodeWithTag("genie_armoury_mark").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("overlay_voice_drawer").assertIsDisplayed()
         composeTestRule.onNodeWithTag("overlay_soundboard_strip").performScrollTo()
@@ -394,10 +394,10 @@ class Update13UpgradeTest {
         composeTestRule.waitForIdle()
         assertEquals("rush", playedSfx)
 
-        // Open Tools Drawer (Slot D) and trigger #12 Crosshair Slot 1
+        // Open Quick Control Drawer and trigger #12 Crosshair Slot 1
         composeTestRule.onNodeWithTag("update11_quick_control_pill").performClick()
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("rog12_tools_drawer").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("genie_quick_ctrl_drawer").assertIsDisplayed()
         composeTestRule.onNodeWithTag("overlay_tactical_extension_strip").performScrollTo()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("overlay_crosshair_slot_1").performScrollTo().performClick()

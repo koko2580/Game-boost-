@@ -328,12 +328,14 @@ object PluginShareCodec {
                 cpuMode = obj.optString("cpu").takeIf { it.isNotEmpty() }?.let { enumOrNull<CpuMode>(it) },
                 gamePanelStyle = obj.optString("panel").takeIf { it.isNotEmpty() }?.let { raw ->
                     when (raw) {
+                        "X_MODE_DOCK",
+                        "ROG_1_2_NEW",
                         "UPDATE_1_1_DOCK",
                         "TURBO_X_1_1",
                         "ROG_STYLE",
                         "XIAOMI_STYLE",
                         "REDMAGIC_STYLE",
-                        "GAMESPACE_COCKPIT" -> GamePanelStyle.X_MODE_DOCK
+                        "GAMESPACE_COCKPIT" -> GamePanelStyle.TURBO_X_GAME_GENIE_1_0
                         else -> enumOrNull<GamePanelStyle>(raw)
                     }
                 },

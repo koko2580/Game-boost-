@@ -36,6 +36,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -844,6 +845,7 @@ internal fun TurboXPanel10VerticalEqualizer(
     val clamped = value.coerceIn(0.05f, 1f)
     Box(
         modifier = modifier
+            .clipToBounds()
             .testTag(testTag)
             .pointerInput(Unit) {
                 detectTapGestures { offset ->
@@ -1053,6 +1055,7 @@ internal fun TurboXPanel10LeftToolCard(
     Column(
         modifier = modifier
             .fillMaxWidth()
+            .clipToBounds()
             .testTag(testTag)
             .clickable { onClick() },
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -1107,11 +1110,12 @@ internal fun TurboXPanel10LeftToolCard(
         }
         Text(
             text = label,
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp, lineHeight = 10.5.sp),
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.8.sp, lineHeight = 10.sp),
             color = Panel10TextWhite,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            textAlign = TextAlign.Center
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp)
         )
     }
 }

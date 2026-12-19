@@ -601,9 +601,8 @@ class GameTurboPreferencesRepository(private val context: Context) {
     }
 
     private fun resolveGamePanelStyle(raw: String?): GamePanelStyle = when (raw) {
-        null, "" -> GamePanelStyle.X_MODE_DOCK
-        "UPDATE_1_1_DOCK", "TURBO_X_1_1" -> GamePanelStyle.X_MODE_DOCK
-        else -> enumOrDefault(raw, GamePanelStyle.X_MODE_DOCK)
+        null, "", "X_MODE_DOCK", "ROG_1_2_NEW", "UPDATE_1_1_DOCK", "TURBO_X_1_1" -> GamePanelStyle.TURBO_X_GAME_GENIE_1_0
+        else -> enumOrDefault(raw, GamePanelStyle.TURBO_X_GAME_GENIE_1_0)
     }
 
     private inline fun <reified T : Enum<T>> enumOrDefault(raw: String?, default: T): T {

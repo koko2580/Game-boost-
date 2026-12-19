@@ -227,7 +227,7 @@ class Refresh120HzSuiteTest {
         var lockToggled: Boolean? = null
         var settingsState by mutableStateOf(
             GameTurboSettings(
-                gamePanelStyle = GamePanelStyle.X_MODE_DOCK,
+                gamePanelStyle = GamePanelStyle.TURBO_X_PANEL_1_0,
                 selectedGamePackage = "com.mobile.legends",
                 systemRefreshLockEnabled = false,
                 overlaySurfaceVoteEnabled = true,

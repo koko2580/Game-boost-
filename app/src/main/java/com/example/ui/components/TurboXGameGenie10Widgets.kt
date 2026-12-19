@@ -342,12 +342,12 @@ internal fun GenieChassisCanvas(
         if (w <= 4f || h <= 4f) return@Canvas
 
         val shoulderTop = h * 0.08f
-        val leftShoulderX = w * 0.11f
-        val rightShoulderX = w * 0.89f
+        val leftShoulderX = w * 0.095f
+        val rightShoulderX = w * 0.905f
         val leftMidX = w * 0.01f
         val rightMidX = w * 0.99f
         val cornerApexY = h * 0.82f
-        val bottomInsetX = w * 0.045f
+        val bottomInsetX = w * 0.042f
 
         val chassisPath = Path().apply {
             moveTo(bottomInsetX, h)
@@ -397,7 +397,7 @@ internal fun GenieChassisCanvas(
             }
 
             // Real-time animated full-length diagonal outer rail meters (left = CPU MHz, right = RAM %)
-            val railW = w * 0.036f
+            val railW = w * 0.028f
             val leftRailOuter = Path().apply {
                 moveTo(bottomInsetX, h)
                 lineTo(leftMidX, cornerApexY)
@@ -615,8 +615,8 @@ internal fun GenieChassisCanvas(
             }
 
             val dividerColor = GenieCrimson.copy(alpha = 0.58f * fillAlpha)
-            drawLine(dividerColor, Offset(w * 0.365f, h * 0.22f), Offset(w * 0.345f, h * 0.98f), strokeWidth = 1.dp.toPx())
-            drawLine(dividerColor, Offset(w * 0.635f, h * 0.22f), Offset(w * 0.655f, h * 0.98f), strokeWidth = 1.dp.toPx())
+            drawLine(dividerColor, Offset(w * 0.382f, h * 0.22f), Offset(w * 0.365f, h * 0.98f), strokeWidth = 1.dp.toPx())
+            drawLine(dividerColor, Offset(w * 0.618f, h * 0.22f), Offset(w * 0.635f, h * 0.98f), strokeWidth = 1.dp.toPx())
         }
 
         val wp = wireframeProgress.coerceIn(0f, 1f)
@@ -891,15 +891,16 @@ internal fun GenieWingToolCircle(
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall.copy(
-                fontSize = 9.sp,
-                lineHeight = 10.sp,
+                fontSize = 8.6.sp,
+                lineHeight = 9.5.sp,
                 fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal
             ),
             color = if (active) Color.White else Color(0xFFDCE2F0),
             textAlign = TextAlign.Center,
             maxLines = 1,
             softWrap = false,
-            overflow = TextOverflow.Ellipsis
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 1.dp)
         )
     }
 }

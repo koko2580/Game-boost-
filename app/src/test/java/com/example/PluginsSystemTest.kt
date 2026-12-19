@@ -62,7 +62,7 @@ class PluginsSystemTest {
         val original = GameTurboSettings(
             enabledPluginIds = setOf(TurboPluginId.AIM_RETICLE.id, TurboPluginId.EDGE_SHIELD.id),
             cpuMode = CpuMode.ACCELERATION,
-            gamePanelStyle = GamePanelStyle.X_MODE_DOCK,
+            gamePanelStyle = GamePanelStyle.TURBO_X_GAME_GENIE_1_0,
             crosshairStyle = CrosshairStyle.RETICLE,
             eqPreset = EqPreset.FPS_FOOTSTEPS,
             edgeMistouchGuard = true,
@@ -75,27 +75,31 @@ class PluginsSystemTest {
         assertNotNull(decoded)
         assertEquals(setOf(TurboPluginId.AIM_RETICLE.id, TurboPluginId.EDGE_SHIELD.id), decoded!!.enabledPlugins)
         assertEquals(CpuMode.ACCELERATION, decoded.cpuMode)
-        assertEquals(GamePanelStyle.X_MODE_DOCK, decoded.gamePanelStyle)
+        assertEquals(GamePanelStyle.TURBO_X_GAME_GENIE_1_0, decoded.gamePanelStyle)
         assertEquals(CrosshairStyle.RETICLE, decoded.crosshairStyle)
         assertEquals(EqPreset.FPS_FOOTSTEPS, decoded.eqPreset)
         assertEquals(true, decoded.edgeMistouchGuard)
         assertEquals(true, decoded.frameDropProtectionEnabled)
 
-        // Legacy removed styles decode safely to X_MODE_DOCK
+        // Legacy & removed styles decode safely to TURBO_X_GAME_GENIE_1_0
         assertEquals(
-            GamePanelStyle.X_MODE_DOCK,
+            GamePanelStyle.TURBO_X_GAME_GENIE_1_0,
             PluginShareCodec.importSetup("""{"panel":"ROG_STYLE"}""")?.gamePanelStyle
         )
         assertEquals(
-            GamePanelStyle.X_MODE_DOCK,
+            GamePanelStyle.TURBO_X_GAME_GENIE_1_0,
             PluginShareCodec.importSetup("""{"panel":"REDMAGIC_STYLE"}""")?.gamePanelStyle
         )
         assertEquals(
-            GamePanelStyle.X_MODE_DOCK,
+            GamePanelStyle.TURBO_X_GAME_GENIE_1_0,
             PluginShareCodec.importSetup("""{"panel":"X_MODE_DOCK"}""")?.gamePanelStyle
         )
         assertEquals(
-            GamePanelStyle.X_MODE_DOCK,
+            GamePanelStyle.TURBO_X_GAME_GENIE_1_0,
+            PluginShareCodec.importSetup("""{"panel":"ROG_1_2_NEW"}""")?.gamePanelStyle
+        )
+        assertEquals(
+            GamePanelStyle.TURBO_X_GAME_GENIE_1_0,
             PluginShareCodec.importSetup("""{"panel":"UPDATE_1_1_DOCK"}""")?.gamePanelStyle
         )
 
@@ -324,7 +328,7 @@ class PluginsSystemTest {
             TurboGameXTheme {
                 GamePanelOverlayContent(
                     settings = GameTurboSettings(
-                        gamePanelStyle = GamePanelStyle.X_MODE_DOCK,
+                        gamePanelStyle = GamePanelStyle.TURBO_X_GAME_GENIE_1_0,
                         enabledPluginIds = setOf(TurboPluginId.MOBA_TIMERS.id),
                         lowRamOverlayMode = true
                     ),

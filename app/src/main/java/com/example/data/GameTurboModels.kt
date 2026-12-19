@@ -52,10 +52,8 @@ enum class ControlPanelLayout(val title: String, val subtitle: String) {
 }
 
 enum class GamePanelStyle(val label: String, val tagline: String) {
-    X_MODE_DOCK("Turbo X 1.1 Dock", "Compact bottom HUD • 1-Tap Pro Modes & Core Tools"),
-    ROG_1_2_NEW("ROG 1.2 New", "Animated MHz & RAM cyber-wings • A/B/C/D tactical dock"),
-    TURBO_X_PANEL_1_0("Turbo X Panel 1.0", "Split chevron wings • Vortex gauges & 1.1 Dock features"),
-    TURBO_X_GAME_GENIE_1_0("Turbo X Game Genie 1.0", "Animated ROG Game Genie trapezoid HUD • 1.1 Dock features")
+    TURBO_X_PANEL_1_0("Turbo X Panel 1.0", "Split chevron wings • Vortex gauges & pro tools"),
+    TURBO_X_GAME_GENIE_1_0("Turbo X Game Genie 1.0", "Animated ROG trapezoid HUD • Live MHz & RAM rails")
 }
 
 enum class FloatingPillStyle(val label: String, val tagline: String) {
@@ -291,7 +289,7 @@ data class GameTurboSettings(
     val customWallpaperUri: String? = null,
     // Control Panel & Game Panel
     val controlPanelLayout: ControlPanelLayout = ControlPanelLayout.RIGHT_EDGE_MENU,
-    val gamePanelStyle: GamePanelStyle = GamePanelStyle.X_MODE_DOCK,
+    val gamePanelStyle: GamePanelStyle = GamePanelStyle.TURBO_X_GAME_GENIE_1_0,
     val floatingPillStyle: FloatingPillStyle = FloatingPillStyle.DYNAMIC_PILL,
     val radialOverlayWheelEnabled: Boolean = false,
     val gyroParallaxEnabled: Boolean = true,

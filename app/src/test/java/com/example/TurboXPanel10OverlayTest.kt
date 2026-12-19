@@ -47,7 +47,7 @@ class TurboXPanel10OverlayTest {
 
     @Test
     fun `settings_and_share_codec_support_turbo_x_panel_1_0`() {
-        var selectedStyle by mutableStateOf(GamePanelStyle.X_MODE_DOCK)
+        var selectedStyle by mutableStateOf(GamePanelStyle.TURBO_X_GAME_GENIE_1_0)
 
         composeTestRule.setContent {
             TurboGameXTheme {
@@ -61,8 +61,8 @@ class TurboXPanel10OverlayTest {
         }
         composeTestRule.waitForIdle()
 
-        composeTestRule.onNodeWithTag("panel_style_X_MODE_DOCK").performScrollTo().assertIsDisplayed()
-        composeTestRule.onNodeWithTag("panel_style_ROG_1_2_NEW").performScrollTo().assertIsDisplayed()
+        composeTestRule.onNodeWithTag("panel_style_X_MODE_DOCK").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("panel_style_ROG_1_2_NEW").assertDoesNotExist()
         composeTestRule.onNodeWithTag("panel_style_TURBO_X_PANEL_1_0").performScrollTo().assertIsDisplayed()
         composeTestRule.onNodeWithText("Turbo X Panel 1.0").assertIsDisplayed()
 

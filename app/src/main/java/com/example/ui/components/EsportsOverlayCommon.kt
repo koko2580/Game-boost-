@@ -565,3 +565,14 @@ private fun PluginCountdownChip(
         }
     }
 }
+
+internal data class DockToolTile(
+    val id: String,
+    val label: String,
+    val icon: ImageVector,
+    val active: Boolean,
+    val testTag: String,
+    val badgeText: String? = null,
+    val accent: Color = Color(0xFFFF1E3C),
+    val onClick: () -> Unit
+)

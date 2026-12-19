@@ -761,7 +761,7 @@ class GameOverlayService : Service() {
                             networkRadar = networkRadar,
                             activeGamePackage = activePkg,
                             activeGameLabel = activeLabel,
-                            compactWindowMode = settings.gamePanelStyle != com.example.data.GamePanelStyle.TURBO_X_PANEL_1_0,
+                            compactWindowMode = false,
                             forceWideLandscape = isWideLandscapeOverlay,
                             onModalVisibilityChanged = { hasDockChildModal = it }
                         )
@@ -966,7 +966,6 @@ class GameOverlayService : Service() {
             val horizontalMarginPx = ((if (isWideLandscapeOverlay) 36f else 12f) * density).roundToInt()
             val maxDockWidthDp = when (latestSettings.gamePanelStyle) {
                 com.example.data.GamePanelStyle.TURBO_X_GAME_GENIE_1_0 -> 780f
-                com.example.data.GamePanelStyle.ROG_1_2_NEW -> 740f
                 else -> 720f
             }
             val maxDockWidthPx = (maxDockWidthDp * density).roundToInt()

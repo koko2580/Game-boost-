@@ -267,9 +267,9 @@ internal fun TurboXPanel10Overlay(
     // Complete Turbo X 1.1 Dock feature catalog for the left column (screenshot default order on top)
     val leftAllTools = listOf(
         DockToolTile("data_panel", "Data Panel", Icons.Rounded.DataUsage, settings.dataPanelVisible, "overlay_tool_data_panel", onClick = callbacks.onToggleDataPanel),
-        DockToolTile("crosshair", "Screen Center Indicator", Icons.Rounded.MyLocation, settings.crosshairStyle != CrosshairStyle.NONE, "overlay_tool_crosshair", onClick = callbacks.onCycleCrosshair),
-        DockToolTile("color_fx", "ScreenColor", Icons.Rounded.ColorLens, settings.screenColorMode != ScreenColorMode.DEFAULT, "overlay_tool_screen_color", onClick = callbacks.onCycleScreenColor),
-        DockToolTile("scope_zoom", "Screen Zoom Tool", Icons.Rounded.ZoomIn, settings.screenZoomEnabled, "overlay_tool_zoom", onClick = callbacks.onToggleScreenZoom),
+        DockToolTile("crosshair", "Crosshair", Icons.Rounded.MyLocation, settings.crosshairStyle != CrosshairStyle.NONE, "overlay_tool_crosshair", onClick = callbacks.onCycleCrosshair),
+        DockToolTile("color_fx", "Color FX", Icons.Rounded.ColorLens, settings.screenColorMode != ScreenColorMode.DEFAULT, "overlay_tool_screen_color", onClick = callbacks.onCycleScreenColor),
+        DockToolTile("scope_zoom", "Zoom Tool", Icons.Rounded.ZoomIn, settings.screenZoomEnabled, "overlay_tool_zoom", onClick = callbacks.onToggleScreenZoom),
         DockToolTile("voice_fx", "Voice FX", Icons.Rounded.Mic, voiceDrawerOpen || voiceState.params.enabled, "overlay_voice_fx_pill", onClick = {
             voiceDrawerOpen = !voiceDrawerOpen
             if (voiceDrawerOpen) { quickControlOpen = false; crosshairPickerOpen = false }
@@ -402,7 +402,7 @@ internal fun TurboXPanel10Overlay(
             modifier = Modifier
                 .align(Alignment.TopStart)
                 .fillMaxHeight()
-                .fillMaxWidth(0.325f)
+                .fillMaxWidth(0.335f)
                 .safeDrawingPadding()
                 .padding(start = 8.dp, top = 6.dp, bottom = 6.dp, end = 12.dp)
         ) {
@@ -434,12 +434,12 @@ internal fun TurboXPanel10Overlay(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // Outer Left Tool Strip (List / Grid toggle + screenshot cards + 1.1 Dock tools)
+                // Outer Left Tool Strip (List / Grid toggle + screenshot cards + core tools)
                 Column(
                     modifier = Modifier
-                        .weight(0.45f)
+                        .weight(0.47f)
                         .fillMaxHeight(),
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
@@ -524,7 +524,7 @@ internal fun TurboXPanel10Overlay(
                 // Inner Left: CPU Vortex + Hex Mode Selector + Tapered Brightness Equalizer
                 Column(
                     modifier = Modifier
-                        .weight(0.55f)
+                        .weight(0.53f)
                         .fillMaxHeight()
                         .padding(top = 4.dp, end = 6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
@@ -587,10 +587,10 @@ internal fun TurboXPanel10Overlay(
                         testTag = "panel10_brightness_eq",
                         onValueChange = callbacks.onBrightnessChange,
                         modifier = Modifier
-                            .fillMaxWidth(0.72f)
-                            .height(104.dp)
-                            .align(Alignment.Start)
-                            .padding(start = 2.dp, bottom = 2.dp)
+                            .fillMaxWidth(0.66f)
+                            .height(86.dp)
+                            .align(Alignment.CenterHorizontally)
+                            .padding(start = 4.dp, end = 4.dp, bottom = 4.dp)
                     )
                 }
             }
@@ -601,7 +601,7 @@ internal fun TurboXPanel10Overlay(
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .fillMaxHeight()
-                .fillMaxWidth(0.325f)
+                .fillMaxWidth(0.335f)
                 .safeDrawingPadding()
                 .padding(end = 8.dp, top = 6.dp, bottom = 6.dp, start = 12.dp)
         ) {
@@ -629,12 +629,12 @@ internal fun TurboXPanel10Overlay(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 // Inner Right: RAM Vortex + Hex Mode Selector + Tapered Volume Equalizer
                 Column(
                     modifier = Modifier
-                        .weight(0.55f)
+                        .weight(0.53f)
                         .fillMaxHeight()
                         .padding(top = 4.dp, start = 6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
@@ -695,17 +695,17 @@ internal fun TurboXPanel10Overlay(
                         testTag = "panel10_volume_eq",
                         onValueChange = callbacks.onVolumeChange,
                         modifier = Modifier
-                            .fillMaxWidth(0.72f)
-                            .height(104.dp)
-                            .align(Alignment.End)
-                            .padding(end = 2.dp, bottom = 2.dp)
+                            .fillMaxWidth(0.66f)
+                            .height(86.dp)
+                            .align(Alignment.CenterHorizontally)
+                            .padding(start = 4.dp, end = 4.dp, bottom = 4.dp)
                     )
                 }
 
-                // Outer Right 2-Column Square Tool Matrix (Screenshot Rows 1..5 exact)
+                // Outer Right 2-Column Square Tool Matrix
                 Column(
                     modifier = Modifier
-                        .weight(0.45f)
+                        .weight(0.47f)
                         .fillMaxHeight()
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(6.dp)

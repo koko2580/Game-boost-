@@ -524,7 +524,7 @@ fun Update13RulesAndTimersTab(
                             onClick = { onUpsertRule(currentRule.copy(overlayStyle = panel)) },
                             modifier = Modifier.minimumInteractiveComponentSize()
                         ) {
-                            Text(if (panel == GamePanelStyle.ROG_1_2_NEW) "ROG 1.2" else "Dock", color = if (sel) ElectricCyan else TextSecondary)
+                            Text(if (panel == GamePanelStyle.TURBO_X_PANEL_1_0) "Panel 1.0" else "Turbo X", color = if (sel) ElectricCyan else TextSecondary)
                         }
                     }
                 }

@@ -324,7 +324,7 @@ class GamingOverlayPerfTest {
     fun `landscape overlay executes all 1-tap performance features directly in Update 1_1 dock`() {
         var currentSettings by mutableStateOf(
             GameTurboSettings(
-                gamePanelStyle = GamePanelStyle.X_MODE_DOCK,
+                gamePanelStyle = GamePanelStyle.TURBO_X_GAME_GENIE_1_0,
                 lowRamOverlayMode = true,
                 frameRateTarget = 60
             )

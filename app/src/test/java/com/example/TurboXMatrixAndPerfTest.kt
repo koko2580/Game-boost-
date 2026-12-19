@@ -344,8 +344,10 @@ class TurboXMatrixAndPerfTest {
         composeTestRule.onNodeWithTag("settings_cat_GAME_PANEL").performClick()
         composeTestRule.waitForIdle()
 
-        composeTestRule.onNodeWithTag("panel_style_X_MODE_DOCK").performScrollTo().assertIsDisplayed().performClick()
-        assertEquals(GamePanelStyle.X_MODE_DOCK, latestSettings.gamePanelStyle)
+        composeTestRule.onNodeWithTag("panel_style_TURBO_X_GAME_GENIE_1_0").performScrollTo().assertIsDisplayed().performClick()
+        assertEquals(GamePanelStyle.TURBO_X_GAME_GENIE_1_0, latestSettings.gamePanelStyle)
+        assertEquals(0, composeTestRule.onAllNodesWithTag("panel_style_X_MODE_DOCK").fetchSemanticsNodes().size)
+        assertEquals(0, composeTestRule.onAllNodesWithTag("panel_style_ROG_1_2_NEW").fetchSemanticsNodes().size)
         assertEquals(0, composeTestRule.onAllNodesWithTag("panel_style_ROG_STYLE").fetchSemanticsNodes().size)
         assertEquals(0, composeTestRule.onAllNodesWithTag("panel_style_XIAOMI_STYLE").fetchSemanticsNodes().size)
         assertEquals(0, composeTestRule.onAllNodesWithTag("panel_style_REDMAGIC_STYLE").fetchSemanticsNodes().size)
@@ -366,7 +368,7 @@ class TurboXMatrixAndPerfTest {
             TurboGameXTheme {
                 GamePanelOverlayContent(
                     settings = GameTurboSettings(
-                        gamePanelStyle = GamePanelStyle.X_MODE_DOCK,
+                        gamePanelStyle = GamePanelStyle.TURBO_X_GAME_GENIE_1_0,
                         cpuMode = CpuMode.BALANCED,
                         frameRateTarget = 120,
                         lowRamOverlayMode = true
@@ -437,7 +439,7 @@ class TurboXMatrixAndPerfTest {
             TurboGameXTheme {
                 GamePanelOverlayContent(
                     settings = GameTurboSettings(
-                        gamePanelStyle = GamePanelStyle.X_MODE_DOCK,
+                        gamePanelStyle = GamePanelStyle.TURBO_X_GAME_GENIE_1_0,
                         lowRamOverlayMode = true
                     ),
                     telemetry = HardwareTelemetry(
@@ -582,7 +584,7 @@ class TurboXMatrixAndPerfTest {
             TurboGameXTheme {
                 GamePanelOverlayContent(
                     settings = GameTurboSettings(
-                        gamePanelStyle = GamePanelStyle.X_MODE_DOCK,
+                        gamePanelStyle = GamePanelStyle.TURBO_X_GAME_GENIE_1_0,
                         lowRamOverlayMode = true
                     ),
                     telemetry = HardwareTelemetry(actualFps = 120, cpuFreqMHz = 2900, ramUsedPercent = 42),
@@ -886,7 +888,7 @@ class TurboXMatrixAndPerfTest {
         composeTestRule.setContent {
             TurboGameXTheme {
                 GamePanelOverlayContent(
-                    settings = GameTurboSettings(gamePanelStyle = GamePanelStyle.X_MODE_DOCK, lowRamOverlayMode = true),
+                    settings = GameTurboSettings(gamePanelStyle = GamePanelStyle.TURBO_X_GAME_GENIE_1_0, lowRamOverlayMode = true),
                     telemetry = HardwareTelemetry(actualFps = 120, cpuFreqMHz = 2800, ramUsedPercent = 40),
                     brightnessFraction = 0.7f,
                     volumeFraction = 0.7f,
@@ -1299,7 +1301,7 @@ class TurboXMatrixAndPerfTest {
             TurboGameXTheme {
                 GamePanelOverlayContent(
                     settings = GameTurboSettings(
-                        gamePanelStyle = GamePanelStyle.X_MODE_DOCK,
+                        gamePanelStyle = GamePanelStyle.TURBO_X_GAME_GENIE_1_0,
                         lowRamOverlayMode = true
                     ),
                     telemetry = HardwareTelemetry(actualFps = 120, cpuFreqMHz = 2850, ramUsedPercent = 42),
@@ -1941,7 +1943,7 @@ class TurboXMatrixAndPerfTest {
             TurboGameXTheme {
                 GamePanelOverlayContent(
                     settings = GameTurboSettings(
-                        gamePanelStyle = GamePanelStyle.X_MODE_DOCK,
+                        gamePanelStyle = GamePanelStyle.TURBO_X_GAME_GENIE_1_0,
                         cpuMode = CpuMode.BALANCED,
                         frameRateTarget = 120,
                         lowRamOverlayMode = true
@@ -2050,7 +2052,7 @@ class TurboXMatrixAndPerfTest {
             TurboGameXTheme {
                 GamePanelOverlayContent(
                     settings = GameTurboSettings(
-                        gamePanelStyle = GamePanelStyle.X_MODE_DOCK,
+                        gamePanelStyle = GamePanelStyle.TURBO_X_GAME_GENIE_1_0,
                         cpuMode = CpuMode.ACCELERATION,
                         frameRateTarget = 60,
                         lowRamOverlayMode = true
@@ -2095,7 +2097,7 @@ class TurboXMatrixAndPerfTest {
         val modalVisibleStates = mutableListOf<Boolean>()
         var settingsState by mutableStateOf(
             GameTurboSettings(
-                gamePanelStyle = GamePanelStyle.X_MODE_DOCK,
+                gamePanelStyle = GamePanelStyle.TURBO_X_GAME_GENIE_1_0,
                 cpuMode = CpuMode.BALANCED,
                 frameRateTarget = 120,
                 lowRamOverlayMode = true,
