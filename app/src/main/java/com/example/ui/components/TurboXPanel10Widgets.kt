@@ -46,6 +46,8 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
@@ -57,6 +59,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.theme.RajdhaniFontFamily
 import kotlin.math.PI
+import kotlin.math.cos
 import kotlin.math.sin
 
 internal val Panel10Crimson = Color(0xFFD90018)
@@ -340,74 +343,223 @@ internal fun TurboXPanel10VortexGauge(
     rotationPhase: Float,
     surgeBoost: Float,
     testTag: String,
+    lowRamMode: Boolean = false,
     modifier: Modifier = Modifier
 ) {
+    val clampedFill = fillRatio.coerceIn(0.08f, 1f)
     Column(
         modifier = modifier.testTag(testTag),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(0.dp)
     ) {
-        Text(
-            text = valueText,
-            style = MaterialTheme.typography.headlineMedium.copy(
-                fontFamily = RajdhaniFontFamily,
-                fontWeight = FontWeight.Medium,
-                fontSize = 27.sp,
-                lineHeight = 26.sp,
-                letterSpacing = 0.5.sp
-            ),
-            color = Panel10TextWhite,
-            maxLines = 1
-        )
-        if (!unitText.isNullOrBlank()) {
-            Text(
-                text = unitText,
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontFamily = RajdhaniFontFamily,
-                    fontWeight = FontWeight.Medium,
-                    fontSize = 10.sp,
-                    lineHeight = 10.sp
-                ),
-                color = Panel10TextSub
-            )
-        } else {
-            Spacer(modifier = Modifier.height(6.dp))
+        // Real-time animated semicircular arc gauge framing the MHz / RAM readout
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(62.dp)
+                .graphicsLayer {
+                    val pop = 1f + surgeBoost * 0.065f
+                    scaleX = pop
+                    scaleY = pop
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val cx = size.width * 0.5f
+                val cy = size.height * 0.60f
+                val radius = (minOf(size.width * 0.42f, size.height * 0.52f)).coerceAtLeast(20.dp.toPx())
+                val startDeg = 160f
+                val totalSweep = 220f
+                val activeSweep = totalSweep * clampedFill
+                val pulseWave = if (lowRamMode) 0.5f else (sin(rotationPhase * 2f * PI).toFloat() * 0.5f + 0.5f)
+                val arcAccent = lerp(Panel10CrimsonBright, Color(0xFFFFA857), ((clampedFill - 0.55f) / 0.45f).coerceIn(0f, 0.55f) + surgeBoost * 0.25f)
+
+                // Soft breathing halo right behind the live MHz / RAM digits
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            arcAccent.copy(alpha = (0.20f + clampedFill * 0.16f + pulseWave * 0.08f + surgeBoost * 0.24f).coerceAtMost(0.55f)),
+                            Panel10Crimson.copy(alpha = 0.08f),
+                            Color.Transparent
+                        ),
+                        center = Offset(cx, cy - 2.dp.toPx()),
+                        radius = radius * 1.18f
+                    ),
+                    radius = radius * 1.18f,
+                    center = Offset(cx, cy - 2.dp.toPx())
+                )
+
+                // Subtle outer calibration ticks around the arc perimeter
+                val tickCount = 11
+                val tickOuter = radius + 5.2.dp.toPx()
+                val tickInner = radius + 2.4.dp.toPx()
+                for (i in 0 until tickCount) {
+                    val frac = i.toFloat() / (tickCount - 1)
+                    val angleRad = Math.toRadians((startDeg + frac * totalSweep).toDouble())
+                    val lit = frac <= clampedFill + 0.02f
+                    val cosA = cos(angleRad).toFloat()
+                    val sinA = sin(angleRad).toFloat()
+                    drawLine(
+                        color = if (lit) {
+                            arcAccent.copy(alpha = (0.62f + pulseWave * 0.30f + surgeBoost * 0.2f).coerceIn(0f, 1f))
+                        } else {
+                            Color(0x44FFFFFF)
+                        },
+                        start = Offset(cx + tickInner * cosA, cy + tickInner * sinA),
+                        end = Offset(cx + tickOuter * cosA, cy + tickOuter * sinA),
+                        strokeWidth = if (i % 5 == 0) 1.7.dp.toPx() else 1.1.dp.toPx(),
+                        cap = StrokeCap.Round
+                    )
+                }
+
+                val arcTopLeft = Offset(cx - radius, cy - radius)
+                val arcSize = Size(radius * 2f, radius * 2f)
+
+                // Dim background rail track
+                drawArc(
+                    color = Color(0xFF3A1016),
+                    startAngle = startDeg,
+                    sweepAngle = totalSweep,
+                    useCenter = false,
+                    topLeft = arcTopLeft,
+                    size = arcSize,
+                    style = Stroke(width = 3.2.dp.toPx(), cap = StrokeCap.Round)
+                )
+
+                // Outer glowing bloom arc
+                drawArc(
+                    color = arcAccent.copy(alpha = (0.28f + pulseWave * 0.16f + surgeBoost * 0.30f).coerceAtMost(0.75f)),
+                    startAngle = startDeg,
+                    sweepAngle = activeSweep,
+                    useCenter = false,
+                    topLeft = arcTopLeft,
+                    size = arcSize,
+                    style = Stroke(width = 6.2.dp.toPx(), cap = StrokeCap.Round)
+                )
+
+                // Core bright live arc sweep
+                drawArc(
+                    brush = Brush.sweepGradient(
+                        colorStops = arrayOf(
+                            0.0f to Panel10Crimson,
+                            0.45f to Panel10CrimsonBright,
+                            0.85f to arcAccent,
+                            1.0f to Color(0xFFFFE5E9)
+                        ),
+                        center = Offset(cx, cy)
+                    ),
+                    startAngle = startDeg,
+                    sweepAngle = activeSweep,
+                    useCenter = false,
+                    topLeft = arcTopLeft,
+                    size = arcSize,
+                    style = Stroke(width = 2.6.dp.toPx(), cap = StrokeCap.Round)
+                )
+
+                // Live endpoint beacon + traveling energy comet along the active arc
+                val tipAngleRad = Math.toRadians((startDeg + activeSweep).toDouble())
+                val tipOffset = Offset(
+                    cx + radius * cos(tipAngleRad).toFloat(),
+                    cy + radius * sin(tipAngleRad).toFloat()
+                )
+                drawCircle(
+                    color = arcAccent.copy(alpha = 0.42f + pulseWave * 0.25f),
+                    radius = (4.8f + pulseWave * 2.0f + surgeBoost * 3.0f).dp.toPx(),
+                    center = tipOffset
+                )
+                drawCircle(
+                    color = Color(0xFFFFF2F4),
+                    radius = 2.2.dp.toPx(),
+                    center = tipOffset
+                )
+
+                if (!lowRamMode && activeSweep > 16f) {
+                    val cometStart = startDeg + ((rotationPhase * totalSweep * 1.4f) % activeSweep)
+                    val cometSweep = (28f).coerceAtMost(startDeg + activeSweep - cometStart).coerceAtLeast(8f)
+                    drawArc(
+                        color = Color(0xFFFFE3E8).copy(alpha = 0.88f),
+                        startAngle = cometStart,
+                        sweepAngle = cometSweep,
+                        useCenter = false,
+                        topLeft = arcTopLeft,
+                        size = arcSize,
+                        style = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round)
+                    )
+                }
+            }
+
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(0.dp),
+                modifier = Modifier.padding(top = 6.dp)
+            ) {
+                Text(
+                    text = valueText,
+                    style = MaterialTheme.typography.headlineMedium.copy(
+                        fontFamily = RajdhaniFontFamily,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 25.sp,
+                        lineHeight = 24.sp,
+                        letterSpacing = 0.4.sp
+                    ),
+                    color = Panel10TextWhite,
+                    maxLines = 1,
+                    softWrap = false
+                )
+                if (!unitText.isNullOrBlank()) {
+                    Text(
+                        text = unitText,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontFamily = RajdhaniFontFamily,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 9.5.sp,
+                            lineHeight = 10.sp,
+                            letterSpacing = 0.5.sp
+                        ),
+                        color = Panel10TextSub,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                } else {
+                    Spacer(modifier = Modifier.height(2.dp))
+                }
+            }
         }
 
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(66.dp),
+                .height(60.dp),
             contentAlignment = Alignment.Center
         ) {
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val cx = size.width * 0.5f
-                val cy = size.height * 0.40f
+                val cy = size.height * 0.38f
                 val maxRx = (size.width * 0.46f).coerceAtMost(72.dp.toPx())
-                val maxRy = (size.height * 0.28f).coerceAtMost(20.dp.toPx())
-                val intensity = (0.72f + 0.28f * fillRatio + surgeBoost * 0.35f).coerceIn(0.6f, 1.3f)
+                val maxRy = (size.height * 0.28f).coerceAtMost(19.dp.toPx())
+                val intensity = (0.72f + 0.36f * clampedFill + surgeBoost * 0.42f).coerceIn(0.6f, 1.45f)
 
                 // Soft atmospheric crimson glow pool
                 drawOval(
                     brush = Brush.radialGradient(
-                        colors = listOf(Panel10CrimsonBright.copy(alpha = (0.34f * intensity).coerceAtMost(0.6f)), Color.Transparent),
+                        colors = listOf(Panel10CrimsonBright.copy(alpha = (0.34f * intensity).coerceAtMost(0.65f)), Color.Transparent),
                         center = Offset(cx, cy),
-                        radius = maxRx * 1.15f
+                        radius = maxRx * 1.18f
                     ),
-                    topLeft = Offset(cx - maxRx * 1.15f, cy - maxRy * 1.8f),
-                    size = Size(maxRx * 2.3f, maxRy * 3.6f)
+                    topLeft = Offset(cx - maxRx * 1.18f, cy - maxRy * 1.85f),
+                    size = Size(maxRx * 2.36f, maxRy * 3.7f)
                 )
 
-                // Concentric tilted tornado / vortex rings
+                // Concentric tilted tornado / vortex rings driven by live fillRatio
                 val rings = 5
                 for (i in 0 until rings) {
                     val f = 1f - i * 0.16f
                     val rx = maxRx * f
                     val ry = maxRy * (0.42f + (1f - f) * 0.45f + f * 0.48f)
-                    val ringY = cy + i * 2.4.dp.toPx()
+                    val ringY = cy + i * 2.3.dp.toPx()
                     val strokeW = (if (i == 0) 3.4f else if (i == 1) 2.2f else 1.2f).dp.toPx()
-                    val alpha = (if (i == 0) 0.96f else 0.85f - i * 0.12f).coerceIn(0.25f, 1f)
-                    val angleOffset = (rotationPhase * 360f + i * 52f) % 360f
+                    val alpha = ((if (i == 0) 0.96f else 0.85f - i * 0.12f) * (0.78f + clampedFill * 0.26f)).coerceIn(0.25f, 1f)
+                    val angleOffset = (rotationPhase * 360f * (1f + clampedFill * 0.4f) + i * 52f) % 360f
 
                     drawOval(
                         color = Panel10Crimson.copy(alpha = alpha * 0.42f),
@@ -418,7 +570,7 @@ internal fun TurboXPanel10VortexGauge(
                     drawArc(
                         color = if (i % 2 == 0) Panel10CrimsonBright.copy(alpha = alpha) else Panel10Crimson.copy(alpha = alpha),
                         startAngle = angleOffset,
-                        sweepAngle = 215f + fillRatio * 65f,
+                        sweepAngle = 210f + clampedFill * 95f,
                         useCenter = false,
                         topLeft = Offset(cx - rx, ringY - ry),
                         size = Size(rx * 2f, ry * 2f),
@@ -427,15 +579,15 @@ internal fun TurboXPanel10VortexGauge(
                 }
 
                 // Bright rising swirl filament accent above center
-                val swirlAngle = rotationPhase * 2f * PI.toFloat()
+                val swirlAngle = rotationPhase * 2f * PI.toFloat() * (1f + clampedFill * 0.35f)
                 val swirlRx = maxRx * 0.56f
                 val swirlRy = maxRy * 0.65f
                 drawArc(
-                    color = Panel10CrimsonBright.copy(alpha = 0.9f),
+                    color = lerp(Panel10CrimsonBright, Color(0xFFFFD8DE), surgeBoost * 0.5f).copy(alpha = 0.92f),
                     startAngle = (swirlAngle * 57.3f) % 360f,
-                    sweepAngle = 140f,
+                    sweepAngle = 120f + clampedFill * 60f,
                     useCenter = false,
-                    topLeft = Offset(cx - swirlRx, cy - swirlRy - 5.dp.toPx()),
+                    topLeft = Offset(cx - swirlRx, cy - swirlRy - 4.5.dp.toPx()),
                     size = Size(swirlRx * 2f, swirlRy * 2f),
                     style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round)
                 )
@@ -470,7 +622,7 @@ internal fun TurboXPanel10VortexGauge(
                 color = Panel10CrimsonBright,
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(bottom = 6.dp)
+                    .padding(bottom = 5.dp)
             )
         }
     }

@@ -7,6 +7,7 @@ import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -186,16 +187,23 @@ internal fun TurboXPanel10Overlay(
         0.18f
     }
 
-    val mhzTarget = (telemetry.cpuFreqMHz.coerceAtLeast(400) / 3400f).coerceIn(0.18f, 1f)
-    val ramTarget = (telemetry.ramUsedPercent.coerceIn(5, 100) / 100f).coerceIn(0.15f, 1f)
-    val animatedMhzRatio by animateFloatAsState(mhzTarget, tween(320), label = "p10_mhz")
-    val animatedRamRatio by animateFloatAsState(ramTarget, tween(320), label = "p10_ram")
+    val rawCpuMhz = if (telemetry.cpuFreqMHz <= 0) 1457 else telemetry.cpuFreqMHz
+    val rawRamPct = telemetry.ramUsedPercent.coerceIn(0, 100)
+    val mhzTarget = (rawCpuMhz.coerceAtLeast(400) / 3400f).coerceIn(0.18f, 1f)
+    val ramTarget = (rawRamPct.coerceAtLeast(5) / 100f).coerceIn(0.15f, 1f)
+    val animDuration = if (settings.lowRamOverlayMode) 120 else 440
+    val animatedMhzRatio by animateFloatAsState(mhzTarget, tween(animDuration, easing = FastOutSlowInEasing), label = "p10_mhz")
+    val animatedRamRatio by animateFloatAsState(ramTarget, tween(animDuration, easing = FastOutSlowInEasing), label = "p10_ram")
+    val animatedCpuMhz by animateIntAsState(rawCpuMhz, tween(animDuration, easing = FastOutSlowInEasing), label = "p10_cpu_mhz_int")
+    val animatedCpuGhz by animateFloatAsState(rawCpuMhz / 1000f, tween(animDuration, easing = FastOutSlowInEasing), label = "p10_cpu_ghz_float")
+    val animatedRamPct by animateIntAsState(rawRamPct, tween(animDuration, easing = FastOutSlowInEasing), label = "p10_ram_pct_int")
 
-    val cpuValueText = when {
-        telemetry.cpuFreqMHz <= 0 -> "1457"
-        settings.cpuUnitFormat == CpuUnitFormat.GHZ -> String.format(Locale.US, "%.2f", telemetry.cpuFreqMHz / 1000f)
-        else -> "${telemetry.cpuFreqMHz}"
+    val cpuValueText = if (settings.cpuUnitFormat == CpuUnitFormat.GHZ) {
+        String.format(Locale.US, "%.2f", animatedCpuGhz)
+    } else {
+        "$animatedCpuMhz"
     }
+    val ramValueText = "${animatedRamPct}%"
     val cpuUnitText = if (settings.cpuUnitFormat == CpuUnitFormat.GHZ) "GHz" else "MHz"
     val cpuModeLabel = when (settings.cpuMode) {
         CpuMode.BALANCED -> "Normal Mode"
@@ -298,6 +306,7 @@ internal fun TurboXPanel10Overlay(
                 telemetry = telemetry,
                 cpuValueText = cpuValueText,
                 cpuUnitText = cpuUnitText,
+                ramValueText = ramValueText,
                 cpuModeLabel = cpuModeLabel,
                 ramModeLabel = ramModeLabel,
                 mhzRatio = animatedMhzRatio,
@@ -464,6 +473,7 @@ internal fun TurboXPanel10Overlay(
                         rotationPhase = vortexPhase,
                         surgeBoost = surgeAnim.value,
                         testTag = "panel10_cpu_vortex",
+                        lowRamMode = settings.lowRamOverlayMode,
                         modifier = Modifier.fillMaxWidth()
                     )
 
@@ -557,13 +567,14 @@ internal fun TurboXPanel10Overlay(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     TurboXPanel10VortexGauge(
-                        valueText = "${telemetry.ramUsedPercent}%",
+                        valueText = ramValueText,
                         unitText = null,
                         labelText = "RAM",
                         fillRatio = animatedRamRatio,
                         rotationPhase = 1f - vortexPhase,
                         surgeBoost = surgeAnim.value,
                         testTag = "panel10_ram_vortex",
+                        lowRamMode = settings.lowRamOverlayMode,
                         modifier = Modifier.fillMaxWidth()
                     )
 
@@ -859,6 +870,7 @@ private fun TurboXPanel10PortraitLayout(
     telemetry: HardwareTelemetry,
     cpuValueText: String,
     cpuUnitText: String,
+    ramValueText: String,
     cpuModeLabel: String,
     ramModeLabel: String,
     mhzRatio: Float,
@@ -911,14 +923,14 @@ private fun TurboXPanel10PortraitLayout(
             if (statusMessage != null) OverlayStatusPill(statusMessage, Panel10CrimsonBright, RoundedCornerShape(999.dp))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                    TurboXPanel10VortexGauge(cpuValueText, cpuUnitText, "CPU", mhzRatio, vortexPhase, surgeBoost, "panel10_cpu_vortex")
+                    TurboXPanel10VortexGauge(cpuValueText, cpuUnitText, "CPU", mhzRatio, vortexPhase, surgeBoost, "panel10_cpu_vortex", lowRamMode = settings.lowRamOverlayMode)
                     TurboXPanel10HexModePill(cpuModeLabel, settings.cpuMode != CpuMode.BALANCED, "panel10_cpu_mode_pill", {
                         val all = CpuMode.entries
                         callbacks.onSelectCpuMode(all[(all.indexOf(settings.cpuMode) + 1) % all.size])
                     })
                 }
                 Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                    TurboXPanel10VortexGauge("${telemetry.ramUsedPercent}%", null, "RAM", ramRatio, 1f - vortexPhase, surgeBoost, "panel10_ram_vortex")
+                    TurboXPanel10VortexGauge(ramValueText, null, "RAM", ramRatio, 1f - vortexPhase, surgeBoost, "panel10_ram_vortex", lowRamMode = settings.lowRamOverlayMode)
                     TurboXPanel10HexModePill(ramModeLabel, settings.turboXMode, "panel10_ram_mode_pill", {
                         onBoostSurge(); callbacks.onBoostRam()
                     })

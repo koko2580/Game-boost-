@@ -6,6 +6,8 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -185,13 +187,48 @@ internal fun TurboXGameGenie10Overlay(
             initialValue = 0f,
             targetValue = 1f,
             animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 3200, easing = LinearEasing),
+                animation = tween(durationMillis = 2600, easing = LinearEasing),
                 repeatMode = RepeatMode.Restart
             ),
             label = "genie_pulse_phase"
         )
         p
     } else 0.15f
+
+    val cpuFreqRaw = telemetry.cpuFreqMHz.coerceAtLeast(0)
+    val ramPctRaw = telemetry.ramUsedPercent.coerceIn(0, 100)
+    val animatedCpuMhz by animateIntAsState(
+        targetValue = cpuFreqRaw,
+        animationSpec = tween(
+            durationMillis = if (settings.lowRamOverlayMode) 120 else 440,
+            easing = FastOutSlowInEasing
+        ),
+        label = "genie_cpu_mhz"
+    )
+    val animatedRamPct by animateIntAsState(
+        targetValue = ramPctRaw,
+        animationSpec = tween(
+            durationMillis = if (settings.lowRamOverlayMode) 120 else 440,
+            easing = FastOutSlowInEasing
+        ),
+        label = "genie_ram_pct"
+    )
+    val animatedCpuRatio by animateFloatAsState(
+        targetValue = (cpuFreqRaw.coerceAtLeast(300) / 3200f).coerceIn(0.12f, 1f),
+        animationSpec = tween(
+            durationMillis = if (settings.lowRamOverlayMode) 120 else 480,
+            easing = FastOutSlowInEasing
+        ),
+        label = "genie_cpu_ratio"
+    )
+    val animatedRamRatio by animateFloatAsState(
+        targetValue = (ramPctRaw / 100f).coerceIn(0.08f, 1f),
+        animationSpec = tween(
+            durationMillis = if (settings.lowRamOverlayMode) 120 else 480,
+            easing = FastOutSlowInEasing
+        ),
+        label = "genie_ram_ratio"
+    )
 
     val master = entranceProgress.value.coerceIn(0f, 1f)
     val wireframeProgress = (master / 0.52f).coerceIn(0f, 1f)
@@ -324,7 +361,7 @@ internal fun TurboXGameGenie10Overlay(
             }
 
             if (settings.dataPanelVisible && !infoDrawerOpen && !voiceDrawerOpen) {
-                GenieMiniTelemetryPill(telemetry, onClose = callbacks.onToggleDataPanel)
+                GenieMiniTelemetryPill(telemetry, animatedCpuMhz, animatedRamPct, onClose = callbacks.onToggleDataPanel)
                 Spacer(Modifier.height(2.dp))
             }
 
@@ -370,6 +407,9 @@ internal fun TurboXGameGenie10Overlay(
                             flareProgress = flareProgress,
                             pulsePhase = pulsePhase,
                             boostSurge = boostSurge.value,
+                            cpuRatio = animatedCpuRatio,
+                            ramRatio = animatedRamRatio,
+                            lowRamMode = settings.lowRamOverlayMode,
                             modifier = Modifier.fillMaxSize()
                         )
 
@@ -411,8 +451,10 @@ internal fun TurboXGameGenie10Overlay(
                                 }
                                 GenieCornerHardwareBadge(
                                     label = "CPU",
-                                    subtitle = "${telemetry.cpuFreqMHz}MHz",
+                                    subtitle = "${animatedCpuMhz}MHz",
                                     accent = GenieCrimsonBright,
+                                    liveRatio = animatedCpuRatio,
+                                    boostSurge = boostSurge.value,
                                     testTag = "genie_cpu_badge",
                                     onClick = { boostSurgeTick++; callbacks.onTogglePerformanceBoost(!settings.performanceBoostActive) },
                                     modifier = Modifier.align(Alignment.BottomStart).padding(bottom = 10.dp)
@@ -496,8 +538,10 @@ internal fun TurboXGameGenie10Overlay(
                                 }
                                 GenieCornerHardwareBadge(
                                     label = "GPU",
-                                    subtitle = "RAM ${telemetry.ramUsedPercent}%",
-                                    accent = GenieCrimsonBright,
+                                    subtitle = "RAM ${animatedRamPct}%",
+                                    accent = if (animatedRamRatio >= 0.78f) GenieFlareMagenta else GenieCrimsonBright,
+                                    liveRatio = animatedRamRatio,
+                                    boostSurge = boostSurge.value,
                                     testTag = "genie_gpu_badge",
                                     onClick = { boostSurgeTick++; callbacks.onBoostRam() },
                                     modifier = Modifier.align(Alignment.BottomEnd).padding(bottom = 10.dp)
@@ -521,6 +565,9 @@ internal fun TurboXGameGenie10Overlay(
                     flareProgress = flareProgress,
                     pulsePhase = pulsePhase,
                     boostSurge = boostSurge.value,
+                    cpuRatio = animatedCpuRatio,
+                    ramRatio = animatedRamRatio,
+                    lowRamMode = settings.lowRamOverlayMode,
                     onSelectCpuMode = { mode -> boostSurgeTick++; callbacks.onSelectCpuMode(mode) },
                     onTogglePage = { toolPage = if (toolPage == 0) 1 else 0 },
                     onSelectToolsTab = { infoDrawerOpen = false; voiceDrawerOpen = false },
@@ -555,7 +602,12 @@ internal fun TurboXGameGenie10Overlay(
 }
 
 @Composable
-private fun GenieMiniTelemetryPill(telemetry: HardwareTelemetry, onClose: () -> Unit) {
+private fun GenieMiniTelemetryPill(
+    telemetry: HardwareTelemetry,
+    animatedCpuMhz: Int,
+    animatedRamPct: Int,
+    onClose: () -> Unit
+) {
     Row(
         modifier = Modifier
             .testTag("genie_data_panel_card")
@@ -567,8 +619,8 @@ private fun GenieMiniTelemetryPill(telemetry: HardwareTelemetry, onClose: () -> 
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text("FPS ${telemetry.actualFps}", style = MaterialTheme.typography.labelSmall.copy(fontFamily = RajdhaniFontFamily, fontWeight = FontWeight.Bold), color = EmeraldBright, maxLines = 1, softWrap = false)
-        Text("CPU ${telemetry.cpuFreqMHz}MHz", style = MaterialTheme.typography.labelSmall.copy(fontFamily = RajdhaniFontFamily, fontWeight = FontWeight.Bold), color = Color.White, maxLines = 1, softWrap = false)
-        Text("RAM ${telemetry.ramUsedPercent}%", style = MaterialTheme.typography.labelSmall.copy(fontFamily = RajdhaniFontFamily, fontWeight = FontWeight.Bold), color = CyberAmber, maxLines = 1, softWrap = false)
+        Text("CPU ${animatedCpuMhz}MHz", style = MaterialTheme.typography.labelSmall.copy(fontFamily = RajdhaniFontFamily, fontWeight = FontWeight.Bold), color = Color.White, maxLines = 1, softWrap = false)
+        Text("RAM ${animatedRamPct}%", style = MaterialTheme.typography.labelSmall.copy(fontFamily = RajdhaniFontFamily, fontWeight = FontWeight.Bold), color = CyberAmber, maxLines = 1, softWrap = false)
         Text(String.format(Locale.US, "%.1f°C", telemetry.batteryTempCelsius), style = MaterialTheme.typography.labelSmall.copy(fontFamily = RajdhaniFontFamily, fontWeight = FontWeight.Bold), color = ElectricCyan, maxLines = 1, softWrap = false)
         Icon(Icons.Rounded.Close, "Close data panel", tint = TextSecondary, modifier = Modifier.size(13.dp).clickable(onClick = onClose))
     }
@@ -680,6 +732,9 @@ private fun GeniePortraitConsole(
     flareProgress: Float,
     pulsePhase: Float,
     boostSurge: Float,
+    cpuRatio: Float,
+    ramRatio: Float,
+    lowRamMode: Boolean,
     onSelectCpuMode: (CpuMode) -> Unit,
     onTogglePage: () -> Unit,
     onSelectToolsTab: () -> Unit,
@@ -703,7 +758,17 @@ private fun GeniePortraitConsole(
             modifier = Modifier.fillMaxWidth(0.96f)
         )
         Box(modifier = Modifier.fillMaxWidth().height(256.dp)) {
-            GenieChassisCanvas(wireframeProgress, chassisFillAlpha, flareProgress, pulsePhase, boostSurge, Modifier.fillMaxSize())
+            GenieChassisCanvas(
+                wireframeProgress = wireframeProgress,
+                fillAlpha = chassisFillAlpha,
+                flareProgress = flareProgress,
+                pulsePhase = pulsePhase,
+                boostSurge = boostSurge,
+                cpuRatio = cpuRatio,
+                ramRatio = ramRatio,
+                lowRamMode = lowRamMode,
+                modifier = Modifier.fillMaxSize()
+            )
             GenieXModeRibbon(xModeLabel, {
                 onSelectCpuMode(CpuMode.entries[(CpuMode.entries.indexOf(settings.cpuMode) + 1) % CpuMode.entries.size])
             }, Modifier.align(Alignment.TopCenter).offset(y = (-2).dp))
