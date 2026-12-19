@@ -580,18 +580,6 @@ internal fun TurboXPanel10Overlay(
                     }
 
                     Spacer(modifier = Modifier.weight(1f))
-
-                    TurboXPanel10VerticalEqualizer(
-                        value = brightnessFraction,
-                        isLeftBrightness = true,
-                        testTag = "panel10_brightness_eq",
-                        onValueChange = callbacks.onBrightnessChange,
-                        modifier = Modifier
-                            .fillMaxWidth(0.66f)
-                            .height(86.dp)
-                            .align(Alignment.CenterHorizontally)
-                            .padding(start = 4.dp, end = 4.dp, bottom = 4.dp)
-                    )
                 }
             }
         }
@@ -688,18 +676,6 @@ internal fun TurboXPanel10Overlay(
                     }
 
                     Spacer(modifier = Modifier.weight(1f))
-
-                    TurboXPanel10VerticalEqualizer(
-                        value = volumeFraction,
-                        isLeftBrightness = false,
-                        testTag = "panel10_volume_eq",
-                        onValueChange = callbacks.onVolumeChange,
-                        modifier = Modifier
-                            .fillMaxWidth(0.66f)
-                            .height(86.dp)
-                            .align(Alignment.CenterHorizontally)
-                            .padding(start = 4.dp, end = 4.dp, bottom = 4.dp)
-                    )
                 }
 
                 // Outer Right 2-Column Square Tool Matrix

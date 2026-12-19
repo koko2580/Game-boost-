@@ -6,8 +6,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,10 +21,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -51,7 +47,6 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -826,73 +821,6 @@ internal fun TurboXPanel10HexModePill(
             tint = Panel10TextWhite,
             modifier = Modifier
                 .padding(top = 0.dp)
-                .size(13.dp)
-        )
-    }
-}
-
-/**
- * Tapered diagonal white stacked-bar equalizer slider for Brightness (left) & Volume (right).
- */
-@Composable
-internal fun TurboXPanel10VerticalEqualizer(
-    value: Float,
-    isLeftBrightness: Boolean,
-    testTag: String,
-    onValueChange: (Float) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val clamped = value.coerceIn(0.05f, 1f)
-    Box(
-        modifier = modifier
-            .clipToBounds()
-            .testTag(testTag)
-            .pointerInput(Unit) {
-                detectTapGestures { offset ->
-                    val frac = (1f - (offset.y / size.height.toFloat())).coerceIn(0.05f, 1f)
-                    onValueChange(frac)
-                }
-            }
-            .pointerInput(Unit) {
-                detectVerticalDragGestures { change, _ ->
-                    change.consume()
-                    val frac = (1f - (change.position.y / size.height.toFloat())).coerceIn(0.05f, 1f)
-                    onValueChange(frac)
-                }
-            }
-    ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val totalBars = 18
-            val iconReserve = 16.dp.toPx()
-            val usableH = (size.height - 4.dp.toPx()).coerceAtLeast(36f)
-            val gap = 2.dp.toPx()
-            val barH = ((usableH - gap * (totalBars - 1)) / totalBars).coerceAtLeast(1.8.dp.toPx())
-            val filledCount = (clamped * totalBars).toInt().coerceIn(1, totalBars)
-
-            for (i in 0 until totalBars) {
-                // i=0 bottom narrowest bar -> i=totalBars-1 top widest bar
-                val level = i.toFloat() / (totalBars - 1).toFloat()
-                val y = size.height - barH - i * (barH + gap)
-                val barStartPad = if (isLeftBrightness) iconReserve else 0f
-                val maxBarW = (size.width - iconReserve).coerceAtLeast(18f)
-                val barW = maxBarW * (0.34f + 0.66f * level)
-                val x = if (isLeftBrightness) barStartPad else (size.width - iconReserve - barW)
-                val isFilled = i < filledCount
-                drawRoundRect(
-                    color = if (isFilled) Color.White else Color(0x664C5058),
-                    topLeft = Offset(x, y),
-                    size = Size(barW, barH),
-                    cornerRadius = CornerRadius(1.dp.toPx())
-                )
-            }
-        }
-        Icon(
-            imageVector = if (isLeftBrightness) Icons.Rounded.WbSunny else Icons.AutoMirrored.Rounded.VolumeUp,
-            contentDescription = if (isLeftBrightness) "Brightness" else "Volume",
-            tint = Color.White,
-            modifier = Modifier
-                .align(if (isLeftBrightness) Alignment.BottomStart else Alignment.BottomEnd)
-                .padding(bottom = 0.dp)
                 .size(13.dp)
         )
     }

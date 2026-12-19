@@ -166,8 +166,8 @@ class TurboXPanel10OverlayTest {
         composeTestRule.onNodeWithTag("panel10_ram_vortex").assertIsDisplayed()
         composeTestRule.onNodeWithText("1457").assertIsDisplayed()
         composeTestRule.onNodeWithText("79%").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("panel10_brightness_eq").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("panel10_volume_eq").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("panel10_brightness_eq").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("panel10_volume_eq").assertDoesNotExist()
         composeTestRule.onNodeWithTag("panel10_data_panel_card").assertIsDisplayed()
 
         // Header buttons + quick apps
