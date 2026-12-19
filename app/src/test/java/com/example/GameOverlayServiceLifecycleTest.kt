@@ -107,7 +107,7 @@ class GameOverlayServiceLifecycleTest {
     }
 
     @Test
-    fun `expanding compact dock sets bottom-anchored WRAP_CONTENT window leaving upper gameplay unobstructed`() {
+    fun `expanding compact dock sets bottom-anchored responsive width window leaving upper gameplay unobstructed`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         ShadowSettings.setCanDrawOverlays(true)
         val controller = Robolectric.buildService(GameOverlayService::class.java)
@@ -153,10 +153,74 @@ class GameOverlayServiceLifecycleTest {
                 get(service) as? WindowManager.LayoutParams
             }
             assertNotNull(lp)
-            assertEquals(WindowManager.LayoutParams.WRAP_CONTENT, lp!!.width)
+            val density = service.resources.displayMetrics.density.coerceAtLeast(1f)
+            val screenW = service.resources.displayMetrics.widthPixels
+            val maxExpectedPx = (780f * density).toInt()
+            assertTrue("Expected explicit positive pixel width, was ${lp!!.width}", lp.width > 0)
+            assertTrue("Expected width (${lp.width}) <= screenW ($screenW)", lp.width <= screenW)
+            assertTrue("Expected width (${lp.width}) <= maxDockPx ($maxExpectedPx)", lp.width <= maxExpectedPx)
             assertEquals(WindowManager.LayoutParams.WRAP_CONTENT, lp.height)
             assertEquals(Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL, lp.gravity)
             assertTrue((lp.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE) != 0)
+        } finally {
+            controller.destroy()
+        }
+    }
+
+    @Test
+    @Config(sdk = [36], qualifiers = "w840dp-h412dp")
+    fun `expanding compact dock in landscape uses wide explicit pixel width up to dock cap`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        ShadowSettings.setCanDrawOverlays(true)
+        val controller = Robolectric.buildService(GameOverlayService::class.java)
+        val service = controller.get()
+
+        GameOverlayService::class.java.getDeclaredField("windowManager").apply {
+            isAccessible = true
+            set(service, service.getSystemService(Context.WINDOW_SERVICE) as WindowManager)
+        }
+        GameOverlayService::class.java.getDeclaredField("repo").apply {
+            isAccessible = true
+            set(service, GameTurboPreferencesRepository(context.applicationContext))
+        }
+        val hw = SystemHardwareController(context.applicationContext)
+        GameOverlayService::class.java.getDeclaredField("hardware").apply {
+            isAccessible = true
+            set(service, hw)
+        }
+        GameOverlayService::class.java.getDeclaredField("overlayPerfController").apply {
+            isAccessible = true
+            set(service, com.example.data.GamingOverlayPerfController(hw))
+        }
+        GameOverlayService::class.java.getDeclaredField("storageCleaner").apply {
+            isAccessible = true
+            set(service, com.example.data.StoragePressureCleaner(context.applicationContext, hw))
+        }
+
+        val attachMethod = GameOverlayService::class.java.getDeclaredMethod("attachOverlayWindows").apply {
+            isAccessible = true
+        }
+        assertTrue(attachMethod.invoke(service) as Boolean)
+
+        try {
+            val toggleMethod = GameOverlayService::class.java.getDeclaredMethod(
+                "toggleExpanded",
+                Boolean::class.javaPrimitiveType,
+                ControlPanelLayout::class.java
+            ).apply { isAccessible = true }
+            toggleMethod.invoke(service, true, ControlPanelLayout.LEFT_EDGE_SWIPE)
+
+            val lp = GameOverlayService::class.java.getDeclaredField("controlLayoutParams").run {
+                isAccessible = true
+                get(service) as? WindowManager.LayoutParams
+            }
+            assertNotNull(lp)
+            val density = service.resources.displayMetrics.density.coerceAtLeast(1f)
+            val widthDp = lp!!.width / density
+            assertTrue("Expected spacious landscape dock width >= 680dp, was ${widthDp}dp", widthDp >= 680f)
+            assertTrue("Expected landscape dock width <= 780dp, was ${widthDp}dp", widthDp <= 780f)
+            assertEquals(WindowManager.LayoutParams.WRAP_CONTENT, lp.height)
+            assertEquals(Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL, lp.gravity)
         } finally {
             controller.destroy()
         }
