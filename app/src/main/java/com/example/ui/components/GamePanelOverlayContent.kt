@@ -191,7 +191,9 @@ fun GamePanelOverlayContent(
         onModalVisibilityChanged(hasFullScreenModal)
     }
 
-    val useCompactBottomWindow = compactWindowMode && !hasFullScreenModal
+    val useCompactBottomWindow = compactWindowMode &&
+        !hasFullScreenModal &&
+        settings.gamePanelStyle != GamePanelStyle.TURBO_X_PANEL_1_0
 
     if (useCompactBottomWindow) {
         val wideLayout = forceWideLandscape ?: true
@@ -222,6 +224,51 @@ fun GamePanelOverlayContent(
                 }
                 GamePanelStyle.X_MODE_DOCK -> {
                     Update11TacticalDockOverlay(
+                        isWideLandscape = wideLayout,
+                        settings = settings,
+                        telemetry = telemetry,
+                        overlayPerfState = overlayPerfState,
+                        showFrameDropBanner = overlayPerfState.frameDropRisk.bannerVisible,
+                        brightnessFraction = brightnessFraction,
+                        volumeFraction = volumeFraction,
+                        autoBrightness = autoBrightness,
+                        autoRotate = autoRotate,
+                        stopwatchSeconds = stopwatchSeconds,
+                        isStopwatchRunning = isStopwatchRunning,
+                        statusMessage = statusMessage,
+                        callbacks = callbacks,
+                        voiceState = voiceState,
+                        voicePresets = voicePresets,
+                        crosshairSlots = crosshairSlots,
+                        tacticalTimers = tacticalTimers,
+                        networkRadar = networkRadar,
+                        compactWindowMode = true
+                    )
+                }
+                GamePanelStyle.TURBO_X_PANEL_1_0 -> {
+                    TurboXPanel10Overlay(
+                        isWideLandscape = wideLayout,
+                        settings = settings,
+                        telemetry = telemetry,
+                        overlayPerfState = overlayPerfState,
+                        showFrameDropBanner = overlayPerfState.frameDropRisk.bannerVisible,
+                        brightnessFraction = brightnessFraction,
+                        volumeFraction = volumeFraction,
+                        autoBrightness = autoBrightness,
+                        autoRotate = autoRotate,
+                        stopwatchSeconds = stopwatchSeconds,
+                        isStopwatchRunning = isStopwatchRunning,
+                        statusMessage = statusMessage,
+                        callbacks = callbacks,
+                        voiceState = voiceState,
+                        voicePresets = voicePresets,
+                        crosshairSlots = crosshairSlots,
+                        tacticalTimers = tacticalTimers,
+                        networkRadar = networkRadar
+                    )
+                }
+                GamePanelStyle.TURBO_X_GAME_GENIE_1_0 -> {
+                    TurboXGameGenie10Overlay(
                         isWideLandscape = wideLayout,
                         settings = settings,
                         telemetry = telemetry,
@@ -325,6 +372,50 @@ fun GamePanelOverlayContent(
             }
             GamePanelStyle.X_MODE_DOCK -> {
                 Update11TacticalDockOverlay(
+                    isWideLandscape = isWideLandscape,
+                    settings = settings,
+                    telemetry = telemetry,
+                    overlayPerfState = overlayPerfState,
+                    showFrameDropBanner = showFrameDropBanner,
+                    brightnessFraction = brightnessFraction,
+                    volumeFraction = volumeFraction,
+                    autoBrightness = autoBrightness,
+                    autoRotate = autoRotate,
+                    stopwatchSeconds = stopwatchSeconds,
+                    isStopwatchRunning = isStopwatchRunning,
+                    statusMessage = statusMessage,
+                    callbacks = callbacks,
+                    voiceState = voiceState,
+                    voicePresets = voicePresets,
+                    crosshairSlots = crosshairSlots,
+                    tacticalTimers = tacticalTimers,
+                    networkRadar = networkRadar
+                )
+            }
+            GamePanelStyle.TURBO_X_PANEL_1_0 -> {
+                TurboXPanel10Overlay(
+                    isWideLandscape = isWideLandscape,
+                    settings = settings,
+                    telemetry = telemetry,
+                    overlayPerfState = overlayPerfState,
+                    showFrameDropBanner = showFrameDropBanner,
+                    brightnessFraction = brightnessFraction,
+                    volumeFraction = volumeFraction,
+                    autoBrightness = autoBrightness,
+                    autoRotate = autoRotate,
+                    stopwatchSeconds = stopwatchSeconds,
+                    isStopwatchRunning = isStopwatchRunning,
+                    statusMessage = statusMessage,
+                    callbacks = callbacks,
+                    voiceState = voiceState,
+                    voicePresets = voicePresets,
+                    crosshairSlots = crosshairSlots,
+                    tacticalTimers = tacticalTimers,
+                    networkRadar = networkRadar
+                )
+            }
+            GamePanelStyle.TURBO_X_GAME_GENIE_1_0 -> {
+                TurboXGameGenie10Overlay(
                     isWideLandscape = isWideLandscape,
                     settings = settings,
                     telemetry = telemetry,

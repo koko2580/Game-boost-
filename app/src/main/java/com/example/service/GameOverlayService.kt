@@ -650,6 +650,7 @@ class GameOverlayService : Service() {
                 LaunchedEffect(
                     showServiceDimmer,
                     settings.controlPanelLayout,
+                    settings.gamePanelStyle,
                     settings.keyMapTriggerVisible,
                     isRadialWheelOpen,
                     isExpanded,
@@ -744,7 +745,7 @@ class GameOverlayService : Service() {
                             networkRadar = networkRadar,
                             activeGamePackage = activePkg,
                             activeGameLabel = activeLabel,
-                            compactWindowMode = true,
+                            compactWindowMode = settings.gamePanelStyle != com.example.data.GamePanelStyle.TURBO_X_PANEL_1_0,
                             forceWideLandscape = isWideLandscapeOverlay,
                             onModalVisibilityChanged = { hasDockChildModal = it }
                         )
@@ -820,7 +821,11 @@ class GameOverlayService : Service() {
         val showServiceDimmer = settings.afkDimmerActive && !ownAppInForeground
         val needsFullWindowModal = showServiceDimmer ||
             isRadialWheelOpen ||
-            (isExpanded && (hasDockChildModal || settings.keyMapTriggerVisible))
+            (isExpanded && (
+                hasDockChildModal ||
+                    settings.keyMapTriggerVisible ||
+                    settings.gamePanelStyle == com.example.data.GamePanelStyle.TURBO_X_PANEL_1_0
+                ))
         val compactBottomDock = isExpanded && !needsFullWindowModal
         val showModalOnControl = needsFullWindowModal || compactBottomDock
         val screenW = overlayViewportWidthPx.coerceAtLeast(resources.displayMetrics.widthPixels).coerceAtLeast(320)

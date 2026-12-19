@@ -895,6 +895,20 @@ fun GamePanelStyleSection(
             onClick = { onSelectStyle(GamePanelStyle.ROG_1_2_NEW) },
             modifier = Modifier.fillMaxWidth()
         )
+        GamePanelStyleCard(
+            style = GamePanelStyle.TURBO_X_PANEL_1_0,
+            selected = selectedStyle == GamePanelStyle.TURBO_X_PANEL_1_0,
+            fallbackAccent = accent,
+            onClick = { onSelectStyle(GamePanelStyle.TURBO_X_PANEL_1_0) },
+            modifier = Modifier.fillMaxWidth()
+        )
+        GamePanelStyleCard(
+            style = GamePanelStyle.TURBO_X_GAME_GENIE_1_0,
+            selected = selectedStyle == GamePanelStyle.TURBO_X_GAME_GENIE_1_0,
+            fallbackAccent = accent,
+            onClick = { onSelectStyle(GamePanelStyle.TURBO_X_GAME_GENIE_1_0) },
+            modifier = Modifier.fillMaxWidth()
+        )
     }
 }
 
@@ -1053,6 +1067,125 @@ private fun GamePanelStyleCard(
                         cornerRadius = CornerRadius(4.dp.toPx())
                     )
                     drawLine(crimsonAccent, Offset(w * 0.10f, h * 0.86f), Offset(w * 0.90f, h * 0.86f), strokeWidth = 1.4.dp.toPx())
+                }
+                if (style == GamePanelStyle.TURBO_X_PANEL_1_0) {
+                    // Redraw faithful split-chevron dual-wing preview on top
+                    drawRect(Color(0xFF07080B))
+                    val leftWing = Path().apply {
+                        moveTo(0f, 0f)
+                        lineTo(w * 0.31f, 0f)
+                        lineTo(w * 0.36f, h * 0.42f)
+                        lineTo(w * 0.21f, h)
+                        lineTo(0f, h)
+                        close()
+                    }
+                    val rightWing = Path().apply {
+                        moveTo(w, 0f)
+                        lineTo(w * 0.69f, 0f)
+                        lineTo(w * 0.64f, h * 0.42f)
+                        lineTo(w * 0.79f, h)
+                        lineTo(w, h)
+                        close()
+                    }
+                    drawPath(leftWing, Color(0xFF101116))
+                    drawPath(rightWing, Color(0xFF101116))
+                    // Striped red border chevrons
+                    drawPath(
+                        Path().apply {
+                            moveTo(w * 0.31f, 0f)
+                            lineTo(w * 0.36f, h * 0.42f)
+                            lineTo(w * 0.21f, h)
+                        },
+                        color = crimsonAccent,
+                        style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
+                    )
+                    drawPath(
+                        Path().apply {
+                            moveTo(w * 0.69f, 0f)
+                            lineTo(w * 0.64f, h * 0.42f)
+                            lineTo(w * 0.79f, h)
+                        },
+                        color = crimsonAccent,
+                        style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
+                    )
+                    // CPU & RAM vortex ellipses
+                    drawOval(crimsonAccent.copy(alpha = 0.85f), Offset(w * 0.16f, h * 0.28f), Size(w * 0.14f, h * 0.13f), style = Stroke(1.4.dp.toPx()))
+                    drawOval(crimsonAccent.copy(alpha = 0.85f), Offset(w * 0.70f, h * 0.28f), Size(w * 0.14f, h * 0.13f), style = Stroke(1.4.dp.toPx()))
+                    // Tool tiles left & right
+                    for (r in 0 until 3) {
+                        drawRoundRect(if (r == 0) crimsonAccent else Color(0xFF20222A), Offset(w * 0.03f, h * (0.20f + r * 0.22f)), Size(w * 0.09f, h * 0.16f), CornerRadius(2.dp.toPx()))
+                        drawRoundRect(if (r == 1) crimsonAccent else Color(0xFF20222A), Offset(w * 0.88f, h * (0.20f + r * 0.22f)), Size(w * 0.09f, h * 0.16f), CornerRadius(2.dp.toPx()))
+                    }
+                    // Bottom white equalizer bars hint
+                    for (b in 0 until 5) {
+                        val bw = w * (0.04f + b * 0.012f)
+                        drawRect(Color.White, Offset(w * 0.16f, h * (0.90f - b * 0.07f)), Size(bw, h * 0.035f))
+                        drawRect(Color.White, Offset(w * 0.84f - bw, h * (0.90f - b * 0.07f)), Size(bw, h * 0.035f))
+                    }
+                }
+                if (style == GamePanelStyle.TURBO_X_GAME_GENIE_1_0) {
+                    drawRect(Color(0xFF06060A))
+                    // Top crimson collapse tab
+                    val tab = Path().apply {
+                        moveTo(w * 0.44f, h * 0.04f)
+                        lineTo(w * 0.56f, h * 0.04f)
+                        lineTo(w * 0.59f, h * 0.14f)
+                        lineTo(w * 0.41f, h * 0.14f)
+                        close()
+                    }
+                    drawPath(tab, crimsonAccent)
+                    // Raised upper crown trapezoid + 4 rings
+                    val crown = Path().apply {
+                        moveTo(w * 0.25f, h * 0.14f)
+                        lineTo(w * 0.75f, h * 0.14f)
+                        lineTo(w * 0.81f, h * 0.34f)
+                        lineTo(w * 0.19f, h * 0.34f)
+                        close()
+                    }
+                    drawPath(crown, Color(0xFF100C12))
+                    drawPath(crown, crimsonAccent, style = Stroke(width = 1.2.dp.toPx()))
+                    drawRoundRect(crimsonAccent, Offset(w * 0.28f, h * 0.20f), Size(w * 0.10f, h * 0.09f), CornerRadius(6.dp.toPx()))
+                    for (i in 0 until 4) {
+                        drawCircle(
+                            color = if (i == 0) crimsonAccent else Color(0x99DDE3F0),
+                            radius = 5.dp.toPx(),
+                            center = Offset(w * (0.45f + i * 0.085f), h * 0.245f),
+                            style = Stroke(1.1.dp.toPx())
+                        )
+                    }
+                    // Wide lower Game Genie trapezoid chassis
+                    val hull = Path().apply {
+                        moveTo(w * 0.06f, h * 0.96f)
+                        lineTo(w * 0.02f, h * 0.82f)
+                        lineTo(w * 0.15f, h * 0.36f)
+                        lineTo(w * 0.85f, h * 0.36f)
+                        lineTo(w * 0.98f, h * 0.82f)
+                        lineTo(w * 0.94f, h * 0.96f)
+                        close()
+                    }
+                    drawPath(hull, Color(0xFF0A090E))
+                    drawPath(hull, crimsonAccent, style = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round))
+                    // Arched X-MODE crimson ribbon
+                    val ribbon = Path().apply {
+                        moveTo(w * 0.34f, h * 0.44f)
+                        quadraticTo(w * 0.50f, h * 0.29f, w * 0.66f, h * 0.44f)
+                        lineTo(w * 0.62f, h * 0.49f)
+                        quadraticTo(w * 0.50f, h * 0.39f, w * 0.38f, h * 0.49f)
+                        close()
+                    }
+                    drawPath(ribbon, crimsonAccent)
+                    // Left & right wing tool circles (2x3 miniature grid)
+                    for (r in 0 until 2) {
+                        for (c in 0 until 3) {
+                            drawCircle(Color(0x88DCE3F0), radius = 4.2.dp.toPx(), center = Offset(w * (0.17f + c * 0.072f), h * (0.55f + r * 0.22f)), style = Stroke(0.9.dp.toPx()))
+                            drawCircle(Color(0x88DCE3F0), radius = 4.2.dp.toPx(), center = Offset(w * (0.685f + c * 0.072f), h * (0.55f + r * 0.22f)), style = Stroke(0.9.dp.toPx()))
+                        }
+                    }
+                    // Center brand underline glow
+                    drawLine(crimsonAccent, Offset(w * 0.41f, h * 0.78f), Offset(w * 0.59f, h * 0.78f), strokeWidth = 1.6.dp.toPx())
+                    // Magenta/purple corner neon flares (CPU & GPU)
+                    drawLine(Color(0xFFE022D0), Offset(w * 0.06f, h * 0.95f), Offset(w * 0.02f, h * 0.82f), strokeWidth = 2.6.dp.toPx(), cap = StrokeCap.Round)
+                    drawLine(Color(0xFFE022D0), Offset(w * 0.94f, h * 0.95f), Offset(w * 0.98f, h * 0.82f), strokeWidth = 2.6.dp.toPx(), cap = StrokeCap.Round)
                 }
             }
             if (selected) {
