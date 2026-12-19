@@ -46,6 +46,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -86,6 +87,14 @@ internal val Panel10TextSub = Color(0xFFC8CCD4)
 internal fun TurboXPanel10ChevronBackdrop(
     pulsePhase: Float,
     deployProgress: Float,
+    cpuRatio: Float = 0.5f,
+    ramRatio: Float = 0.5f,
+    cpuPeakRatio: Float = cpuRatio,
+    ramPeakRatio: Float = ramRatio,
+    cpuPulse: Float = 0f,
+    ramPulse: Float = 0f,
+    surgeBoost: Float = 0f,
+    lowRamMode: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     Canvas(modifier = modifier) {
@@ -94,72 +103,83 @@ internal fun TurboXPanel10ChevronBackdrop(
         val d = deployProgress.coerceIn(0f, 1f)
         val slideOffset = (1f - d) * w * 0.24f
 
-        val beamWidth = (w * 0.022f).coerceIn(10.dp.toPx(), 18.dp.toPx())
+        val beamWidth = (w * 0.025f).coerceIn(11.dp.toPx(), 20.dp.toPx())
         val topX = w * 0.305f - slideOffset
         val midX = w * 0.348f - slideOffset
         val midY = h * 0.415f
         val botX = w * 0.202f - slideOffset
-        val cornerR = h * 0.055f
 
-        val leftOuterEdge = buildChevronCurve(topX, 0f, midX, midY, botX, h, cornerR, isLeft = true)
-        val rightOuterEdge = buildChevronCurve(
-            w - topX, 0f,
-            w - midX, midY,
-            w - botX, h,
-            cornerR,
-            isLeft = false
-        )
+        // Single continuous closed wing polygons tracing smoothChevronX (no disjoint addPath cut!)
+        val steps = 32
+        val leftEdgePad = (-slideOffset - 48f)
+        val rightEdgePad = (w + slideOffset + 48f)
+        val leftWingPath = Path().apply {
+            moveTo(leftEdgePad, -8f)
+            for (i in 0..steps) {
+                val y = h * i / steps.toFloat()
+                val x = smoothChevronX(y, topX, midX, midY, botX, h)
+                lineTo(x, y)
+            }
+            lineTo(leftEdgePad, h + 8f)
+            close()
+        }
+        val rightWingPath = Path().apply {
+            moveTo(rightEdgePad, -8f)
+            for (i in 0..steps) {
+                val y = h * i / steps.toFloat()
+                val x = w - smoothChevronX(y, topX, midX, midY, botX, h)
+                lineTo(x, y)
+            }
+            lineTo(rightEdgePad, h + 8f)
+            close()
+        }
 
-        // Left dark translucent wing body
+        // Left solid translucent dark obsidian wing body
         drawPath(
-            path = Path().apply {
-                moveTo(-slideOffset, 0f)
-                addPath(leftOuterEdge)
-                lineTo(-slideOffset, h)
-                close()
-            },
+            path = leftWingPath,
             brush = Brush.horizontalGradient(
-                colors = listOf(Panel10WingBg, Color(0xE809090D), Color(0xDA12060A)),
+                colors = listOf(Panel10WingBg, Color(0xEC09090D), Color(0xE014060A)),
                 startX = 0f,
                 endX = midX.coerceAtLeast(1f)
             )
         )
-        // Right dark translucent wing body
+        // Right solid translucent dark obsidian wing body
         drawPath(
-            path = Path().apply {
-                moveTo(w + slideOffset, 0f)
-                addPath(rightOuterEdge)
-                lineTo(w + slideOffset, h)
-                close()
-            },
+            path = rightWingPath,
             brush = Brush.horizontalGradient(
-                colors = listOf(Color(0xDA12060A), Color(0xE809090D), Panel10WingBg),
+                colors = listOf(Color(0xE014060A), Color(0xEC09090D), Panel10WingBg),
                 startX = (w - midX).coerceAtLeast(0f),
                 endX = w
             )
         )
 
-        // Subtle dark crimson atmospheric glow right behind each vortex
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(Panel10Crimson.copy(alpha = 0.24f), Color.Transparent),
-                center = Offset(w * 0.228f - slideOffset, h * 0.34f),
-                radius = h * 0.23f
-            ),
-            radius = h * 0.23f,
-            center = Offset(w * 0.228f - slideOffset, h * 0.34f)
-        )
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(Panel10Crimson.copy(alpha = 0.24f), Color.Transparent),
-                center = Offset(w * 0.772f + slideOffset, h * 0.34f),
-                radius = h * 0.23f
-            ),
-            radius = h * 0.23f,
-            center = Offset(w * 0.772f + slideOffset, h * 0.34f)
-        )
+        // Atmospheric crimson glow pools clipped cleanly inside each wing (never bleeding into center game view)
+        val leftGlowAlpha = (0.20f + cpuRatio.coerceIn(0f, 1f) * 0.16f + cpuPulse * 0.12f + surgeBoost * 0.14f).coerceAtMost(0.5f)
+        val rightGlowAlpha = (0.20f + ramRatio.coerceIn(0f, 1f) * 0.16f + ramPulse * 0.12f + surgeBoost * 0.14f).coerceAtMost(0.5f)
+        clipPath(leftWingPath) {
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(Panel10Crimson.copy(alpha = leftGlowAlpha), Color.Transparent),
+                    center = Offset(w * 0.228f - slideOffset, h * 0.34f),
+                    radius = h * 0.25f
+                ),
+                radius = h * 0.25f,
+                center = Offset(w * 0.228f - slideOffset, h * 0.34f)
+            )
+        }
+        clipPath(rightWingPath) {
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(Panel10Crimson.copy(alpha = rightGlowAlpha), Color.Transparent),
+                    center = Offset(w * 0.772f + slideOffset, h * 0.34f),
+                    radius = h * 0.25f
+                ),
+                radius = h * 0.25f,
+                center = Offset(w * 0.772f + slideOffset, h * 0.34f)
+            )
+        }
 
-        // Draw signature striped double-crimson chevron rails
+        // Left chevron rail = real-time bottom-to-top CPU MHz meter
         drawStripedChevronRail(
             topX = topX,
             midX = midX,
@@ -168,8 +188,14 @@ internal fun TurboXPanel10ChevronBackdrop(
             h = h,
             beamWidth = beamWidth,
             pulsePhase = pulsePhase,
+            levelRatio = cpuRatio,
+            peakRatio = cpuPeakRatio,
+            deltaEnergy = (cpuPulse * 0.7f + surgeBoost).coerceIn(0f, 1.3f),
+            isRamRail = false,
+            lowRamMode = lowRamMode,
             isLeft = true
         )
+        // Right chevron rail = real-time bottom-to-top RAM % meter
         drawStripedChevronRail(
             topX = w - topX,
             midX = w - midX,
@@ -177,25 +203,13 @@ internal fun TurboXPanel10ChevronBackdrop(
             botX = w - botX,
             h = h,
             beamWidth = beamWidth,
-            pulsePhase = pulsePhase,
+            pulsePhase = (pulsePhase + 0.35f) % 1f,
+            levelRatio = ramRatio,
+            peakRatio = ramPeakRatio,
+            deltaEnergy = (ramPulse * 0.7f + surgeBoost).coerceIn(0f, 1.3f),
+            isRamRail = true,
+            lowRamMode = lowRamMode,
             isLeft = false
-        )
-
-        // Top horizontal white divider lines directly below header buttons
-        val dividerY = h * 0.128f
-        val leftDividerEnd = (lerpChevronX(dividerY, topX, midX, midY, botX, h) - beamWidth * 0.45f).coerceAtLeast(0f)
-        drawLine(
-            color = Panel10DividerWhite,
-            start = Offset(0f, dividerY),
-            end = Offset(leftDividerEnd, dividerY),
-            strokeWidth = 0.9.dp.toPx()
-        )
-        val rightDividerStart = (w - leftDividerEnd).coerceAtMost(w)
-        drawLine(
-            color = Panel10DividerWhite,
-            start = Offset(rightDividerStart, dividerY),
-            end = Offset(w, dividerY),
-            strokeWidth = 0.9.dp.toPx()
         )
     }
 }
@@ -240,10 +254,17 @@ private fun DrawScope.drawStripedChevronRail(
     h: Float,
     beamWidth: Float,
     pulsePhase: Float,
+    levelRatio: Float,
+    peakRatio: Float,
+    deltaEnergy: Float,
+    isRamRail: Boolean,
+    lowRamMode: Boolean,
     isLeft: Boolean
 ) {
     val half = beamWidth * 0.5f
     val sign = if (isLeft) 1f else -1f
+    val clampedLevel = levelRatio.coerceIn(0.06f, 1f)
+    val clampedPeak = peakRatio.coerceIn(clampedLevel, 1f)
 
     // Build filled thick chevron rail strip polygon
     val railPath = Path().apply {
@@ -261,34 +282,103 @@ private fun DrawScope.drawStripedChevronRail(
         close()
     }
 
-    // Dark gunmetal inner track fill
-    drawPath(railPath, color = Panel10BeamFill)
+    // Dark gunmetal inner track backing
+    drawPath(railPath, color = Color(0xFF17181E))
 
-    // Alternating crimson-red & gunmetal diagonal segment blocks inside the rail
-    val segCount = 15
+    // 16 real-time bottom-to-top animated equalizer blocks along the chevron rail
+    val segCount = 16
     val segH = h / segCount
-    for (idx in 0 until segCount) {
-        val y0 = idx * segH + segH * 0.14f
-        val y1 = (idx + 1) * segH - segH * 0.18f
+    val activePos = clampedLevel * segCount
+    val scanIndex = if (lowRamMode) -1f else pulsePhase * (activePos.coerceAtLeast(2f))
+    val peakIdx = ((clampedPeak * segCount).toInt() - 1).coerceIn(0, segCount - 1)
+    val liveTipIdx = (activePos.toInt() - 1).coerceIn(0, segCount - 1)
+
+    for (bottomIdx in 0 until segCount) {
+        // bottomIdx = 0 at screen bottom -> segCount - 1 at screen top
+        val topIdx = (segCount - 1) - bottomIdx
+        val y0 = topIdx * segH + segH * 0.14f
+        val y1 = (topIdx + 1) * segH - segH * 0.16f
+        val yMid = (y0 + y1) * 0.5f
         val x0 = smoothChevronX(y0, topX, midX, midY, botX, h)
         val x1 = smoothChevronX(y1, topX, midX, midY, botX, h)
-        val activePulse = (sin((pulsePhase * 2f * PI) - idx * 0.48).toFloat() * 0.5f + 0.5f)
-        val isCrimson = idx % 2 == 0
+
+        val segFill = (activePos - bottomIdx).coerceIn(0f, 1f)
+        val wave = if (lowRamMode) 0f else (sin((pulsePhase * 2f * PI) - bottomIdx * 0.52).toFloat() * 0.5f + 0.5f)
+        val scanGlow = if (scanIndex >= 0f && segFill > 0.05f) {
+            (1f - kotlin.math.abs(scanIndex - bottomIdx) / 2.2f).coerceIn(0f, 1f)
+        } else 0f
+
         val segPath = Path().apply {
-            moveTo(x0 - half * 0.72f * sign, y0)
-            lineTo(x0 + half * 0.72f * sign, y0)
-            lineTo(x1 + half * 0.72f * sign, y1)
-            lineTo(x1 - half * 0.72f * sign, y1)
+            moveTo(x0 - half * 0.74f * sign, y0)
+            lineTo(x0 + half * 0.74f * sign, y0)
+            lineTo(x1 + half * 0.74f * sign, y1)
+            lineTo(x1 - half * 0.74f * sign, y1)
             close()
         }
-        drawPath(
-            path = segPath,
-            color = if (isCrimson) {
-                Panel10Crimson.copy(alpha = 0.78f + 0.22f * activePulse)
+
+        if (segFill > 0.02f) {
+            val baseColor = if (isRamRail) {
+                when {
+                    clampedLevel >= 0.78f -> lerp(Panel10CrimsonBright, Color(0xFFFF2DA8), 0.35f + (bottomIdx.toFloat() / segCount) * 0.25f)
+                    clampedLevel >= 0.52f -> lerp(Panel10Crimson, Color(0xFFFF9A2E), (bottomIdx.toFloat() / segCount) * 0.55f)
+                    else -> lerp(Color(0xFF15C8B8), Panel10CrimsonBright, (bottomIdx.toFloat() / segCount) * 0.55f)
+                }
             } else {
-                Color(0xFF42454C)
+                when {
+                    bottomIdx >= 12 -> lerp(Panel10CrimsonBright, Color(0xFFFFB24D), 0.42f + deltaEnergy * 0.30f)
+                    bottomIdx >= 7 -> lerp(Panel10Crimson, Panel10CrimsonBright, 0.55f + wave * 0.35f)
+                    else -> lerp(Color(0xFF9E0014), Panel10CrimsonBright, 0.35f + wave * 0.30f)
+                }
             }
-        )
+            val glowingColor = lerp(
+                baseColor,
+                Color(0xFFFFECEF),
+                (scanGlow * 0.48f + deltaEnergy * 0.36f + if (bottomIdx == liveTipIdx) 0.26f else 0f).coerceIn(0f, 0.85f)
+            )
+
+            // Soft outer neon bloom behind active blocks
+            drawLine(
+                color = baseColor.copy(alpha = (0.30f + wave * 0.16f + deltaEnergy * 0.24f) * segFill),
+                start = Offset(x0, y0),
+                end = Offset(x1, y1),
+                strokeWidth = beamWidth * 1.15f,
+                cap = StrokeCap.Round
+            )
+            drawPath(
+                path = segPath,
+                color = glowingColor.copy(alpha = (0.64f + segFill * 0.36f).coerceIn(0f, 1f))
+            )
+
+            // Radiant halo & crisp white-hot leading cap at live CPU/RAM height
+            if (bottomIdx == liveTipIdx) {
+                val tipX = smoothChevronX(yMid, topX, midX, midY, botX, h)
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            Color(0xFFFFE5EA).copy(alpha = (0.72f + deltaEnergy * 0.25f).coerceAtMost(1f)),
+                            baseColor.copy(alpha = 0.34f),
+                            Color.Transparent
+                        ),
+                        center = Offset(tipX, yMid),
+                        radius = beamWidth * 1.9f
+                    ),
+                    radius = beamWidth * 1.9f,
+                    center = Offset(tipX, yMid)
+                )
+            }
+        } else if (bottomIdx == peakIdx && clampedPeak > clampedLevel + 0.04f) {
+            // Peak-hold marker tick showing recent high MHz / RAM spike gracefully dropping
+            drawPath(
+                path = segPath,
+                color = lerp(Panel10CrimsonBright, Color(0xFFFFE1E6), 0.55f).copy(alpha = 0.78f)
+            )
+        } else {
+            // Unlit recessed gunmetal segment slot
+            drawPath(
+                path = segPath,
+                color = Color(0xFF2E3138).copy(alpha = 0.76f)
+            )
+        }
     }
 
     // Outer & inner crisp crimson border strokes along the chevron rail
@@ -308,11 +398,23 @@ private fun DrawScope.drawStripedChevronRail(
             if (i == 0) moveTo(x, y) else lineTo(x, y)
         }
     }
+    // Live active border trace rising bottom-to-top to the exact CPU / RAM fill level
+    val activeBottomY = h * (1f - clampedLevel)
+    val activeInnerStroke = Path().apply {
+        val steps = 20
+        for (i in 0..steps) {
+            val y = h - (h - activeBottomY) * (i / steps.toFloat())
+            val x = smoothChevronX(y, topX, midX, midY, botX, h) + half * sign
+            if (i == 0) moveTo(x, y) else lineTo(x, y)
+        }
+    }
+
     val borderGlow = Stroke(width = 3.2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
     val borderCore = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
-    drawPath(innerStrokePath, color = Panel10CrimsonBright.copy(alpha = 0.28f), style = borderGlow)
-    drawPath(innerStrokePath, color = Panel10CrimsonBright, style = borderCore)
-    drawPath(outerStrokePath, color = Panel10Crimson.copy(alpha = 0.92f), style = borderCore)
+    drawPath(innerStrokePath, color = Panel10Crimson.copy(alpha = 0.42f), style = borderCore)
+    drawPath(outerStrokePath, color = Panel10Crimson.copy(alpha = 0.65f), style = borderCore)
+    drawPath(activeInnerStroke, color = Panel10CrimsonBright.copy(alpha = (0.38f + deltaEnergy * 0.30f).coerceAtMost(0.9f)), style = borderGlow)
+    drawPath(activeInnerStroke, color = lerp(Panel10CrimsonBright, Color(0xFFFFD8DE), (deltaEnergy * 0.45f).coerceIn(0f, 0.7f)), style = borderCore)
 }
 
 private fun smoothChevronX(y: Float, topX: Float, midX: Float, midY: Float, botX: Float, h: Float): Float {
@@ -343,22 +445,24 @@ internal fun TurboXPanel10VortexGauge(
     rotationPhase: Float,
     surgeBoost: Float,
     testTag: String,
+    deltaFlash: Float = 0f,
     lowRamMode: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val clampedFill = fillRatio.coerceIn(0.08f, 1f)
+    val energy = (surgeBoost + deltaFlash * 0.65f).coerceIn(0f, 1.3f)
     Column(
         modifier = modifier.testTag(testTag),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(0.dp)
     ) {
-        // Real-time animated semicircular arc gauge framing the MHz / RAM readout
+        // Real-time animated semicircular arc gauge framing the MHz / RAM readout (clip-free headroom)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(62.dp)
+                .height(68.dp)
                 .graphicsLayer {
-                    val pop = 1f + surgeBoost * 0.065f
+                    val pop = 1f + energy * 0.055f
                     scaleX = pop
                     scaleY = pop
                 },
@@ -366,33 +470,33 @@ internal fun TurboXPanel10VortexGauge(
         ) {
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val cx = size.width * 0.5f
-                val cy = size.height * 0.60f
-                val radius = (minOf(size.width * 0.42f, size.height * 0.52f)).coerceAtLeast(20.dp.toPx())
+                val cy = size.height * 0.62f
+                val radius = (minOf(size.width * 0.39f, size.height * 0.44f)).coerceAtLeast(20.dp.toPx())
                 val startDeg = 160f
                 val totalSweep = 220f
                 val activeSweep = totalSweep * clampedFill
                 val pulseWave = if (lowRamMode) 0.5f else (sin(rotationPhase * 2f * PI).toFloat() * 0.5f + 0.5f)
-                val arcAccent = lerp(Panel10CrimsonBright, Color(0xFFFFA857), ((clampedFill - 0.55f) / 0.45f).coerceIn(0f, 0.55f) + surgeBoost * 0.25f)
+                val arcAccent = lerp(Panel10CrimsonBright, Color(0xFFFFA857), ((clampedFill - 0.55f) / 0.45f).coerceIn(0f, 0.55f) + energy * 0.25f)
 
                 // Soft breathing halo right behind the live MHz / RAM digits
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            arcAccent.copy(alpha = (0.20f + clampedFill * 0.16f + pulseWave * 0.08f + surgeBoost * 0.24f).coerceAtMost(0.55f)),
-                            Panel10Crimson.copy(alpha = 0.08f),
+                            arcAccent.copy(alpha = (0.20f + clampedFill * 0.16f + pulseWave * 0.08f + energy * 0.24f).coerceAtMost(0.58f)),
+                            Panel10Crimson.copy(alpha = 0.09f),
                             Color.Transparent
                         ),
                         center = Offset(cx, cy - 2.dp.toPx()),
-                        radius = radius * 1.18f
+                        radius = radius * 1.15f
                     ),
-                    radius = radius * 1.18f,
+                    radius = radius * 1.15f,
                     center = Offset(cx, cy - 2.dp.toPx())
                 )
 
                 // Subtle outer calibration ticks around the arc perimeter
                 val tickCount = 11
-                val tickOuter = radius + 5.2.dp.toPx()
-                val tickInner = radius + 2.4.dp.toPx()
+                val tickOuter = radius + 4.8.dp.toPx()
+                val tickInner = radius + 2.2.dp.toPx()
                 for (i in 0 until tickCount) {
                     val frac = i.toFloat() / (tickCount - 1)
                     val angleRad = Math.toRadians((startDeg + frac * totalSweep).toDouble())
@@ -401,7 +505,7 @@ internal fun TurboXPanel10VortexGauge(
                     val sinA = sin(angleRad).toFloat()
                     drawLine(
                         color = if (lit) {
-                            arcAccent.copy(alpha = (0.62f + pulseWave * 0.30f + surgeBoost * 0.2f).coerceIn(0f, 1f))
+                            arcAccent.copy(alpha = (0.64f + pulseWave * 0.28f + energy * 0.20f).coerceIn(0f, 1f))
                         } else {
                             Color(0x44FFFFFF)
                         },
@@ -409,6 +513,23 @@ internal fun TurboXPanel10VortexGauge(
                         end = Offset(cx + tickOuter * cosA, cy + tickOuter * sinA),
                         strokeWidth = if (i % 5 == 0) 1.7.dp.toPx() else 1.1.dp.toPx(),
                         cap = StrokeCap.Round
+                    )
+                }
+
+                // Delicate counter-rotating inner radar ring framing the digits
+                val innerR = radius * 0.78f
+                val innerTopLeft = Offset(cx - innerR, cy - innerR)
+                val innerSize = Size(innerR * 2f, innerR * 2f)
+                val radarAngle = (-(rotationPhase * 360f) % 360f)
+                for (s in 0 until 3) {
+                    drawArc(
+                        color = Panel10CrimsonBright.copy(alpha = (0.28f + energy * 0.28f).coerceAtMost(0.75f)),
+                        startAngle = radarAngle + s * 120f,
+                        sweepAngle = 52f,
+                        useCenter = false,
+                        topLeft = innerTopLeft,
+                        size = innerSize,
+                        style = Stroke(width = 1.dp.toPx(), cap = StrokeCap.Round)
                     )
                 }
 
@@ -428,7 +549,7 @@ internal fun TurboXPanel10VortexGauge(
 
                 // Outer glowing bloom arc
                 drawArc(
-                    color = arcAccent.copy(alpha = (0.28f + pulseWave * 0.16f + surgeBoost * 0.30f).coerceAtMost(0.75f)),
+                    color = arcAccent.copy(alpha = (0.30f + pulseWave * 0.16f + energy * 0.30f).coerceAtMost(0.78f)),
                     startAngle = startDeg,
                     sweepAngle = activeSweep,
                     useCenter = false,
@@ -463,8 +584,8 @@ internal fun TurboXPanel10VortexGauge(
                     cy + radius * sin(tipAngleRad).toFloat()
                 )
                 drawCircle(
-                    color = arcAccent.copy(alpha = 0.42f + pulseWave * 0.25f),
-                    radius = (4.8f + pulseWave * 2.0f + surgeBoost * 3.0f).dp.toPx(),
+                    color = arcAccent.copy(alpha = (0.44f + pulseWave * 0.25f + energy * 0.22f).coerceAtMost(0.95f)),
+                    radius = (4.8f + pulseWave * 1.8f + energy * 2.8f).dp.toPx(),
                     center = tipOffset
                 )
                 drawCircle(
@@ -491,7 +612,7 @@ internal fun TurboXPanel10VortexGauge(
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(0.dp),
-                modifier = Modifier.padding(top = 6.dp)
+                modifier = Modifier.padding(top = 8.dp)
             ) {
                 Text(
                     text = valueText,
@@ -502,7 +623,7 @@ internal fun TurboXPanel10VortexGauge(
                         lineHeight = 24.sp,
                         letterSpacing = 0.4.sp
                     ),
-                    color = Panel10TextWhite,
+                    color = lerp(Panel10TextWhite, Color(0xFFFFDFE4), (energy * 0.45f).coerceIn(0f, 0.7f)),
                     maxLines = 1,
                     softWrap = false
                 )
@@ -516,7 +637,7 @@ internal fun TurboXPanel10VortexGauge(
                             lineHeight = 10.sp,
                             letterSpacing = 0.5.sp
                         ),
-                        color = Panel10TextSub,
+                        color = lerp(Panel10TextSub, Panel10CrimsonBright, (energy * 0.4f).coerceIn(0f, 0.6f)),
                         maxLines = 1,
                         softWrap = false
                     )
@@ -537,12 +658,12 @@ internal fun TurboXPanel10VortexGauge(
                 val cy = size.height * 0.38f
                 val maxRx = (size.width * 0.46f).coerceAtMost(72.dp.toPx())
                 val maxRy = (size.height * 0.28f).coerceAtMost(19.dp.toPx())
-                val intensity = (0.72f + 0.36f * clampedFill + surgeBoost * 0.42f).coerceIn(0.6f, 1.45f)
+                val intensity = (0.72f + 0.36f * clampedFill + energy * 0.42f).coerceIn(0.6f, 1.5f)
 
                 // Soft atmospheric crimson glow pool
                 drawOval(
                     brush = Brush.radialGradient(
-                        colors = listOf(Panel10CrimsonBright.copy(alpha = (0.34f * intensity).coerceAtMost(0.65f)), Color.Transparent),
+                        colors = listOf(Panel10CrimsonBright.copy(alpha = (0.34f * intensity).coerceAtMost(0.68f)), Color.Transparent),
                         center = Offset(cx, cy),
                         radius = maxRx * 1.18f
                     ),
@@ -550,7 +671,7 @@ internal fun TurboXPanel10VortexGauge(
                     size = Size(maxRx * 2.36f, maxRy * 3.7f)
                 )
 
-                // Concentric tilted tornado / vortex rings driven by live fillRatio
+                // Concentric tilted tornado / vortex rings driven by live fillRatio & deltaFlash
                 val rings = 5
                 for (i in 0 until rings) {
                     val f = 1f - i * 0.16f
@@ -583,7 +704,7 @@ internal fun TurboXPanel10VortexGauge(
                 val swirlRx = maxRx * 0.56f
                 val swirlRy = maxRy * 0.65f
                 drawArc(
-                    color = lerp(Panel10CrimsonBright, Color(0xFFFFD8DE), surgeBoost * 0.5f).copy(alpha = 0.92f),
+                    color = lerp(Panel10CrimsonBright, Color(0xFFFFD8DE), (energy * 0.45f).coerceIn(0f, 0.7f)).copy(alpha = 0.92f),
                     startAngle = (swirlAngle * 57.3f) % 360f,
                     sweepAngle = 120f + clampedFill * 60f,
                     useCenter = false,

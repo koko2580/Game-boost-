@@ -7,12 +7,16 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import com.example.data.AudioFxEngineStatus
 import com.example.data.CpuMode
 import com.example.data.GamePanelStyle
@@ -160,14 +164,15 @@ class TurboXGameGenie10OverlayTest {
             }
         }
 
-        composeTestRule.mainClock.advanceTimeBy(600L)
+        composeTestRule.mainClock.advanceTimeBy(900L)
         composeTestRule.waitForIdle()
 
         composeTestRule.onNodeWithTag("overlay_genie10_root").assertIsDisplayed()
         composeTestRule.onNodeWithTag("genie_upper_crown").assertIsDisplayed()
         composeTestRule.onNodeWithTag("genie_xmode_ribbon").assertIsDisplayed()
         composeTestRule.onNodeWithTag("genie_status_row").assertIsDisplayed()
-        composeTestRule.onNodeWithText("GAME GENIE").assertIsDisplayed()
+        composeTestRule.onNodeWithText("TURBO X").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("genie_page_switch").assertDoesNotExist()
         composeTestRule.onNodeWithText("X-MODE").assertIsDisplayed()
         composeTestRule.onNodeWithText("84%").assertIsDisplayed()
         composeTestRule.onNodeWithTag("genie_cpu_badge").assertIsDisplayed()
@@ -199,8 +204,10 @@ class TurboXGameGenie10OverlayTest {
         assertTrue(turboXToggled)
         assertTrue(ramBoosted)
 
-        composeTestRule.onNodeWithTag("genie_page_switch").performClick()
-        composeTestRule.mainClock.advanceTimeBy(120L)
+        // Extra tools are accessed via smooth vertical scrolling instead of 1/2 page switching
+        composeTestRule.onNodeWithTag("genie_left_scroll_wing").performTouchInput { swipeUp() }
+        composeTestRule.onNodeWithTag("genie_right_scroll_wing").performTouchInput { swipeUp() }
+        composeTestRule.mainClock.advanceTimeBy(450L)
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("overlay_tool_cooling").performClick()
         composeTestRule.onNodeWithTag("overlay_tool_zoom").performClick()
@@ -217,7 +224,10 @@ class TurboXGameGenie10OverlayTest {
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("genie_quick_ctrl_drawer").assertIsDisplayed()
 
-        composeTestRule.onNodeWithTag("overlay_hide_btn").performClick()
+        // Tapping outside the bottom overlay closes it immediately
+        composeTestRule.onNodeWithTag("overlay_genie_backdrop_scrim").performTouchInput {
+            click(Offset(centerX, top + 20f))
+        }
         assertTrue(minimized)
     }
 

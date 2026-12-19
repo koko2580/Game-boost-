@@ -194,6 +194,7 @@ data class GameSessionRecord(
 @Immutable
 data class HardwareTelemetry(
     val cpuFreqMHz: Int = 1334,
+    val cpuMaxFreqMHz: Int = 0,
     val cpuCoreCount: Int = Runtime.getRuntime().availableProcessors(),
     val cpuCoreFreqsMHz: List<Int> = emptyList(),
     val ramUsedPercent: Int = 58,
@@ -427,7 +428,7 @@ data class GameTurboSettings(
     val v13UltraLiteUi: Boolean = false,
     val v13FloatingPillLocked: Boolean = false,
     val v13FloatingPillOpacity: Float = 0.88f,
-    val v13MiniTelemetryPillEnabled: Boolean = true,
+    val v13MiniTelemetryPillEnabled: Boolean = false,
     val v13AudioLatencyMode: AudioRouteLatencyMode = AudioRouteLatencyMode.STANDARD,
     val v13CrosshairSlotsJson: String = "",
     val v13PerGameAutoRulesJson: String = "",

@@ -202,32 +202,6 @@ fun Update13ThemeAndHudTab(
                 testTag = "switch_v13_ultralite"
             )
         }
-
-        HubSectionCard(title = "FLOATING MINI PILL & HUD LOCK (#11)", accent = CyberAmber) {
-            HubToggleRow(
-                title = "Show Floating FPS/Temp Mini Pill",
-                subtitle = "Quick in-app status capsule above gameplay",
-                checked = settings.v13MiniTelemetryPillEnabled,
-                onCheckedChange = { onSetFloatingPillConfig(null, null, it) },
-                testTag = "switch_v13_mini_pill"
-            )
-            HubToggleRow(
-                title = "Lock Mini Pill Position",
-                subtitle = "Prevent accidental drag movement during combat",
-                checked = settings.v13FloatingPillLocked,
-                onCheckedChange = { onSetFloatingPillConfig(it, null, null) },
-                testTag = "switch_v13_pill_lock"
-            )
-            SliderLabelValue(
-                label = "Floating HUD Opacity",
-                valueText = "${(settings.v13FloatingPillOpacity * 100).roundToInt()}%",
-                value = settings.v13FloatingPillOpacity,
-                range = 0.35f..1f,
-                accent = CyberAmber,
-                testTag = "slider_floating_pill_opacity",
-                onValueChange = { onSetFloatingPillConfig(null, it, null) }
-            )
-        }
     }
 }
 

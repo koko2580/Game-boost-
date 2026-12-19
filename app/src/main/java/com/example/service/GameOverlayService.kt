@@ -497,7 +497,21 @@ class GameOverlayService : Service() {
                     }
                 }
 
-                delay(1200L)
+                if (isExpanded) {
+                    // Fast real-time CPU MHz & RAM % ticks while overlay is actively open
+                    repeat(2) {
+                        delay(400L)
+                        if (isExpanded && powerManager?.isInteractive != false) {
+                            val fastSnap = withContext(Dispatchers.Default) {
+                                hardware.applyFastCpuRamUpdate(telemetryFlow.value)
+                            }
+                            telemetryFlow.value = fastSnap
+                        }
+                    }
+                    delay(400L)
+                } else {
+                    delay(1200L)
+                }
             }
         }
     }
@@ -826,7 +840,8 @@ class GameOverlayService : Service() {
             (isExpanded && (
                 hasDockChildModal ||
                     settings.keyMapTriggerVisible ||
-                    settings.gamePanelStyle == com.example.data.GamePanelStyle.TURBO_X_PANEL_1_0
+                    settings.gamePanelStyle == com.example.data.GamePanelStyle.TURBO_X_PANEL_1_0 ||
+                    settings.gamePanelStyle == com.example.data.GamePanelStyle.TURBO_X_GAME_GENIE_1_0
                 ))
         val compactBottomDock = isExpanded && !needsFullWindowModal
         val showModalOnControl = needsFullWindowModal || compactBottomDock

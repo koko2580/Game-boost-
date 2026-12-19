@@ -189,11 +189,58 @@ internal fun TurboXPanel10Overlay(
 
     val rawCpuMhz = if (telemetry.cpuFreqMHz <= 0) 1457 else telemetry.cpuFreqMHz
     val rawRamPct = telemetry.ramUsedPercent.coerceIn(0, 100)
-    val mhzTarget = (rawCpuMhz.coerceAtLeast(400) / 3400f).coerceIn(0.18f, 1f)
+    var observedPeakCpuMhz by remember { mutableIntStateOf(rawCpuMhz.coerceAtLeast(2200)) }
+    LaunchedEffect(rawCpuMhz, telemetry.cpuMaxFreqMHz) {
+        val candidate = maxOf(telemetry.cpuMaxFreqMHz, rawCpuMhz)
+        if (candidate > observedPeakCpuMhz) observedPeakCpuMhz = candidate
+    }
+    val effectiveMaxCpuMhz = (if (telemetry.cpuMaxFreqMHz > 0) telemetry.cpuMaxFreqMHz else observedPeakCpuMhz)
+        .coerceAtLeast(rawCpuMhz.coerceAtLeast(1800))
+
+    val cpuDeltaFlash = remember { Animatable(0f) }
+    var lastSeenCpuMhz by remember { mutableIntStateOf(rawCpuMhz) }
+    LaunchedEffect(rawCpuMhz) {
+        if (rawCpuMhz != lastSeenCpuMhz) {
+            lastSeenCpuMhz = rawCpuMhz
+            cpuDeltaFlash.snapTo(1f)
+            cpuDeltaFlash.animateTo(0f, tween(340, easing = FastOutSlowInEasing))
+        }
+    }
+    val ramDeltaFlash = remember { Animatable(0f) }
+    var lastSeenRamPct by remember { mutableIntStateOf(rawRamPct) }
+    LaunchedEffect(rawRamPct) {
+        if (rawRamPct != lastSeenRamPct) {
+            lastSeenRamPct = rawRamPct
+            ramDeltaFlash.snapTo(1f)
+            ramDeltaFlash.animateTo(0f, tween(340, easing = FastOutSlowInEasing))
+        }
+    }
+
+    val mhzTarget = (rawCpuMhz.coerceAtLeast(250).toFloat() / effectiveMaxCpuMhz.toFloat()).coerceIn(0.18f, 1f)
     val ramTarget = (rawRamPct.coerceAtLeast(5) / 100f).coerceIn(0.15f, 1f)
-    val animDuration = if (settings.lowRamOverlayMode) 120 else 440
+    val animDuration = if (settings.lowRamOverlayMode) 120 else 340
     val animatedMhzRatio by animateFloatAsState(mhzTarget, tween(animDuration, easing = FastOutSlowInEasing), label = "p10_mhz")
     val animatedRamRatio by animateFloatAsState(ramTarget, tween(animDuration, easing = FastOutSlowInEasing), label = "p10_ram")
+
+    // Authentic rise-and-fall peak-hold tracker ("တက်ကျ") for the left & right chevron rail meters
+    val cpuPeakHold = remember { Animatable(mhzTarget) }
+    LaunchedEffect(mhzTarget) {
+        if (mhzTarget >= cpuPeakHold.value) {
+            cpuPeakHold.snapTo(mhzTarget)
+        } else {
+            kotlinx.coroutines.delay(520L)
+            cpuPeakHold.animateTo(mhzTarget, tween(900, easing = FastOutSlowInEasing))
+        }
+    }
+    val ramPeakHold = remember { Animatable(ramTarget) }
+    LaunchedEffect(ramTarget) {
+        if (ramTarget >= ramPeakHold.value) {
+            ramPeakHold.snapTo(ramTarget)
+        } else {
+            kotlinx.coroutines.delay(520L)
+            ramPeakHold.animateTo(ramTarget, tween(900, easing = FastOutSlowInEasing))
+        }
+    }
     val animatedCpuMhz by animateIntAsState(rawCpuMhz, tween(animDuration, easing = FastOutSlowInEasing), label = "p10_cpu_mhz_int")
     val animatedCpuGhz by animateFloatAsState(rawCpuMhz / 1000f, tween(animDuration, easing = FastOutSlowInEasing), label = "p10_cpu_ghz_float")
     val animatedRamPct by animateIntAsState(rawRamPct, tween(animDuration, easing = FastOutSlowInEasing), label = "p10_ram_pct_int")
@@ -311,6 +358,8 @@ internal fun TurboXPanel10Overlay(
                 ramModeLabel = ramModeLabel,
                 mhzRatio = animatedMhzRatio,
                 ramRatio = animatedRamRatio,
+                cpuDeltaFlash = cpuDeltaFlash.value,
+                ramDeltaFlash = ramDeltaFlash.value,
                 vortexPhase = vortexPhase,
                 surgeBoost = surgeAnim.value,
                 brightnessFraction = brightnessFraction,
@@ -333,10 +382,18 @@ internal fun TurboXPanel10Overlay(
             return@Box
         }
 
-        // Signature full-screen split-chevron red/gunmetal dark wings canvas
+        // Signature full-screen split-chevron rails acting as live CPU MHz (left) & RAM % (right) meters
         TurboXPanel10ChevronBackdrop(
             pulsePhase = vortexPhase,
             deployProgress = deployAnim.value,
+            cpuRatio = animatedMhzRatio,
+            ramRatio = animatedRamRatio,
+            cpuPeakRatio = cpuPeakHold.value,
+            ramPeakRatio = ramPeakHold.value,
+            cpuPulse = cpuDeltaFlash.value,
+            ramPulse = ramDeltaFlash.value,
+            surgeBoost = surgeAnim.value,
+            lowRamMode = settings.lowRamOverlayMode,
             modifier = Modifier.fillMaxSize()
         )
 
@@ -363,7 +420,14 @@ internal fun TurboXPanel10Overlay(
                 TurboXPanel10HeaderIconCircle(Icons.Rounded.PowerSettingsNew, "Power", "panel10_btn_power", 34.dp, callbacks.onPowerExitClick)
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(5.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth(0.90f)
+                    .height(0.9.dp)
+                    .background(Panel10DividerWhite.copy(alpha = 0.72f))
+            )
+            Spacer(modifier = Modifier.height(6.dp))
 
             // Body: [Outer Tool List/Grid Column] + [Inner CPU Vortex + Mode + Brightness Equalizer]
             Row(
@@ -473,6 +537,7 @@ internal fun TurboXPanel10Overlay(
                         rotationPhase = vortexPhase,
                         surgeBoost = surgeAnim.value,
                         testTag = "panel10_cpu_vortex",
+                        deltaFlash = cpuDeltaFlash.value,
                         lowRamMode = settings.lowRamOverlayMode,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -549,7 +614,15 @@ internal fun TurboXPanel10Overlay(
                     .height(40.dp)
             )
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(5.dp))
+            Box(
+                modifier = Modifier
+                    .align(Alignment.End)
+                    .fillMaxWidth(0.90f)
+                    .height(0.9.dp)
+                    .background(Panel10DividerWhite.copy(alpha = 0.72f))
+            )
+            Spacer(modifier = Modifier.height(6.dp))
 
             // Body: [Inner RAM Vortex + Mode + Volume Equalizer] + [Outer 2-Col Square Tool Matrix]
             Row(
@@ -574,6 +647,7 @@ internal fun TurboXPanel10Overlay(
                         rotationPhase = 1f - vortexPhase,
                         surgeBoost = surgeAnim.value,
                         testTag = "panel10_ram_vortex",
+                        deltaFlash = ramDeltaFlash.value,
                         lowRamMode = settings.lowRamOverlayMode,
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -875,6 +949,8 @@ private fun TurboXPanel10PortraitLayout(
     ramModeLabel: String,
     mhzRatio: Float,
     ramRatio: Float,
+    cpuDeltaFlash: Float,
+    ramDeltaFlash: Float,
     vortexPhase: Float,
     surgeBoost: Float,
     brightnessFraction: Float,
@@ -923,14 +999,14 @@ private fun TurboXPanel10PortraitLayout(
             if (statusMessage != null) OverlayStatusPill(statusMessage, Panel10CrimsonBright, RoundedCornerShape(999.dp))
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                    TurboXPanel10VortexGauge(cpuValueText, cpuUnitText, "CPU", mhzRatio, vortexPhase, surgeBoost, "panel10_cpu_vortex", lowRamMode = settings.lowRamOverlayMode)
+                    TurboXPanel10VortexGauge(cpuValueText, cpuUnitText, "CPU", mhzRatio, vortexPhase, surgeBoost, "panel10_cpu_vortex", deltaFlash = cpuDeltaFlash, lowRamMode = settings.lowRamOverlayMode)
                     TurboXPanel10HexModePill(cpuModeLabel, settings.cpuMode != CpuMode.BALANCED, "panel10_cpu_mode_pill", {
                         val all = CpuMode.entries
                         callbacks.onSelectCpuMode(all[(all.indexOf(settings.cpuMode) + 1) % all.size])
                     })
                 }
                 Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
-                    TurboXPanel10VortexGauge(ramValueText, null, "RAM", ramRatio, 1f - vortexPhase, surgeBoost, "panel10_ram_vortex", lowRamMode = settings.lowRamOverlayMode)
+                    TurboXPanel10VortexGauge(ramValueText, null, "RAM", ramRatio, 1f - vortexPhase, surgeBoost, "panel10_ram_vortex", deltaFlash = ramDeltaFlash, lowRamMode = settings.lowRamOverlayMode)
                     TurboXPanel10HexModePill(ramModeLabel, settings.turboXMode, "panel10_ram_mode_pill", {
                         onBoostSurge(); callbacks.onBoostRam()
                     })

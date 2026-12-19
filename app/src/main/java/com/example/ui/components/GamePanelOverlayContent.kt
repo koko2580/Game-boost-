@@ -195,7 +195,8 @@ fun GamePanelOverlayContent(
 
     val useCompactBottomWindow = compactWindowMode &&
         !hasFullScreenModal &&
-        settings.gamePanelStyle != GamePanelStyle.TURBO_X_PANEL_1_0
+        settings.gamePanelStyle != GamePanelStyle.TURBO_X_PANEL_1_0 &&
+        settings.gamePanelStyle != GamePanelStyle.TURBO_X_GAME_GENIE_1_0
 
     if (useCompactBottomWindow) {
         val wideLayout = forceWideLandscape ?: true

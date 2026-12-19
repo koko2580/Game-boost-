@@ -90,7 +90,6 @@ import com.example.ui.components.FloatingHudGuideDialog
 import com.example.ui.components.FloatingMobaTimerBubble
 import com.example.ui.components.GamePanelOverlayContent
 import com.example.ui.components.LocalTurboTouchConfig
-import com.example.ui.components.LockableFloatingTelemetryMiniPill
 import com.example.ui.components.NetworkGateOverlay
 import com.example.ui.components.OneTapBoosterDialog
 import com.example.ui.components.OverlayCallbacks
@@ -1055,23 +1054,6 @@ class MainActivity : ComponentActivity() {
                             accentColor = LocalTurboAccent.current.accent
                         )
                         if (!settings.afkDimmerActive) {
-                            if (settings.v13MiniTelemetryPillEnabled) {
-                                Box(modifier = Modifier.fillMaxSize()) {
-                                    LockableFloatingTelemetryMiniPill(
-                                        telemetry = telemetry,
-                                        locked = settings.v13FloatingPillLocked,
-                                        opacity = settings.v13FloatingPillOpacity,
-                                        accentColor = LocalTurboAccent.current.accent,
-                                        onOpenOverlay = viewModel::openInAppOverlay,
-                                        onToggleLock = {
-                                            viewModel.setFloatingPillConfig(locked = !settings.v13FloatingPillLocked)
-                                        },
-                                        modifier = Modifier
-                                            .align(Alignment.TopEnd)
-                                            .padding(top = 56.dp, end = 12.dp)
-                                    )
-                                }
-                            }
                             if (settings.v13MobaBubbleVisible) {
                                 Box(modifier = Modifier.fillMaxSize()) {
                                     FloatingMobaTimerBubble(

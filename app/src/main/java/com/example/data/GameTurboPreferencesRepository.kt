@@ -587,7 +587,7 @@ class GameTurboPreferencesRepository(private val context: Context) {
             v13UltraLiteUi = prefs[Keys.V13_ULTRA_LITE_UI] ?: false,
             v13FloatingPillLocked = prefs[Keys.V13_FLOATING_PILL_LOCKED] ?: false,
             v13FloatingPillOpacity = (prefs[Keys.V13_FLOATING_PILL_OPACITY] ?: 0.88f).coerceIn(0.35f, 1f),
-            v13MiniTelemetryPillEnabled = prefs[Keys.V13_MINI_TELEMETRY_PILL] ?: true,
+            v13MiniTelemetryPillEnabled = prefs[Keys.V13_MINI_TELEMETRY_PILL] ?: false,
             v13AudioLatencyMode = enumOrDefault(prefs[Keys.V13_AUDIO_LATENCY_MODE], AudioRouteLatencyMode.STANDARD),
             v13CrosshairSlotsJson = prefs[Keys.V13_CROSSHAIR_SLOTS_JSON] ?: "",
             v13PerGameAutoRulesJson = prefs[Keys.V13_PER_GAME_AUTO_RULES_JSON] ?: "",

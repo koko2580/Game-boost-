@@ -114,7 +114,11 @@ class SystemHardwareController(private val context: Context) {
         Semaphore(if (isLowRamDevice) 2 else 4)
     }
     @Volatile
-    private var cachedCoreFreqFiles: Array<File?>? = null
+    private var cachedLiveCoreFreqFiles: Array<File?>? = null
+    @Volatile
+    private var cachedMaxCoreFreqFiles: Array<File?>? = null
+    @Volatile
+    private var cachedCpuMaxFreqMHz: Int = 0
     @Volatile
     private var cachedGpuSummary: String? = null
     private val cachedDeviceModel: String by lazy(LazyThreadSafetyMode.NONE) {
@@ -370,6 +374,7 @@ class SystemHardwareController(private val context: Context) {
     ): HardwareTelemetry {
         val coreCount = Runtime.getRuntime().availableProcessors().coerceAtLeast(1)
         val coreFreqs = readCpuCoreFrequenciesMHz(coreCount)
+        val maxFreq = readCpuMaxFreqMHz(coreCount)
         val activeFreq = coreFreqs.maxOrNull()?.takeIf { it > 0 } ?: 0
 
         val memInfo = ActivityManager.MemoryInfo()
@@ -402,6 +407,7 @@ class SystemHardwareController(private val context: Context) {
 
         return HardwareTelemetry(
             cpuFreqMHz = activeFreq,
+            cpuMaxFreqMHz = maxFreq,
             cpuCoreCount = coreCount,
             cpuCoreFreqsMHz = coreFreqs,
             ramUsedPercent = usedPercent,
@@ -426,32 +432,104 @@ class SystemHardwareController(private val context: Context) {
         )
     }
 
-    private fun resolveCpuCoreFreqFiles(coreCount: Int): Array<File?> {
-        val existing = cachedCoreFreqFiles
-        if (existing != null && existing.size == coreCount) {
-            return existing
-        }
+    /**
+     * Ultra-lightweight live sampler for expanded overlay animations.
+     * Reads only live CPU scaling frequencies and ActivityManager memory stats
+     * without heavy battery/network/display IPC.
+     */
+    fun applyFastCpuRamUpdate(current: HardwareTelemetry): HardwareTelemetry {
+        val coreCount = Runtime.getRuntime().availableProcessors().coerceAtLeast(1)
+        val coreFreqs = readCpuCoreFrequenciesMHz(coreCount)
+        val maxFreq = readCpuMaxFreqMHz(coreCount).takeIf { it > 0 } ?: current.cpuMaxFreqMHz
+        val activeFreq = coreFreqs.maxOrNull()?.takeIf { it > 0 } ?: current.cpuFreqMHz
+
+        val memInfo = ActivityManager.MemoryInfo()
+        activityManager?.getMemoryInfo(memInfo)
+        val totalMb = (memInfo.totalMem / (1024L * 1024L)).coerceAtLeast(1L)
+        val availMb = (memInfo.availMem / (1024L * 1024L)).coerceAtLeast(0L)
+        val usedPercent = (((totalMb - availMb).toDouble() / totalMb.toDouble()) * 100.0)
+            .toInt()
+            .coerceIn(1, 99)
+
+        return current.copy(
+            cpuFreqMHz = activeFreq,
+            cpuMaxFreqMHz = maxFreq,
+            cpuCoreFreqsMHz = if (coreFreqs.isNotEmpty()) coreFreqs else current.cpuCoreFreqsMHz,
+            ramUsedPercent = usedPercent,
+            ramAvailableMb = availMb,
+            ramTotalMb = totalMb
+        )
+    }
+
+    private fun resolveLiveCpuCoreFreqFiles(coreCount: Int): Array<File?> {
+        val existing = cachedLiveCoreFreqFiles
+        if (existing != null && existing.size == coreCount) return existing
         val resolved = Array<File?>(coreCount) { i ->
             val paths = arrayOf(
                 "/sys/devices/system/cpu/cpu$i/cpufreq/scaling_cur_freq",
-                "/sys/devices/system/cpu/cpu$i/cpufreq/cpuinfo_cur_freq",
-                "/sys/devices/system/cpu/cpu$i/cpufreq/scaling_max_freq",
-                "/sys/devices/system/cpu/cpu$i/cpufreq/cpuinfo_max_freq"
+                "/sys/devices/system/cpu/cpu$i/cpufreq/cpuinfo_cur_freq"
             )
             paths.firstNotNullOfOrNull { path ->
                 val f = File(path)
                 runCatching { if (f.canRead()) f else null }.getOrNull()
             }
         }
-        cachedCoreFreqFiles = resolved
+        cachedLiveCoreFreqFiles = resolved
         return resolved
     }
 
-    private fun readCpuCoreFrequenciesMHz(coreCount: Int): List<Int> {
-        val files = resolveCpuCoreFreqFiles(coreCount)
-        val result = ArrayList<Int>(coreCount)
+    private fun resolveMaxCpuCoreFreqFiles(coreCount: Int): Array<File?> {
+        val existing = cachedMaxCoreFreqFiles
+        if (existing != null && existing.size == coreCount) return existing
+        val resolved = Array<File?>(coreCount) { i ->
+            val paths = arrayOf(
+                "/sys/devices/system/cpu/cpu$i/cpufreq/cpuinfo_max_freq",
+                "/sys/devices/system/cpu/cpu$i/cpufreq/scaling_max_freq"
+            )
+            paths.firstNotNullOfOrNull { path ->
+                val f = File(path)
+                runCatching { if (f.canRead()) f else null }.getOrNull()
+            }
+        }
+        cachedMaxCoreFreqFiles = resolved
+        return resolved
+    }
+
+    private fun readCpuMaxFreqMHz(coreCount: Int): Int {
+        val cached = cachedCpuMaxFreqMHz
+        if (cached > 0) return cached
+        val files = resolveMaxCpuCoreFreqFiles(coreCount)
+        var maxMhz = 0
         for (i in 0 until coreCount) {
             val f = files[i] ?: continue
+            val khz = runCatching {
+                f.readText().trim().toLongOrNull()?.takeIf { it > 0L }
+            }.getOrNull() ?: continue
+            val mhz = (khz / 1000L).toInt()
+            if (mhz > maxMhz) maxMhz = mhz
+        }
+        if (maxMhz > 0) cachedCpuMaxFreqMHz = maxMhz
+        return maxMhz
+    }
+
+    private fun readCpuCoreFrequenciesMHz(coreCount: Int): List<Int> {
+        val liveFiles = resolveLiveCpuCoreFreqFiles(coreCount)
+        val result = ArrayList<Int>(coreCount)
+        for (i in 0 until coreCount) {
+            val f = liveFiles[i] ?: continue
+            val khz = runCatching {
+                f.readText().trim().toLongOrNull()?.takeIf { it > 0L }
+            }.getOrNull()
+            if (khz != null && khz > 0L) {
+                result.add((khz / 1000L).toInt())
+            }
+        }
+        if (result.isNotEmpty()) return result
+
+        // Fallback only if zero live scaling_cur_freq files are readable on this device
+        val maxFiles = resolveMaxCpuCoreFreqFiles(coreCount)
+        for (i in 0 until coreCount) {
+            val f = maxFiles[i] ?: continue
             val khz = runCatching {
                 f.readText().trim().toLongOrNull()?.takeIf { it > 0L }
             }.getOrNull()

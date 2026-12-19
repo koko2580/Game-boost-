@@ -331,6 +331,8 @@ internal fun GenieChassisCanvas(
     boostSurge: Float,
     cpuRatio: Float = 0.5f,
     ramRatio: Float = 0.5f,
+    cpuPulse: Float = 0f,
+    ramPulse: Float = 0f,
     lowRamMode: Boolean = false,
     modifier: Modifier = Modifier
 ) {
@@ -394,8 +396,8 @@ internal fun GenieChassisCanvas(
                 }
             }
 
-            // Real-time animated diagonal outer rail meters (left = CPU MHz, right = RAM %)
-            val railW = w * 0.032f
+            // Real-time animated full-length diagonal outer rail meters (left = CPU MHz, right = RAM %)
+            val railW = w * 0.036f
             val leftRailOuter = Path().apply {
                 moveTo(bottomInsetX, h)
                 lineTo(leftMidX, cornerApexY)
@@ -405,7 +407,7 @@ internal fun GenieChassisCanvas(
                 lineTo(bottomInsetX + railW * 1.1f, h)
                 close()
             }
-            drawPath(leftRailOuter, GenieRailFill.copy(alpha = 0.94f * fillAlpha))
+            drawPath(leftRailOuter, GenieRailFill.copy(alpha = 0.96f * fillAlpha))
 
             val rightRailOuter = Path().apply {
                 moveTo(w - bottomInsetX, h)
@@ -416,118 +418,151 @@ internal fun GenieChassisCanvas(
                 lineTo(w - bottomInsetX - railW * 1.1f, h)
                 close()
             }
-            drawPath(rightRailOuter, GenieRailFill.copy(alpha = 0.94f * fillAlpha))
+            drawPath(rightRailOuter, GenieRailFill.copy(alpha = 0.96f * fillAlpha))
 
-            val tickCount = 9
-            val cpuClamped = cpuRatio.coerceIn(0.08f, 1f)
-            val ramClamped = ramRatio.coerceIn(0.08f, 1f)
+            val tickCount = 10
+            val cpuClamped = cpuRatio.coerceIn(0f, 1f)
+            val ramClamped = ramRatio.coerceIn(0f, 1f)
             val sweepPos = if (lowRamMode) -1f else pulsePhase
+            val cpuEnergy = (boostSurge + cpuPulse * 0.65f).coerceIn(0f, 1.2f)
+            val ramEnergy = (boostSurge + ramPulse * 0.65f).coerceIn(0f, 1.2f)
             val cpuLeadingIdx = (cpuClamped * (tickCount - 1)).coerceIn(0f, (tickCount - 1).toFloat())
             val ramLeadingIdx = (ramClamped * (tickCount - 1)).coerceIn(0f, (tickCount - 1).toFloat())
 
+            // Full rail point interpolation covering both lower corner and main diagonal flank
+            fun railY(t: Float): Float = if (t < 0.16f) {
+                val u = t / 0.16f
+                h + (cornerApexY - h) * u
+            } else {
+                val u = (t - 0.16f) / 0.84f
+                cornerApexY + (shoulderTop - cornerApexY) * u
+            }
+            fun leftRailX(t: Float): Float = if (t < 0.16f) {
+                val u = t / 0.16f
+                bottomInsetX + (leftMidX - bottomInsetX) * u
+            } else {
+                val u = (t - 0.16f) / 0.84f
+                leftMidX + (leftShoulderX - leftMidX) * u
+            }
+            fun rightRailX(t: Float): Float = if (t < 0.16f) {
+                val u = t / 0.16f
+                (w - bottomInsetX) + (rightMidX - (w - bottomInsetX)) * u
+            } else {
+                val u = (t - 0.16f) / 0.84f
+                rightMidX + (rightShoulderX - rightMidX) * u
+            }
+
+            val inactiveBorder = Stroke(width = 0.7.dp.toPx())
             for (i in 0 until tickCount) {
-                val t0 = 0.06f + (i.toFloat() / tickCount) * 0.86f
-                val t1 = t0 + (0.64f / tickCount) * 0.86f
+                val t0 = 0.03f + (i.toFloat() / tickCount) * 0.92f
+                val t1 = t0 + (0.68f / tickCount) * 0.92f
                 val tMid = (t0 + t1) * 0.5f
 
-                // Left rail: CPU MHz meter (bottom -> top)
+                val y0 = railY(t0)
+                val y1 = railY(t1)
+                val lx0 = leftRailX(t0)
+                val lx1 = leftRailX(t1)
+                val rx0 = rightRailX(t0)
+                val rx1 = rightRailX(t1)
+
+                // Left rail: CPU MHz equalizer bar (bottom -> top)
                 val cpuFill = ((cpuClamped * tickCount) - i).coerceIn(0f, 1f)
-                val cpuWave = if (lowRamMode) 0f else (sin((pulsePhase * 2f * PI) - i * 0.68).toFloat() * 0.5f + 0.5f)
-                val cpuScan = if (sweepPos >= 0f) (1f - (abs((sweepPos * tickCount) - i) / 2.2f)).coerceIn(0f, 1f) else 0f
+                val cpuWave = if (lowRamMode) 0f else (sin((pulsePhase * 2f * PI) - i * 0.62).toFloat() * 0.5f + 0.5f)
+                val cpuScan = if (sweepPos >= 0f) (1f - (abs((sweepPos * tickCount) - i) / 2.3f)).coerceIn(0f, 1f) else 0f
                 val cpuActiveColor = when {
-                    i >= 7 -> lerp(GenieCrimsonBright, Color(0xFFFFB070), 0.35f + boostSurge * 0.45f)
-                    i >= 4 -> lerp(GenieCrimson, GenieCrimsonBright, 0.55f + cpuWave * 0.35f)
-                    else -> lerp(Color(0xFFB31229), GenieCrimsonBright, 0.40f + cpuWave * 0.35f)
+                    i >= 8 -> lerp(GenieCrimsonBright, Color(0xFFFFB86B), 0.42f + cpuEnergy * 0.35f)
+                    i >= 5 -> lerp(GenieCrimson, GenieCrimsonBright, 0.55f + cpuWave * 0.35f)
+                    else -> lerp(Color(0xFFC4142E), GenieCrimsonBright, 0.38f + cpuWave * 0.35f)
                 }
                 val cpuSlatColor = if (cpuFill > 0.02f) {
-                    val boosted = lerp(cpuActiveColor, Color(0xFFFFE5E9), (cpuScan * 0.42f + boostSurge * 0.45f).coerceIn(0f, 0.85f))
-                    boosted.copy(alpha = ((0.55f + cpuFill * 0.45f) * (0.82f + cpuWave * 0.18f) * fillAlpha).coerceIn(0f, 1f))
+                    val boosted = lerp(cpuActiveColor, Color(0xFFFFEBEF), (cpuScan * 0.46f + cpuEnergy * 0.38f).coerceIn(0f, 0.88f))
+                    boosted.copy(alpha = ((0.60f + cpuFill * 0.40f) * (0.84f + cpuWave * 0.16f) * fillAlpha).coerceIn(0f, 1f))
                 } else {
-                    Color(0xFF340911).copy(alpha = 0.72f * fillAlpha)
+                    Color(0xFF330810).copy(alpha = 0.78f * fillAlpha)
                 }
 
-                val lx0 = leftMidX + (leftShoulderX - leftMidX) * t0
-                val ly0 = cornerApexY + (shoulderTop - cornerApexY) * t0
-                val lx1 = leftMidX + (leftShoulderX - leftMidX) * t1
-                val ly1 = cornerApexY + (shoulderTop - cornerApexY) * t1
                 val leftSlat = Path().apply {
-                    moveTo(lx0 + railW * 0.12f, ly0)
-                    lineTo(lx0 + railW * 0.96f, ly0 - h * 0.012f)
-                    lineTo(lx1 + railW * 0.96f, ly1 - h * 0.012f)
-                    lineTo(lx1 + railW * 0.12f, ly1)
+                    moveTo(lx0 + railW * 0.10f, y0)
+                    lineTo(lx0 + railW * 0.98f, y0 - h * 0.010f)
+                    lineTo(lx1 + railW * 0.98f, y1 - h * 0.010f)
+                    lineTo(lx1 + railW * 0.10f, y1)
                     close()
                 }
-                if (cpuFill > 0.25f) {
+                if (cpuFill > 0.22f) {
                     drawLine(
-                        color = cpuActiveColor.copy(alpha = (0.30f + cpuWave * 0.18f + boostSurge * 0.28f) * cpuFill * fillAlpha),
-                        start = Offset(lx0 + railW * 0.10f, (ly0 + ly1) * 0.5f),
-                        end = Offset(lx1 + railW * 1.02f, (ly0 + ly1) * 0.5f - h * 0.012f),
-                        strokeWidth = 6.2.dp.toPx(),
+                        color = cpuActiveColor.copy(alpha = (0.34f + cpuWave * 0.20f + cpuEnergy * 0.26f) * cpuFill * fillAlpha),
+                        start = Offset(lx0 + railW * 0.08f, (y0 + y1) * 0.5f),
+                        end = Offset(lx1 + railW * 1.04f, (y0 + y1) * 0.5f - h * 0.010f),
+                        strokeWidth = 7.dp.toPx(),
                         cap = StrokeCap.Round
                     )
                 }
                 drawPath(leftSlat, color = cpuSlatColor)
+                if (cpuFill <= 0.02f) {
+                    drawPath(leftSlat, color = GenieCrimson.copy(alpha = 0.28f * fillAlpha), style = inactiveBorder)
+                }
 
-                // Right rail: RAM % meter (bottom -> top)
+                // Right rail: RAM % equalizer bar (bottom -> top)
                 val ramFill = ((ramClamped * tickCount) - i).coerceIn(0f, 1f)
-                val ramWave = if (lowRamMode) 0f else (sin((pulsePhase * 2f * PI) - i * 0.68 + 1.1).toFloat() * 0.5f + 0.5f)
-                val ramScan = if (sweepPos >= 0f) (1f - (abs((((sweepPos + 0.35f) % 1f) * tickCount) - i) / 2.2f)).coerceIn(0f, 1f) else 0f
+                val ramWave = if (lowRamMode) 0f else (sin((pulsePhase * 2f * PI) - i * 0.62 + 1.25).toFloat() * 0.5f + 0.5f)
+                val ramScan = if (sweepPos >= 0f) (1f - (abs((((sweepPos + 0.35f) % 1f) * tickCount) - i) / 2.3f)).coerceIn(0f, 1f) else 0f
                 val ramBaseColor = when {
-                    ramClamped >= 0.78f -> lerp(GenieCrimsonBright, GenieFlareMagenta, 0.35f)
-                    ramClamped >= 0.50f -> lerp(GenieCrimson, Color(0xFFFF9800), 0.28f)
-                    else -> lerp(Color(0xFF18D8C2), GenieCrimsonBright, 0.25f)
+                    ramClamped >= 0.78f -> lerp(GenieCrimsonBright, GenieFlareMagenta, 0.38f)
+                    ramClamped >= 0.52f -> lerp(GenieCrimson, Color(0xFFFF9800), 0.34f)
+                    else -> lerp(Color(0xFF1AE2CC), GenieCrimsonBright, 0.22f)
                 }
                 val ramSlatColor = if (ramFill > 0.02f) {
-                    val boosted = lerp(ramBaseColor, Color(0xFFFFE6F5), (ramScan * 0.42f + boostSurge * 0.45f).coerceIn(0f, 0.85f))
-                    boosted.copy(alpha = ((0.55f + ramFill * 0.45f) * (0.82f + ramWave * 0.18f) * fillAlpha).coerceIn(0f, 1f))
+                    val boosted = lerp(ramBaseColor, Color(0xFFFFECFA), (ramScan * 0.46f + ramEnergy * 0.38f).coerceIn(0f, 0.88f))
+                    boosted.copy(alpha = ((0.60f + ramFill * 0.40f) * (0.84f + ramWave * 0.16f) * fillAlpha).coerceIn(0f, 1f))
                 } else {
-                    Color(0xFF340911).copy(alpha = 0.72f * fillAlpha)
+                    Color(0xFF330810).copy(alpha = 0.78f * fillAlpha)
                 }
 
-                val rx0 = rightMidX - (rightMidX - rightShoulderX) * t0
-                val rx1 = rightMidX - (rightMidX - rightShoulderX) * t1
                 val rightSlat = Path().apply {
-                    moveTo(rx0 - railW * 0.12f, ly0)
-                    lineTo(rx0 - railW * 0.96f, ly0 - h * 0.012f)
-                    lineTo(rx1 - railW * 0.96f, ly1 - h * 0.012f)
-                    lineTo(rx1 - railW * 0.12f, ly1)
+                    moveTo(rx0 - railW * 0.10f, y0)
+                    lineTo(rx0 - railW * 0.98f, y0 - h * 0.010f)
+                    lineTo(rx1 - railW * 0.98f, y1 - h * 0.010f)
+                    lineTo(rx1 - railW * 0.10f, y1)
                     close()
                 }
-                if (ramFill > 0.25f) {
+                if (ramFill > 0.22f) {
                     drawLine(
-                        color = ramBaseColor.copy(alpha = (0.30f + ramWave * 0.18f + boostSurge * 0.28f) * ramFill * fillAlpha),
-                        start = Offset(rx0 - railW * 0.10f, (ly0 + ly1) * 0.5f),
-                        end = Offset(rx1 - railW * 1.02f, (ly0 + ly1) * 0.5f - h * 0.012f),
-                        strokeWidth = 6.2.dp.toPx(),
+                        color = ramBaseColor.copy(alpha = (0.34f + ramWave * 0.20f + ramEnergy * 0.26f) * ramFill * fillAlpha),
+                        start = Offset(rx0 - railW * 0.08f, (y0 + y1) * 0.5f),
+                        end = Offset(rx1 - railW * 1.04f, (y0 + y1) * 0.5f - h * 0.010f),
+                        strokeWidth = 7.dp.toPx(),
                         cap = StrokeCap.Round
                     )
                 }
                 drawPath(rightSlat, color = ramSlatColor)
+                if (ramFill <= 0.02f) {
+                    drawPath(rightSlat, color = GenieCrimson.copy(alpha = 0.28f * fillAlpha), style = inactiveBorder)
+                }
 
-                // Soft glowing leading beacon at the current live CPU / RAM tip
-                if (abs(i - cpuLeadingIdx) < 0.65f) {
-                    val tipX = leftMidX + (leftShoulderX - leftMidX) * tMid + railW * 0.55f
-                    val tipY = cornerApexY + (shoulderTop - cornerApexY) * tMid
+                // Bright live tip beacon at current CPU MHz and RAM % levels
+                if (cpuClamped > 0.04f && abs(i - cpuLeadingIdx) < 0.65f) {
+                    val tipX = leftRailX(tMid) + railW * 0.55f
+                    val tipY = railY(tMid)
                     drawCircle(
                         brush = Brush.radialGradient(
-                            colors = listOf(Color(0xFFFFD0D6).copy(alpha = 0.68f * fillAlpha), GenieCrimsonBright.copy(alpha = 0.26f * fillAlpha), Color.Transparent),
+                            colors = listOf(Color(0xFFFFDCE0).copy(alpha = (0.72f + cpuEnergy * 0.25f).coerceAtMost(1f) * fillAlpha), GenieCrimsonBright.copy(alpha = 0.30f * fillAlpha), Color.Transparent),
                             center = Offset(tipX, tipY),
-                            radius = 16.dp.toPx()
+                            radius = (17f + cpuEnergy * 6f).dp.toPx()
                         ),
-                        radius = 16.dp.toPx(),
+                        radius = (17f + cpuEnergy * 6f).dp.toPx(),
                         center = Offset(tipX, tipY)
                     )
                 }
-                if (abs(i - ramLeadingIdx) < 0.65f) {
-                    val tipX = rightMidX - (rightMidX - rightShoulderX) * tMid - railW * 0.55f
-                    val tipY = cornerApexY + (shoulderTop - cornerApexY) * tMid
+                if (ramClamped > 0.04f && abs(i - ramLeadingIdx) < 0.65f) {
+                    val tipX = rightRailX(tMid) - railW * 0.55f
+                    val tipY = railY(tMid)
                     drawCircle(
                         brush = Brush.radialGradient(
-                            colors = listOf(Color(0xFFFFD6F4).copy(alpha = 0.68f * fillAlpha), ramBaseColor.copy(alpha = 0.26f * fillAlpha), Color.Transparent),
+                            colors = listOf(Color(0xFFFFDCF6).copy(alpha = (0.72f + ramEnergy * 0.25f).coerceAtMost(1f) * fillAlpha), ramBaseColor.copy(alpha = 0.30f * fillAlpha), Color.Transparent),
                             center = Offset(tipX, tipY),
-                            radius = 16.dp.toPx()
+                            radius = (17f + ramEnergy * 6f).dp.toPx()
                         ),
-                        radius = 16.dp.toPx(),
+                        radius = (17f + ramEnergy * 6f).dp.toPx(),
                         center = Offset(tipX, tipY)
                     )
                 }
@@ -718,13 +753,13 @@ internal fun GenieBrandEmblem(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(
-            text = "GAME GENIE",
+            text = "TURBO X",
             style = MaterialTheme.typography.titleMedium.copy(
                 fontFamily = RajdhaniFontFamily,
                 fontWeight = FontWeight.Black,
                 fontStyle = FontStyle.Italic,
                 fontSize = if (compact) 16.sp else 21.sp,
-                letterSpacing = if (compact) 1.6.sp else 2.2.sp
+                letterSpacing = if (compact) 2.0.sp else 2.8.sp
             ),
             color = Color.White,
             maxLines = 1,
