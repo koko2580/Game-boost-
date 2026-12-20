@@ -222,6 +222,7 @@ class MainActivity : ComponentActivity() {
             val perGameAutoRules by viewModel.perGameAutoRules.collectAsStateWithLifecycle()
             val perGameCustomMeta by viewModel.perGameCustomMeta.collectAsStateWithLifecycle()
             val recorderState by viewModel.recorderState.collectAsStateWithLifecycle()
+            val savedRecordings by viewModel.savedRecordings.collectAsStateWithLifecycle()
             val liveNetSnapshot by viewModel.liveNetSnapshot.collectAsStateWithLifecycle()
             val perfSuiteState by viewModel.perfSuiteState.collectAsStateWithLifecycle()
             val activeTutorialModal by viewModel.activeTutorialModal.collectAsStateWithLifecycle()
@@ -1073,6 +1074,27 @@ class MainActivity : ComponentActivity() {
                             )
                         }
                         composable(ROUTE_UPDATE_14_STUDIO) {
+                            LaunchedEffect(Unit) {
+                                viewModel.refreshSavedRecordings()
+                            }
+                            val recProActions = remember(viewModel) {
+                                com.example.ui.screens.ScreenRecorderProActions(
+                                    onUpdateConfig = viewModel::updateRecorderConfig,
+                                    onUpdateCodec = viewModel::updateRecorderCodec,
+                                    onUpdateOrientation = viewModel::updateRecorderOrientation,
+                                    onUpdateCountdown = viewModel::updateRecorderCountdown,
+                                    onToggleFloatingPill = viewModel::setRecorderFloatingPill,
+                                    onToggleRecording = viewModel::toggleScreenRecording,
+                                    onTogglePauseResume = viewModel::togglePauseResumeRecording,
+                                    onAddBookmark = viewModel::addRecordingBookmark,
+                                    onOpenGallery = viewModel::openRecordingsGallery,
+                                    onRefreshRecordings = viewModel::refreshSavedRecordings,
+                                    onPlayRecording = viewModel::playSavedRecording,
+                                    onShareRecording = viewModel::shareSavedRecording,
+                                    onRenameRecording = viewModel::renameSavedRecording,
+                                    onDeleteRecording = viewModel::deleteSavedRecording
+                                )
+                            }
                             Update14StudioScreen(
                                 settings = settings,
                                 addedGames = addedGames,
@@ -1091,7 +1113,9 @@ class MainActivity : ComponentActivity() {
                                 onOpenDisplaySettings = viewModel::openDisplaySettings,
                                 onUpdateVisualFilter = viewModel::updateVisualFilter,
                                 onCopyText = viewModel::copyTextToClipboard,
-                                onBack = { navController.popBackStack() }
+                                onBack = { navController.popBackStack() },
+                                savedRecordings = savedRecordings,
+                                recorderProActions = recProActions
                             )
                         }
                     }

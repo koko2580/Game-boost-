@@ -80,6 +80,12 @@ import com.example.data.PerfExitSnapshot
 import com.example.data.PerfSessionEvent
 import com.example.data.PerfSuiteRuntimeState
 import com.example.data.PerformanceSuiteCodec
+import com.example.data.RecorderCountdown
+import com.example.data.RecorderOrientationLock
+import com.example.data.RecorderVideoCodec
+import com.example.data.RecordingsLibraryRepository
+import com.example.data.SavedRecordingItem
+import com.example.data.ScreenRecorderBookmarksCodec
 import com.example.data.Update14DownscaleEngine
 import com.example.data.Update14NetworkAnalyzer
 import com.example.network.NetworkGateMonitor
@@ -292,6 +298,9 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
 
     // Update 1.4 (No Root / No Shizuku) Live Recorder & Continuous Ping Probe
     val recorderState: StateFlow<ScreenRecorderUiState> = ScreenRecorderState.state
+    private val recordingsRepo = RecordingsLibraryRepository(application)
+    private val _savedRecordings = MutableStateFlow<List<SavedRecordingItem>>(emptyList())
+    val savedRecordings: StateFlow<List<SavedRecordingItem>> = _savedRecordings.asStateFlow()
 
     private val _liveNetSnapshot = MutableStateFlow(LiveNetworkMonitorSnapshot())
     val liveNetSnapshot: StateFlow<LiveNetworkMonitorSnapshot> = _liveNetSnapshot.asStateFlow()
@@ -380,6 +389,18 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
                 sessionEvents = savedEvents
             )
             refreshStorageHealth()
+            refreshSavedRecordings()
+        }
+        ScreenRecorderState.onRecordingSaved = { displayName, _, marks ->
+            if (marks.isNotEmpty()) {
+                val updatedJson = ScreenRecorderBookmarksCodec.putBookmarks(
+                    settings.value.v14RecorderBookmarksJson,
+                    displayName,
+                    marks
+                )
+                updateSettings { it.copy(v14RecorderBookmarksJson = updatedJson) }
+            }
+            refreshSavedRecordings()
         }
         viewModelScope.launch(Dispatchers.IO) {
             hardware.isLowRamDevice
@@ -4256,7 +4277,11 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
             context = getApplication(),
             quality = s.v14RecorderQuality,
             fps = s.v14RecorderFps,
-            bitrate = s.v14RecorderBitrate
+            bitrate = s.v14RecorderBitrate,
+            codec = s.v14RecorderCodec,
+            orientation = s.v14RecorderOrientation,
+            countdown = s.v14RecorderCountdown,
+            showFloatingPill = s.v14RecorderFloatingPill
         )
     }
 
@@ -4266,10 +4291,100 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun toggleScreenRecording() {
-        if (recorderState.value.isRecording) {
+        if (recorderState.value.isRecording || recorderState.value.countdownSeconds > 0) {
             stopScreenRecording()
         } else {
             startScreenRecording()
+        }
+    }
+
+    fun updateRecorderCodec(codec: RecorderVideoCodec) {
+        playUiFeedback(false)
+        updateSettings { it.copy(v14RecorderCodec = codec) }
+    }
+
+    fun updateRecorderOrientation(orientation: RecorderOrientationLock) {
+        playUiFeedback(false)
+        updateSettings { it.copy(v14RecorderOrientation = orientation) }
+    }
+
+    fun updateRecorderCountdown(countdown: RecorderCountdown) {
+        playUiFeedback(false)
+        updateSettings { it.copy(v14RecorderCountdown = countdown) }
+    }
+
+    fun setRecorderFloatingPill(enabled: Boolean) {
+        playUiFeedback(false)
+        updateSettings { it.copy(v14RecorderFloatingPill = enabled) }
+    }
+
+    fun togglePauseResumeRecording() {
+        playUiFeedback(false)
+        ScreenRecorderState.requestTogglePause(getApplication())
+    }
+
+    fun addRecordingBookmark() {
+        playUiFeedback(false)
+        ScreenRecorderState.requestBookmark(getApplication())
+    }
+
+    fun refreshSavedRecordings() {
+        val bookmarksMap = ScreenRecorderBookmarksCodec.decodeMap(settings.value.v14RecorderBookmarksJson)
+        viewModelScope.launch(Dispatchers.IO) {
+            _savedRecordings.value = recordingsRepo.loadRecordings(bookmarksMap)
+        }
+    }
+
+    fun playSavedRecording(item: SavedRecordingItem) {
+        val ctx = getApplication<Application>()
+        if (runCatching { ctx.startActivity(recordingsRepo.createPlayIntent(item)) }.isFailure) {
+            showStatus("No video player app found")
+        }
+    }
+
+    fun shareSavedRecording(item: SavedRecordingItem) {
+        val ctx = getApplication<Application>()
+        val chooser = Intent.createChooser(recordingsRepo.createShareIntent(item), "Share Recording")
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (runCatching { ctx.startActivity(chooser) }.isFailure) {
+            showStatus("Unable to share recording")
+        }
+    }
+
+    fun renameSavedRecording(item: SavedRecordingItem, newName: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val renamed = recordingsRepo.renameRecording(item, newName)
+            if (renamed != null) {
+                val updatedBookmarks = ScreenRecorderBookmarksCodec.renameKey(
+                    settings.value.v14RecorderBookmarksJson,
+                    item.displayName,
+                    renamed
+                )
+                repo.updateSettings { it.copy(v14RecorderBookmarksJson = updatedBookmarks) }
+                val map = ScreenRecorderBookmarksCodec.decodeMap(updatedBookmarks)
+                _savedRecordings.value = recordingsRepo.loadRecordings(map)
+                showStatus("Renamed to $renamed")
+            } else {
+                showStatus("Unable to rename recording")
+            }
+        }
+    }
+
+    fun deleteSavedRecording(item: SavedRecordingItem) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val deleted = recordingsRepo.deleteRecording(item)
+            if (deleted) {
+                val updatedBookmarks = ScreenRecorderBookmarksCodec.removeKey(
+                    settings.value.v14RecorderBookmarksJson,
+                    item.displayName
+                )
+                repo.updateSettings { it.copy(v14RecorderBookmarksJson = updatedBookmarks) }
+                val map = ScreenRecorderBookmarksCodec.decodeMap(updatedBookmarks)
+                _savedRecordings.value = recordingsRepo.loadRecordings(map)
+                showStatus("Deleted ${item.displayName}")
+            } else {
+                showStatus("Unable to delete recording")
+            }
         }
     }
 
@@ -4638,6 +4753,7 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
         livePingJob = null
         (getApplication<Application>() as? TurboGameApplication)?.unregisterMemoryTrimListener(memoryTrimCallback)
         PerformanceSessionService.onExternalStopRequested = null
+        ScreenRecorderState.onRecordingSaved = null
         hyperPerfEngine.setWifiLowLatencyLock(false)
         extremeManager.resetSessionWithoutPersistedChanges()
         networkMonitor.unregister()

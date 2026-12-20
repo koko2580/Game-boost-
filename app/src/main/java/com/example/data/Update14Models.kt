@@ -145,35 +145,44 @@ object Update14DownscaleEngine {
 // ---------------------------------------------------------------------------
 
 enum class RecorderQuality(val shortEdge: Int, val longEdge: Int, val label: String) {
-    HD_720P(720, 1280, "720p HD"),
-    FHD_1080P(1080, 1920, "1080p FHD")
+    SD_480P(480, 854, "480p"),
+    HD_720P(720, 1280, "720p"),
+    FHD_1080P(1080, 1920, "1080p"),
+    QHD_2K(1440, 2560, "2K"),
+    UHD_4K(2160, 3840, "4K")
 }
 
 enum class RecorderFps(val fps: Int, val label: String) {
     FPS_30(30, "30 FPS"),
-    FPS_60(60, "60 FPS")
+    FPS_60(60, "60 FPS"),
+    FPS_120(120, "120 FPS")
 }
 
 enum class RecorderBitrate(val bps: Int, val label: String) {
     MBPS_6(6_000_000, "6 Mbps"),
     MBPS_10(10_000_000, "10 Mbps"),
-    MBPS_16(16_000_000, "16 Mbps")
+    MBPS_16(16_000_000, "16 Mbps"),
+    MBPS_24(24_000_000, "24 Mbps"),
+    MBPS_40(40_000_000, "40 Mbps")
 }
 
 @Immutable
 data class ScreenRecorderUiState(
     val isRecording: Boolean = false,
+    val isPaused: Boolean = false,
+    val countdownSeconds: Int = 0,
     val elapsedSeconds: Long = 0L,
+    val bookmarksSec: List<Long> = emptyList(),
     val lastSavedPath: String? = null,
+    val lastSavedUri: String? = null,
+    val lastSavedDisplayName: String? = null,
     val lastError: String? = null,
     val activeQualityLabel: String = RecorderQuality.HD_720P.label,
-    val activeFps: Int = RecorderFps.FPS_30.fps
+    val activeFps: Int = RecorderFps.FPS_30.fps,
+    val activeCodecLabel: String = RecorderVideoCodec.H264.label,
+    val activeOrientationLabel: String = RecorderOrientationLock.AUTO.label
 ) {
-    fun formattedDuration(): String {
-        val mins = elapsedSeconds / 60L
-        val secs = elapsedSeconds % 60L
-        return String.format(java.util.Locale.US, "%02d:%02d", mins, secs)
-    }
+    fun formattedDuration(): String = ScreenRecorderProUtils.formatElapsed(elapsedSeconds)
 }
 
 // ---------------------------------------------------------------------------

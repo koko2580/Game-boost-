@@ -179,6 +179,11 @@ class GameTurboPreferencesRepository(private val context: Context) {
         val V14_RECORDER_QUALITY = stringPreferencesKey("v14_recorder_quality")
         val V14_RECORDER_FPS = stringPreferencesKey("v14_recorder_fps")
         val V14_RECORDER_BITRATE = stringPreferencesKey("v14_recorder_bitrate")
+        val V14_RECORDER_CODEC = stringPreferencesKey("v14_recorder_codec")
+        val V14_RECORDER_ORIENTATION = stringPreferencesKey("v14_recorder_orientation")
+        val V14_RECORDER_COUNTDOWN = stringPreferencesKey("v14_recorder_countdown")
+        val V14_RECORDER_FLOATING_PILL = booleanPreferencesKey("v14_recorder_floating_pill")
+        val V14_RECORDER_BOOKMARKS_JSON = stringPreferencesKey("v14_recorder_bookmarks_json")
         val V14_PRIVATE_DNS_PRESET = stringPreferencesKey("v14_private_dns_preset")
         val V14_VISUAL_FILTER_PRESET = stringPreferencesKey("v14_visual_filter_preset")
         val V14_FILTER_WARMTH = floatPreferencesKey("v14_filter_warmth")
@@ -380,6 +385,11 @@ class GameTurboPreferencesRepository(private val context: Context) {
             prefs[Keys.V14_RECORDER_QUALITY] = updated.v14RecorderQuality.name
             prefs[Keys.V14_RECORDER_FPS] = updated.v14RecorderFps.name
             prefs[Keys.V14_RECORDER_BITRATE] = updated.v14RecorderBitrate.name
+            prefs[Keys.V14_RECORDER_CODEC] = updated.v14RecorderCodec.name
+            prefs[Keys.V14_RECORDER_ORIENTATION] = updated.v14RecorderOrientation.name
+            prefs[Keys.V14_RECORDER_COUNTDOWN] = updated.v14RecorderCountdown.name
+            prefs[Keys.V14_RECORDER_FLOATING_PILL] = updated.v14RecorderFloatingPill
+            prefs[Keys.V14_RECORDER_BOOKMARKS_JSON] = updated.v14RecorderBookmarksJson
             prefs[Keys.V14_PRIVATE_DNS_PRESET] = updated.v14PrivateDnsPreset.name
             prefs[Keys.V14_VISUAL_FILTER_PRESET] = updated.v14VisualFilterPreset.name
             prefs[Keys.V14_FILTER_WARMTH] = updated.v14FilterWarmth.coerceIn(0f, 1f)
@@ -574,6 +584,11 @@ class GameTurboPreferencesRepository(private val context: Context) {
             v14RecorderQuality = enumOrDefault(prefs[Keys.V14_RECORDER_QUALITY], RecorderQuality.HD_720P),
             v14RecorderFps = enumOrDefault(prefs[Keys.V14_RECORDER_FPS], RecorderFps.FPS_30),
             v14RecorderBitrate = enumOrDefault(prefs[Keys.V14_RECORDER_BITRATE], RecorderBitrate.MBPS_10),
+            v14RecorderCodec = enumOrDefault(prefs[Keys.V14_RECORDER_CODEC], RecorderVideoCodec.H264),
+            v14RecorderOrientation = enumOrDefault(prefs[Keys.V14_RECORDER_ORIENTATION], RecorderOrientationLock.AUTO),
+            v14RecorderCountdown = enumOrDefault(prefs[Keys.V14_RECORDER_COUNTDOWN], RecorderCountdown.OFF),
+            v14RecorderFloatingPill = prefs[Keys.V14_RECORDER_FLOATING_PILL] ?: true,
+            v14RecorderBookmarksJson = prefs[Keys.V14_RECORDER_BOOKMARKS_JSON] ?: "",
             v14PrivateDnsPreset = enumOrDefault(prefs[Keys.V14_PRIVATE_DNS_PRESET], PrivateDnsPreset.CLOUDFLARE),
             v14VisualFilterPreset = enumOrDefault(prefs[Keys.V14_VISUAL_FILTER_PRESET], GameVisualFilterPreset.OFF),
             v14FilterWarmth = (prefs[Keys.V14_FILTER_WARMTH] ?: 0.35f).coerceIn(0f, 1f),

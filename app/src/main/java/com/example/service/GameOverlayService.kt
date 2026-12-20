@@ -1774,7 +1774,11 @@ class GameOverlayService : Service() {
                     context = this,
                     quality = latestSettings.v14RecorderQuality,
                     fps = latestSettings.v14RecorderFps,
-                    bitrate = latestSettings.v14RecorderBitrate
+                    bitrate = latestSettings.v14RecorderBitrate,
+                    codec = latestSettings.v14RecorderCodec,
+                    orientation = latestSettings.v14RecorderOrientation,
+                    countdown = latestSettings.v14RecorderCountdown,
+                    showFloatingPill = latestSettings.v14RecorderFloatingPill
                 )
             }
         },

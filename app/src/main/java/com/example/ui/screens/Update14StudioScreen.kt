@@ -121,7 +121,9 @@ fun Update14StudioScreen(
     onOpenDisplaySettings: () -> Unit,
     onUpdateVisualFilter: (GameVisualFilterPreset?, Float?, Float?, Float?) -> Unit,
     onCopyText: (String, String) -> Unit,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    savedRecordings: List<com.example.data.SavedRecordingItem> = emptyList(),
+    recorderProActions: ScreenRecorderProActions? = null
 ) {
     val palette = LocalTurboAccent.current
     var activeTab by remember {
@@ -181,21 +183,26 @@ fun Update14StudioScreen(
                         maxLines = 1
                     )
                 }
-                if (recorderState.isRecording) {
+                if (recorderState.isRecording || recorderState.countdownSeconds > 0) {
+                    val badgeText = when {
+                        recorderState.countdownSeconds > 0 -> "IN ${recorderState.countdownSeconds}s"
+                        recorderState.isPaused -> "PAUSE ${recorderState.formattedDuration()}"
+                        else -> "REC ${recorderState.formattedDuration()}"
+                    }
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(999.dp))
                             .background(CrimsonTurbo.copy(alpha = 0.22f))
-                            .border(1.dp, CrimsonBright, RoundedCornerShape(999.dp))
+                            .border(1.dp, if (recorderState.isPaused) ElectricCyan else CrimsonBright, RoundedCornerShape(999.dp))
                             .padding(horizontal = 10.dp, vertical = 4.dp)
                     ) {
                         Text(
-                            text = "REC ${recorderState.formattedDuration()}",
+                            text = badgeText,
                             style = MaterialTheme.typography.labelSmall.copy(
                                 fontFamily = RajdhaniFontFamily,
                                 fontWeight = FontWeight.Bold
                             ),
-                            color = CrimsonBright
+                            color = if (recorderState.isPaused) ElectricCyan else CrimsonBright
                         )
                     }
                 }
@@ -282,12 +289,15 @@ fun Update14StudioScreen(
                                 onOpenDeveloperOptions = onOpenDeveloperOptions,
                                 onOpenDisplaySettings = onOpenDisplaySettings
                             )
-                            1 -> ScreenRecorderTab(
+                            1 -> ScreenRecorderProTab(
                                 settings = settings,
                                 recorderState = recorderState,
-                                onUpdateConfig = onUpdateRecorderConfig,
-                                onToggleRecording = onToggleRecording,
-                                onOpenGallery = onOpenRecordingsGallery
+                                recordings = savedRecordings,
+                                actions = recorderProActions ?: ScreenRecorderProActions(
+                                    onUpdateConfig = onUpdateRecorderConfig,
+                                    onToggleRecording = onToggleRecording,
+                                    onOpenGallery = onOpenRecordingsGallery
+                                )
                             )
                             2 -> LiveNetworkDnsTab(
                                 settings = settings,
@@ -479,134 +489,6 @@ private fun DownscaleHelperTab(
                 Icon(Icons.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(15.dp))
                 Spacer(Modifier.width(5.dp))
                 Text("Display", maxLines = 1, fontSize = 12.sp)
-            }
-        }
-    }
-}
-
-@Composable
-private fun ScreenRecorderTab(
-    settings: GameTurboSettings,
-    recorderState: ScreenRecorderUiState,
-    onUpdateConfig: (RecorderQuality?, RecorderFps?, RecorderBitrate?) -> Unit,
-    onToggleRecording: () -> Unit,
-    onOpenGallery: () -> Unit
-) {
-    StudioCard(
-        title = if (recorderState.isRecording) "RECORDING LIVE" else "BUILT-IN NO-ROOT SCREEN RECORDER",
-        accent = if (recorderState.isRecording) CrimsonBright else ElectricCyan
-    ) {
-        Text(
-            text = "Video-only hardware H.264 MP4 recorder using Android MediaProjection. Requires NO Root, NO Shizuku, NO microphone, and NO storage permission (saves to Movies/TurboX).",
-            style = MaterialTheme.typography.bodySmall,
-            color = TextSecondary
-        )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Box(
-                    modifier = Modifier
-                        .size(12.dp)
-                        .clip(CircleShape)
-                        .background(if (recorderState.isRecording) CrimsonTurbo else TextMuted)
-                )
-                Text(
-                    text = if (recorderState.isRecording) "REC ${recorderState.formattedDuration()}" else "READY TO RECORD",
-                    style = MaterialTheme.typography.titleLarge.copy(
-                        fontFamily = RajdhaniFontFamily,
-                        fontWeight = FontWeight.Bold
-                    ),
-                    color = if (recorderState.isRecording) CrimsonBright else TextPrimary
-                )
-            }
-            Text(
-                text = "${settings.v14RecorderQuality.label} • ${settings.v14RecorderFps.label}",
-                style = MaterialTheme.typography.labelSmall,
-                color = ElectricCyan
-            )
-        }
-
-        recorderState.lastSavedPath?.let { path ->
-            Text(
-                text = "Last saved: $path",
-                style = MaterialTheme.typography.labelSmall,
-                color = EmeraldBright,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-        recorderState.lastError?.let { err ->
-            Text(
-                text = "Notice: $err",
-                style = MaterialTheme.typography.labelSmall,
-                color = CyberAmber
-            )
-        }
-
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Button(
-                onClick = onToggleRecording,
-                modifier = Modifier.weight(1f).testTag("v14_recorder_toggle_btn"),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = if (recorderState.isRecording) CrimsonTurbo else EmeraldBright,
-                    contentColor = if (recorderState.isRecording) Color.White else ObsidianVoid
-                )
-            ) {
-                Icon(
-                    imageVector = if (recorderState.isRecording) Icons.Rounded.Stop else Icons.Rounded.FiberManualRecord,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(Modifier.width(6.dp))
-                Text(if (recorderState.isRecording) "Stop & Save" else "Start Recording", fontWeight = FontWeight.Bold)
-            }
-            OutlinedButton(onClick = onOpenGallery, modifier = Modifier.testTag("v14_open_recordings_btn")) {
-                Icon(Icons.Rounded.VideoLibrary, contentDescription = "Open Recordings", modifier = Modifier.size(18.dp))
-            }
-        }
-    }
-
-    StudioCard(title = "QUALITY & ENCODER", accent = EmeraldBright) {
-        Text("Resolution", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            RecorderQuality.entries.forEach { q ->
-                SelectableChip(
-                    label = q.label,
-                    selected = settings.v14RecorderQuality == q,
-                    accent = ElectricCyan,
-                    enabled = !recorderState.isRecording,
-                    modifier = Modifier.weight(1f),
-                    onClick = { onUpdateConfig(q, null, null) }
-                )
-            }
-        }
-        Text("Frame Rate", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            RecorderFps.entries.forEach { f ->
-                SelectableChip(
-                    label = f.label,
-                    selected = settings.v14RecorderFps == f,
-                    accent = EmeraldBright,
-                    enabled = !recorderState.isRecording,
-                    modifier = Modifier.weight(1f),
-                    onClick = { onUpdateConfig(null, f, null) }
-                )
-            }
-        }
-        Text("Video Bitrate", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            RecorderBitrate.entries.forEach { b ->
-                SelectableChip(
-                    label = b.label,
-                    selected = settings.v14RecorderBitrate == b,
-                    accent = CyberAmber,
-                    enabled = !recorderState.isRecording,
-                    modifier = Modifier.weight(1f),
-                    onClick = { onUpdateConfig(null, null, b) }
-                )
             }
         }
     }
