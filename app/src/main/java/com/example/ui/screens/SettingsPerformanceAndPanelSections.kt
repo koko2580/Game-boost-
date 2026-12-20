@@ -117,7 +117,21 @@ data class PerformanceActions(
     val onSelectDisplayModeId: (Int) -> Unit = {},
     val onOpenDisplaySettings: () -> Unit = {},
     val onSetSustainedPerformanceMode: (Boolean) -> Unit = {},
-    val onSetAutoPerformanceOptimization: (Boolean) -> Unit = {}
+    val onSetAutoPerformanceOptimization: (Boolean) -> Unit = {},
+    // Performance Settings Suite (#1, #3, #4, #5, #6, #8, #10)
+    val onTogglePerfWifiLowLatency: (Boolean) -> Unit = {},
+    val onSetPerfAutoRestoreOnExit: (Boolean) -> Unit = {},
+    val onRestorePreGameSnapshotNow: () -> Unit = {},
+    val onSetPerfThermalGuardEnabled: (Boolean) -> Unit = {},
+    val onSetPerfThermalThresholdC: (Int) -> Unit = {},
+    val onSetPerfChargeDimEnabled: (Boolean) -> Unit = {},
+    val onSetPerfChargeDimPercent: (Int) -> Unit = {},
+    val onSetPerfPreLaunchPipelineEnabled: (Boolean) -> Unit = {},
+    val onRunPreLaunchPipelineNow: () -> Unit = {},
+    val onSetPerfKeepScreenAwake: (Boolean) -> Unit = {},
+    val onSetPerfIdleDimEnabled: (Boolean) -> Unit = {},
+    val onSetPerfIdleDimMinutes: (Int) -> Unit = {},
+    val onClearPerfSessionLog: () -> Unit = {}
 )
 
 @Composable
@@ -183,7 +197,8 @@ fun PerformanceSettingsSection(
     telemetry: HardwareTelemetry,
     engineStatus: PerformanceEngineStatus,
     permissions: PermissionStatus,
-    actions: PerformanceActions
+    actions: PerformanceActions,
+    perfSuiteState: com.example.data.PerfSuiteRuntimeState = com.example.data.PerfSuiteRuntimeState()
 ) {
     val accent = LocalTurboAccent.current.accent
     var helpDialogTitle by remember { mutableStateOf<String?>(null) }
@@ -432,6 +447,13 @@ fun PerformanceSettingsSection(
         AdvancedPerformanceModulesSection(
             settings = settings,
             engineStatus = engineStatus,
+            actions = actions
+        )
+
+        PerformanceSuiteSection(
+            settings = settings,
+            telemetry = telemetry,
+            suiteState = perfSuiteState,
             actions = actions
         )
 

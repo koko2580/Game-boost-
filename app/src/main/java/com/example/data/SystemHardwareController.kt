@@ -555,6 +555,8 @@ class SystemHardwareController(private val context: Context) {
     }
 
     fun applyPreferredRefreshRate(activity: Activity, targetHz: Int) {
+        if (performanceEngine.isEmulatorEnvironment()) return
+        if (activity.window.decorView.isAttachedToWindow && Build.VERSION.SDK_INT >= 34) return
         runCatching {
             val display = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 activity.display

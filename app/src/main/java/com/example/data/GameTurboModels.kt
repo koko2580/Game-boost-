@@ -411,7 +411,28 @@ data class GameTurboSettings(
     val v13PerGameCustomMetaJson: String = "",
     val v13MatchReportsJson: String = "",
     val v13ScreenshotVaultJson: String = "",
-    val v13MobaBubbleVisible: Boolean = false
+    val v13MobaBubbleVisible: Boolean = false,
+    // Update 1.4 (No Root / No Shizuku): Downscale Helper, Screen Recorder, DNS, Visual Filter
+    val v14DownscaleProfilesJson: String = "",
+    val v14RecorderQuality: RecorderQuality = RecorderQuality.HD_720P,
+    val v14RecorderFps: RecorderFps = RecorderFps.FPS_30,
+    val v14RecorderBitrate: RecorderBitrate = RecorderBitrate.MBPS_10,
+    val v14PrivateDnsPreset: PrivateDnsPreset = PrivateDnsPreset.CLOUDFLARE,
+    val v14VisualFilterPreset: GameVisualFilterPreset = GameVisualFilterPreset.OFF,
+    val v14FilterWarmth: Float = 0.35f,
+    val v14FilterDimmer: Float = 0.0f,
+    val v14FilterOpacity: Float = 0.16f,
+    // Performance Settings Suite (#1, #3, #4, #5, #6, #8, #10 — reuses wifiLowLatencyLockEnabled, selfThrottleInGameEnabled, chargeHeatBalancerEnabled)
+    val perfAutoRestoreOnExit: Boolean = true,
+    val perfExitRestoreSnapshot: String = "",
+    val perfThermalThresholdC: Int = 42,
+    val perfChargeDimPercent: Int = 20,
+    val perfPreLaunchPipelineEnabled: Boolean = true,
+    val perfLastPipelineSummary: String = "",
+    val perfKeepScreenAwake: Boolean = false,
+    val perfIdleDimEnabled: Boolean = true,
+    val perfIdleDimMinutes: Int = 3,
+    val perfSessionLogJson: String = ""
 )
 
 const val AD_REWARD_DURATION_MS: Long = 3_600_000L // 1 hour per ad

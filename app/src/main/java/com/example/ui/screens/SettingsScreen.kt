@@ -161,7 +161,8 @@ fun SettingsScreen(
     onStarterMissionAction: (String) -> Unit = {},
     onOpenPlugins: () -> Unit = {},
     remainingTurboSeconds: Long = 0L,
-    onSelectCpuMode: (CpuMode) -> Unit = { mode -> onUpdateSettings { it.copy(cpuMode = mode) } }
+    onSelectCpuMode: (CpuMode) -> Unit = { mode -> onUpdateSettings { it.copy(cpuMode = mode) } },
+    perfSuiteState: com.example.data.PerfSuiteRuntimeState = com.example.data.PerfSuiteRuntimeState()
 ) {
     val accent = LocalTurboAccent.current.accent
     val turboFling = rememberTurboFlingBehavior()
@@ -356,7 +357,8 @@ fun SettingsScreen(
                                     onStarterMissionAction = onStarterMissionAction,
                                     onOpenPlugins = onOpenPlugins,
                                     remainingTurboSeconds = remainingTurboSeconds,
-                                    onSelectCpuMode = onSelectCpuMode
+                                    onSelectCpuMode = onSelectCpuMode,
+                                    perfSuiteState = perfSuiteState
                                 )
                             }
                         }
@@ -451,7 +453,8 @@ fun SettingsScreen(
                                 onStarterMissionAction = onStarterMissionAction,
                                 onOpenPlugins = onOpenPlugins,
                                 remainingTurboSeconds = remainingTurboSeconds,
-                                onSelectCpuMode = onSelectCpuMode
+                                onSelectCpuMode = onSelectCpuMode,
+                                perfSuiteState = perfSuiteState
                             )
                         }
                     }
@@ -490,7 +493,8 @@ private fun SettingsCategoryDetail(
     onStarterMissionAction: (String) -> Unit,
     onOpenPlugins: () -> Unit = {},
     remainingTurboSeconds: Long = 0L,
-    onSelectCpuMode: (CpuMode) -> Unit = { mode -> onUpdateSettings { it.copy(cpuMode = mode) } }
+    onSelectCpuMode: (CpuMode) -> Unit = { mode -> onUpdateSettings { it.copy(cpuMode = mode) } },
+    perfSuiteState: com.example.data.PerfSuiteRuntimeState = com.example.data.PerfSuiteRuntimeState()
 ) {
     var activeTipId by remember { mutableStateOf<String?>(null) }
 
@@ -665,7 +669,8 @@ private fun SettingsCategoryDetail(
                     telemetry = telemetry,
                     engineStatus = performanceStatus,
                     permissions = permissions,
-                    actions = performanceActions
+                    actions = performanceActions,
+                    perfSuiteState = perfSuiteState
                 )
             }
         }

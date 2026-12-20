@@ -54,6 +54,8 @@ import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ColorLens
 import androidx.compose.material.icons.rounded.Crop
+import androidx.compose.material.icons.rounded.FiberManualRecord
+import androidx.compose.material.icons.rounded.FilterBAndW
 import androidx.compose.material.icons.rounded.Gamepad
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Home
@@ -69,6 +71,7 @@ import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.SportsEsports
+import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.Tune
@@ -107,10 +110,12 @@ import com.example.data.CpuMode
 import com.example.data.CrosshairSlotProfile
 import com.example.data.EqPreset
 import com.example.data.GameTurboSettings
+import com.example.data.GameVisualFilterPreset
 import com.example.data.GamingOverlayPerfUiState
 import com.example.data.HardwareTelemetry
 import com.example.data.NetworkRadarSnapshot
 import com.example.data.ScreenColorMode
+import com.example.data.ScreenRecorderUiState
 import com.example.data.TacticalTimerCatalog
 import com.example.data.TacticalTimerItem
 import com.example.ui.theme.CyberAmber
@@ -157,6 +162,7 @@ internal fun TurboXGameGenie10Overlay(
     crosshairSlots: List<CrosshairSlotProfile> = CrosshairSlotProfile.defaultSlots(),
     tacticalTimers: List<TacticalTimerItem> = TacticalTimerCatalog.defaults(),
     networkRadar: NetworkRadarSnapshot = NetworkRadarSnapshot(),
+    recorderState: ScreenRecorderUiState = ScreenRecorderUiState(),
     compactWindowMode: Boolean = false
 ) {
     var infoDrawerOpen by remember { mutableStateOf(false) }
@@ -332,7 +338,16 @@ internal fun TurboXGameGenie10Overlay(
                 callbacks.onSelectFpsOptTarget(next)
             }
         }),
-        GenieToolSpec("active_hud", "HUD", Icons.Rounded.MonitorHeart, settings.activeInfoHud, "overlay_tool_active_info", onClick = callbacks.onToggleActiveInfo)
+        GenieToolSpec("active_hud", "HUD", Icons.Rounded.MonitorHeart, settings.activeInfoHud, "overlay_tool_active_info", onClick = callbacks.onToggleActiveInfo),
+        GenieToolSpec(
+            "v14_recorder",
+            if (recorderState.isRecording) "Stop REC" else "REC",
+            if (recorderState.isRecording) Icons.Rounded.Stop else Icons.Rounded.FiberManualRecord,
+            recorderState.isRecording,
+            "overlay_tool_screen_record",
+            badgeText = if (recorderState.isRecording) recorderState.formattedDuration() else null,
+            onClick = callbacks.onToggleScreenRecord
+        )
     )
     val rightPage1 = listOf(
         GenieToolSpec("zoom", "Scope", Icons.Rounded.ZoomIn, settings.screenZoomEnabled, "overlay_tool_zoom", onClick = callbacks.onToggleScreenZoom),
@@ -340,7 +355,15 @@ internal fun TurboXGameGenie10Overlay(
         GenieToolSpec("dnd", "No Calls", Icons.Rounded.PhoneDisabled, settings.dndMode, "overlay_tile_dnd", onClick = callbacks.onToggleDnd),
         GenieToolSpec("stopwatch", "Timer", Icons.Rounded.Timer, isStopwatchRunning || stopwatchSeconds > 0L, "overlay_tool_stopwatch", onClick = callbacks.onToggleStopwatch),
         GenieToolSpec("afk_dim", "AFK Dim", Icons.Rounded.Brightness2, settings.afkDimmerActive, "overlay_tile_afk_dimmer", onClick = { callbacks.onSetAfkDimmerActive(!settings.afkDimmerActive) }),
-        GenieToolSpec("fix_120hz", "120Hz", Icons.Rounded.MyLocation, settings.systemRefreshLockEnabled, "overlay_tool_120hz_fix", onClick = { callbacks.onToggleSystemRefreshLock(!settings.systemRefreshLockEnabled) })
+        GenieToolSpec("fix_120hz", "120Hz", Icons.Rounded.MyLocation, settings.systemRefreshLockEnabled, "overlay_tool_120hz_fix", onClick = { callbacks.onToggleSystemRefreshLock(!settings.systemRefreshLockEnabled) }),
+        GenieToolSpec(
+            "v14_filter",
+            if (settings.v14VisualFilterPreset == GameVisualFilterPreset.OFF) "Filter" else settings.v14VisualFilterPreset.shortLabel,
+            Icons.Rounded.FilterBAndW,
+            settings.v14VisualFilterPreset != GameVisualFilterPreset.OFF,
+            "overlay_tool_visual_filter",
+            onClick = callbacks.onCycleVisualFilter
+        )
     )
 
     val allLeftTools = leftPage0 + leftPage1
@@ -355,6 +378,13 @@ internal fun TurboXGameGenie10Overlay(
                 .pointerInput(Unit) { detectTapGestures { /* shield touch from falling through */ } },
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            if (recorderState.isRecording) {
+                OverlayRecorderLivePill(
+                    recorderState = recorderState,
+                    onStopClick = callbacks.onToggleScreenRecord
+                )
+                Spacer(Modifier.height(4.dp))
+            }
             if (isStopwatchRunning || stopwatchSeconds > 0L) {
                 EsportsStopwatchBar(stopwatchSeconds, isStopwatchRunning, GenieCrimsonBright, RoundedCornerShape(10.dp), callbacks.onToggleStopwatch, callbacks.onResetStopwatch)
                 Spacer(Modifier.height(4.dp))

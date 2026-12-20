@@ -58,6 +58,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Analytics
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.BatteryStd
 import androidx.compose.material.icons.rounded.Bolt
@@ -233,6 +234,7 @@ fun LauncherHomeScreen(
     onSelectGameLibraryLayout: (GameLibraryLayoutMode) -> Unit = {},
     onSaveGameCustomMeta: (String, String, Long) -> Unit = { _, _, _ -> },
     onNavigateUpdate13Hub: () -> Unit = {},
+    onNavigateUpdate14Studio: () -> Unit = {},
     lowRamMode: Boolean = settings.lowRamOverlayMode || settings.v13UltraLiteUi,
     allowAdBanner: Boolean = true
 ) {
@@ -853,6 +855,69 @@ fun LauncherHomeScreen(
                                     )
 
                                     val pluginsCardShape = CutCornerShape(topStart = 10.dp, bottomEnd = 10.dp, topEnd = 4.dp, bottomStart = 4.dp)
+                                    Row(
+                                        modifier = Modifier
+                                            .widthIn(max = 520.dp)
+                                            .fillMaxWidth()
+                                            .testTag("open_update14_studio_btn")
+                                            .minimumInteractiveComponentSize()
+                                            .clip(pluginsCardShape)
+                                            .background(MidnightSurface.copy(alpha = 0.92f))
+                                            .border(1.dp, ElectricCyan.copy(alpha = 0.65f), pluginsCardShape)
+                                            .clickable { onNavigateUpdate14Studio() }
+                                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.weight(1f).padding(end = 8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.AutoAwesome,
+                                                contentDescription = "Turbo X 1.4 Pro Studio",
+                                                tint = ElectricCyan,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                            Column {
+                                                Text(
+                                                    text = "TURBO X 1.4 PRO LAB (NO SHIZUKU)",
+                                                    style = MaterialTheme.typography.labelLarge.copy(
+                                                        fontFamily = RajdhaniFontFamily,
+                                                        fontWeight = FontWeight.Bold
+                                                    ),
+                                                    color = TextPrimary,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                Text(
+                                                    text = "Downscale • Recorder • Ping Graph • Touch Hz • Eye Filter",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = TextSecondary,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        }
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .background(ElectricCyan.copy(alpha = 0.16f))
+                                                .border(1.dp, ElectricCyan.copy(alpha = 0.7f), RoundedCornerShape(8.dp))
+                                                .padding(horizontal = 10.dp, vertical = 5.dp)
+                                        ) {
+                                            Text(
+                                                text = "LAB",
+                                                style = MaterialTheme.typography.labelSmall.copy(
+                                                    fontFamily = RajdhaniFontFamily,
+                                                    fontWeight = FontWeight.Bold
+                                                ),
+                                                color = ElectricCyan
+                                            )
+                                        }
+                                    }
+
                                     Row(
                                         modifier = Modifier
                                             .widthIn(max = 520.dp)

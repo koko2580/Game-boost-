@@ -48,6 +48,7 @@ import com.example.data.CrosshairSlotProfile
 import com.example.data.NetworkRadarSnapshot
 import com.example.data.PerformanceEngineStatus
 import com.example.data.ScreenColorMode
+import com.example.data.ScreenRecorderUiState
 import com.example.data.StorageRamHealthSnapshot
 import com.example.data.SystemRefreshLockState
 import com.example.data.TacticalTimerCatalog
@@ -129,7 +130,11 @@ data class OverlayCallbacks(
     val onToggleMobaTimerBubble: () -> Unit = {},
     val onToggleTacticalTimer: (String) -> Unit = {},
     val onResetTacticalTimer: (String) -> Unit = {},
-    val onSelectAudioLatencyMode: (AudioRouteLatencyMode) -> Unit = {}
+    val onSelectAudioLatencyMode: (AudioRouteLatencyMode) -> Unit = {},
+    // Update 1.4 (No Root / No Shizuku) Extensions
+    val onToggleScreenRecord: () -> Unit = {},
+    val onCycleVisualFilter: () -> Unit = {},
+    val onOpenUpdate14Studio: () -> Unit = {}
 )
 
 @Composable
@@ -154,6 +159,7 @@ fun GamePanelOverlayContent(
     tacticalTimers: List<TacticalTimerItem> = TacticalTimerCatalog.defaults(),
     thermalPrediction: ThermalPredictionSnapshot = ThermalPredictionSnapshot(),
     networkRadar: NetworkRadarSnapshot = NetworkRadarSnapshot(),
+    recorderState: ScreenRecorderUiState = ScreenRecorderUiState(),
     activeGamePackage: String? = null,
     activeGameLabel: String? = null,
     compactWindowMode: Boolean = false,
@@ -173,18 +179,10 @@ fun GamePanelOverlayContent(
         onModalVisibilityChanged(hasFullScreenModal)
     }
 
-    val screenTintColor = when (settings.screenColorMode) {
-        ScreenColorMode.DEFAULT -> Color.Transparent
-        ScreenColorMode.VIVID -> Color(0x18FF2438)
-        ScreenColorMode.NIGHT_VISION -> Color(0x2200E5FF)
-        ScreenColorMode.WARM_EYE -> Color(0x24FFB300)
-    }
-
     BoxWithConstraints(
-        modifier = modifier
-            .fillMaxSize()
-            .background(screenTintColor)
+        modifier = modifier.fillMaxSize()
     ) {
+        GameVisualFilterOverlay(settings = settings)
         val isWideLandscape = forceWideLandscape ?: (maxWidth >= 500.dp)
 
         CrosshairOverlay(
@@ -243,7 +241,8 @@ fun GamePanelOverlayContent(
                     callbacks = callbacks,
                     crosshairSlots = crosshairSlots,
                     tacticalTimers = tacticalTimers,
-                    networkRadar = networkRadar
+                    networkRadar = networkRadar,
+                    recorderState = recorderState
                 )
             }
             GamePanelStyle.TURBO_X_GAME_GENIE_1_0 -> {
@@ -263,7 +262,8 @@ fun GamePanelOverlayContent(
                     callbacks = callbacks,
                     crosshairSlots = crosshairSlots,
                     tacticalTimers = tacticalTimers,
-                    networkRadar = networkRadar
+                    networkRadar = networkRadar,
+                    recorderState = recorderState
                 )
             }
         }

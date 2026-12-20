@@ -446,6 +446,35 @@ object TutorialCatalog {
 
     val whatsNewEntries: List<WhatsNewEntry> = listOf(
         WhatsNewEntry(
+            version = "v1.4",
+            title = TutorialBilingualText(
+                "No-Shizuku Pro Studio: Downscale, Recorder, Net Graph & Filter",
+                "No-Shizuku Pro Studio: Downscale, Recorder, Net Graph & Filter"
+            ),
+            highlights = listOf(
+                TutorialBilingualText(
+                    "#1 Per-Game Resolution Downscale Helper — Native/Target Pixel တွက်ချက်မှု၊ GPU Load သက်သာနှုန်း % နှင့် 1-Tap Copy ADB Commands (No Shizuku / No Root)",
+                    "#1 Per-Game Resolution Downscale Helper with exact W×H pixel math, GPU load savings % and 1-tap copy ADB commands (No Shizuku / No Root)"
+                ),
+                TutorialBilingualText(
+                    "#5 Built-in No-Root Screen Recorder — Video-only H.264 MP4 (720p/1080p, 30/60 FPS, 6/10/16 Mbps), Movies/TurboX သို့ တိုက်ရိုက်သိမ်းဆည်းပြီး Live REC timer ပြသခြင်း",
+                    "#5 Built-in No-Root Screen Recorder (video-only H.264 MP4, 720p/1080p, 30/60 FPS, Movies/TurboX) with notification Stop control and live REC timer"
+                ),
+                TutorialBilingualText(
+                    "#7 Live Ping & Packet-Loss Graph + Private DNS Hub — Real-time TCP/DNS probe graph, Jitter/Loss %, Cloudflare/Google/AdGuard/Quad9 DNS hostname copy & Settings shortcut",
+                    "#7 Live Ping & Packet-Loss Graph with continuous TCP/DNS probing, jitter/loss metrics, Private DNS preset copy and direct system settings shortcut"
+                ),
+                TutorialBilingualText(
+                    "#8 Touch Sampling Rate (Hz) Meter, Gyro Calibration & Sensitivity Calculator — Live touch pad Hz/ms တိုင်းတာမှု, Gyro X/Y/Z zero-drift calibrate နှင့် PUBG/CODM/MLBB/Free Fire sens calculator",
+                    "#8 Real Touch Sampling Rate (Hz) Meter, Gyroscope X/Y/Z calibration & sensitivity calculator for PUBG Mobile, COD Mobile, MLBB & Free Fire"
+                ),
+                TutorialBilingualText(
+                    "#9 Game Visual Filter & Smart Night Eye Shield — Night Vision, Enemy Contrast, Blue-Light Shield, FPS Bright Lift & Custom slider (safe alpha cap ≤ 55%)",
+                    "#9 Game Visual Filter & Smart Night Eye Shield overlay (Night Vision, Enemy Contrast, Blue-Light Shield, Bright Lift & Custom sliders safely capped at 55%)"
+                )
+            )
+        ),
+        WhatsNewEntry(
             version = "v1.3",
             title = TutorialBilingualText(
                 "Command Hub, Streamlined Overlays & Live Telemetry",

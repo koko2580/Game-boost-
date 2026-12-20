@@ -64,6 +64,24 @@ import com.example.data.TurboXFullBackupCodec
 import com.example.data.Update13AccentPreset
 import com.example.data.Update13FeedbackAndSoundboard
 import com.example.data.Update13IntelligenceEngine
+import com.example.data.DownscalePreset
+import com.example.data.GameVisualFilterPreset
+import com.example.data.LiveNetworkMonitorSnapshot
+import com.example.data.PingProbeSample
+import com.example.data.PrivateDnsPreset
+import com.example.data.RecorderBitrate
+import com.example.data.RecorderFps
+import com.example.data.RecorderQuality
+import com.example.data.ScreenRecorderUiState
+import com.example.data.PERF_CHARGE_HEAT_RESET_C
+import com.example.data.PERF_CHARGE_HEAT_TRIGGER_C
+import com.example.data.PerfEventCause
+import com.example.data.PerfExitSnapshot
+import com.example.data.PerfSessionEvent
+import com.example.data.PerfSuiteRuntimeState
+import com.example.data.PerformanceSuiteCodec
+import com.example.data.Update14DownscaleEngine
+import com.example.data.Update14NetworkAnalyzer
 import com.example.network.NetworkGateMonitor
 import com.example.security.SecurityAuditReport
 import com.example.extreme.ActivationAttemptResult
@@ -73,6 +91,13 @@ import com.example.extreme.UnlockStepResult
 import com.example.service.GameOverlayService
 import com.example.service.PerformanceSessionService
 import com.example.service.ScreenCaptureActivity
+import com.example.service.ScreenRecorderState
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.provider.Settings
+import java.net.InetSocketAddress
+import java.net.Socket
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -217,6 +242,13 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
     private val _hyperPerfState = MutableStateFlow(HyperPerfUiState())
     val hyperPerfState: StateFlow<HyperPerfUiState> = _hyperPerfState.asStateFlow()
 
+    private val _perfSuiteState = MutableStateFlow(PerfSuiteRuntimeState())
+    val perfSuiteState: StateFlow<PerfSuiteRuntimeState> = _perfSuiteState.asStateFlow()
+    private var consecutiveStutterFrames = 0
+    private var lastStutterLogMs = 0L
+    private var lastThermalLogMs = 0L
+    private var lastChargeDimLogMs = 0L
+
     val storageCleaner = StoragePressureCleaner(application, hardware)
     private val _storageRamHealth = MutableStateFlow(StorageRamHealthSnapshot())
     val storageRamHealth: StateFlow<StorageRamHealthSnapshot> = _storageRamHealth.asStateFlow()
@@ -257,6 +289,14 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
 
     private val _perGameCustomMeta = MutableStateFlow<Map<String, PerGameCustomMeta>>(emptyMap())
     val perGameCustomMeta: StateFlow<Map<String, PerGameCustomMeta>> = _perGameCustomMeta.asStateFlow()
+
+    // Update 1.4 (No Root / No Shizuku) Live Recorder & Continuous Ping Probe
+    val recorderState: StateFlow<ScreenRecorderUiState> = ScreenRecorderState.state
+
+    private val _liveNetSnapshot = MutableStateFlow(LiveNetworkMonitorSnapshot())
+    val liveNetSnapshot: StateFlow<LiveNetworkMonitorSnapshot> = _liveNetSnapshot.asStateFlow()
+    private val livePingSamples = mutableListOf<PingProbeSample>()
+    private var livePingJob: Job? = null
 
     private var activeMatchPkg: String? = null
     private var activeMatchName: String? = null
@@ -328,6 +368,16 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
                 wifiLockActive = lockHeld,
                 wifiLockModeLabel = lockLabel,
                 refreshLockState = refreshState
+            )
+            val savedSnap = PerformanceSuiteCodec.decodeSnapshot(loaded.perfExitRestoreSnapshot)
+            val savedEvents = PerformanceSuiteCodec.decodeSessionEvents(loaded.perfSessionLogJson)
+            _perfSuiteState.value = _perfSuiteState.value.copy(
+                wifiLockActive = lockHeld,
+                wifiLockModeLabel = lockLabel,
+                hasRestoreSnapshot = savedSnap != null,
+                restoreSnapshotSummary = savedSnap?.summary() ?: "No active snapshot yet",
+                lastPipelineSummary = loaded.perfLastPipelineSummary.ifBlank { "Ready — runs before game launch" },
+                sessionEvents = savedEvents
             )
             refreshStorageHealth()
         }
@@ -443,6 +493,21 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
             val curSettings = settings.value
             hardware.performanceEngine.reportFrameDurationNanos(deltaNs, curSettings)
             hyperPerfEngine.recordFrameSampleNs(deltaNs)
+            if (!_showSplash.value && measuredFrameMs >= 38f) {
+                consecutiveStutterFrames++
+                val nowMs = System.currentTimeMillis()
+                if (consecutiveStutterFrames >= 3 && (nowMs - lastStutterLogMs) >= 20_000L) {
+                    lastStutterLogMs = nowMs
+                    consecutiveStutterFrames = 0
+                    val fpsDrop = (1000f / measuredFrameMs).toInt().coerceAtLeast(1)
+                    recordPerfSessionEvent(
+                        PerfEventCause.STUTTER,
+                        "Frame spike ${measuredFrameMs.toInt()}ms (~${fpsDrop} FPS)"
+                    )
+                }
+            } else {
+                consecutiveStutterFrames = 0
+            }
         }
         lastFrameNanos = frameTimeNanos
         if (windowStartNanos == 0L) windowStartNanos = frameTimeNanos
@@ -499,6 +564,13 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
     fun checkForegroundGameAutoLaunch() {
         val current = settings.value
         val ownPkg = getApplication<Application>().packageName
+        if (current.perfAutoRestoreOnExit &&
+            activeMatchPkg != null &&
+            current.perfExitRestoreSnapshot.isNotBlank() &&
+            (System.currentTimeMillis() - activeMatchStartMs) >= 3_000L
+        ) {
+            restorePreGameSnapshotNow()
+        }
         viewModelScope.launch(Dispatchers.IO) {
             val fgPkg = hardware.getForegroundPackageName()
             extremeManager.evaluateForegroundApp(
@@ -719,6 +791,11 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
                     frameStability = nextFrameStability
                 )
                 evaluateThermalAutoFlushIfNeeded(snapshot.batteryTempCelsius)
+                evaluatePerfSuiteGuards(
+                    s = currentSettings,
+                    t = snapshot,
+                    headroomSeconds = hardware.performanceEngine.status.value.thermalHeadroomSeconds
+                )
                 val intervalMs = when {
                     _hyperPerfState.value.selfThrottleYieldActive && currentSettings.selfThrottleInGameEnabled -> 5500L
                     extremeManager.backgroundOptimizer.turboWorkloadsThrottled.value -> 4000L
@@ -2714,11 +2791,18 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
         activeMatchStartMs = System.currentTimeMillis()
         activeMatchStartBattery = _telemetry.value.batteryPercent
         playUiFeedback(strong = true)
+        if (effectiveSettings.perfAutoRestoreOnExit) {
+            capturePreGameSnapshot(gameName, effectiveSettings)
+        }
+        if (effectiveSettings.perfPreLaunchPipelineEnabled) {
+            runPreLaunchPipelineInternal(protectedPkg = pkg, s = effectiveSettings)
+        }
         val wifiPluginActive = com.example.data.TurboPluginId.PING_BANDWIDTH_CLEANER.id in effectiveSettings.enabledPluginIds
         val preGamePluginActive = com.example.data.TurboPluginId.AUTO_PREGAME_FLUSH.id in effectiveSettings.enabledPluginIds
         if (effectiveSettings.wifiLowLatencyLockEnabled || wifiPluginActive) {
             val (held, label) = hyperPerfEngine.setWifiLowLatencyLock(true)
             _hyperPerfState.value = _hyperPerfState.value.copy(wifiLockActive = held, wifiLockModeLabel = label)
+            _perfSuiteState.value = _perfSuiteState.value.copy(wifiLockActive = held, wifiLockModeLabel = label)
         }
         if (effectiveSettings.autoShaderWarmupOnLaunch || preGamePluginActive) {
             val report = withContext(Dispatchers.Default) {
@@ -2915,6 +2999,7 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
     fun toggleWifiLowLatencyLock(enable: Boolean) {
         val (held, label) = hyperPerfEngine.setWifiLowLatencyLock(enable)
         _hyperPerfState.value = _hyperPerfState.value.copy(wifiLockActive = held, wifiLockModeLabel = label)
+        _perfSuiteState.value = _perfSuiteState.value.copy(wifiLockActive = held, wifiLockModeLabel = label)
         updateSettings { it.copy(wifiLowLatencyLockEnabled = enable) }
         showStatus(if (enable) "Wi-Fi Low-Latency Lock: $label" else "Wi-Fi Low-Latency Lock released")
     }
@@ -4137,8 +4222,420 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
     }
     // endregion
 
+    // region Update 1.4 (No Root / No Shizuku) Studio Actions
+    fun setDownscalePresetForGame(packageName: String, preset: DownscalePreset) {
+        if (packageName.isBlank()) return
+        playUiFeedback(false)
+        updateSettings { current ->
+            val map = Update14DownscaleEngine.decodeMap(current.v14DownscaleProfilesJson).toMutableMap()
+            map[packageName] = preset
+            current.copy(v14DownscaleProfilesJson = Update14DownscaleEngine.encodeMap(map))
+        }
+        showStatus("Downscale plan saved: ${preset.label} (Copy ADB command to apply)")
+    }
+
+    fun updateRecorderConfig(
+        quality: RecorderQuality? = null,
+        fps: RecorderFps? = null,
+        bitrate: RecorderBitrate? = null
+    ) {
+        playUiFeedback(false)
+        updateSettings { current ->
+            current.copy(
+                v14RecorderQuality = quality ?: current.v14RecorderQuality,
+                v14RecorderFps = fps ?: current.v14RecorderFps,
+                v14RecorderBitrate = bitrate ?: current.v14RecorderBitrate
+            )
+        }
+    }
+
+    fun startScreenRecording() {
+        val s = settings.value
+        playUiFeedback(true)
+        ScreenRecorderState.requestStart(
+            context = getApplication(),
+            quality = s.v14RecorderQuality,
+            fps = s.v14RecorderFps,
+            bitrate = s.v14RecorderBitrate
+        )
+    }
+
+    fun stopScreenRecording() {
+        playUiFeedback(false)
+        ScreenRecorderState.requestStop(getApplication())
+    }
+
+    fun toggleScreenRecording() {
+        if (recorderState.value.isRecording) {
+            stopScreenRecording()
+        } else {
+            startScreenRecording()
+        }
+    }
+
+    fun selectPrivateDnsPreset(preset: PrivateDnsPreset) {
+        playUiFeedback(false)
+        updateSettings { it.copy(v14PrivateDnsPreset = preset, preferredDnsServer = preset.ipDisplay) }
+        showStatus("DNS preset: ${preset.label} (${preset.ipDisplay})")
+    }
+
+    fun startLivePingProbe() {
+        if (livePingJob?.isActive == true) return
+        val host = settings.value.v14PrivateDnsPreset.ipDisplay.ifBlank { "1.1.1.1" }
+        _liveNetSnapshot.value = Update14NetworkAnalyzer.summarize(livePingSamples.toList(), isProbing = true)
+        livePingJob = viewModelScope.launch(Dispatchers.IO) {
+            while (true) {
+                val targetHost = settings.value.v14PrivateDnsPreset.ipDisplay.ifBlank { host }
+                val startedNs = System.nanoTime()
+                val rttMs: Int? = runCatching {
+                    Socket().use { socket ->
+                        socket.connect(InetSocketAddress(targetHost, 53), 1200)
+                        ((System.nanoTime() - startedNs) / 1_000_000L).toInt().coerceIn(1, 1500)
+                    }
+                }.getOrNull() ?: runCatching {
+                    val retryStart = System.nanoTime()
+                    Socket().use { socket ->
+                        socket.connect(InetSocketAddress("8.8.8.8", 53), 1200)
+                        ((System.nanoTime() - retryStart) / 1_000_000L).toInt().coerceIn(1, 1500)
+                    }
+                }.getOrNull()
+
+                synchronized(livePingSamples) {
+                    livePingSamples.add(PingProbeSample(pingMs = rttMs, timestampMs = System.currentTimeMillis()))
+                    while (livePingSamples.size > 24) {
+                        livePingSamples.removeAt(0)
+                    }
+                    _liveNetSnapshot.value = Update14NetworkAnalyzer.summarize(
+                        samples = livePingSamples.toList(),
+                        isProbing = true
+                    )
+                }
+                delay(1200L)
+            }
+        }
+    }
+
+    fun stopLivePingProbe() {
+        livePingJob?.cancel()
+        livePingJob = null
+        synchronized(livePingSamples) {
+            _liveNetSnapshot.value = Update14NetworkAnalyzer.summarize(
+                samples = livePingSamples.toList(),
+                isProbing = false
+            )
+        }
+    }
+
+    fun clearLivePingSamples() {
+        synchronized(livePingSamples) {
+            livePingSamples.clear()
+        }
+        _liveNetSnapshot.value = LiveNetworkMonitorSnapshot(isProbing = livePingJob?.isActive == true)
+    }
+
+    fun updateVisualFilter(
+        preset: GameVisualFilterPreset? = null,
+        warmth: Float? = null,
+        dimmer: Float? = null,
+        opacity: Float? = null
+    ) {
+        updateSettings { current ->
+            val targetPreset = preset ?: current.v14VisualFilterPreset
+            val applyDefaults = preset != null && preset != current.v14VisualFilterPreset
+            current.copy(
+                v14VisualFilterPreset = targetPreset,
+                v14FilterWarmth = (warmth ?: if (applyDefaults) targetPreset.defaultWarmth else current.v14FilterWarmth).coerceIn(0f, 1f),
+                v14FilterDimmer = (dimmer ?: if (applyDefaults) targetPreset.defaultDimmer else current.v14FilterDimmer).coerceIn(0f, 0.45f),
+                v14FilterOpacity = (opacity ?: if (applyDefaults) targetPreset.defaultOpacity else current.v14FilterOpacity).coerceIn(0f, 0.55f)
+            )
+        }
+    }
+
+    fun cycleVisualFilter() {
+        playUiFeedback(false)
+        val next = settings.value.v14VisualFilterPreset.next()
+        updateVisualFilter(preset = next)
+        showStatus("Visual Filter: ${next.label}")
+    }
+
+    fun copyTextToClipboard(label: String, text: String) {
+        val cm = getApplication<Application>().getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        cm?.setPrimaryClip(ClipData.newPlainText(label, text))
+        playUiFeedback(false)
+        showStatus("Copied: $label")
+    }
+
+    fun openDeveloperOptions() {
+        val ctx = getApplication<Application>()
+        val intent = Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        if (runCatching { ctx.startActivity(intent) }.isFailure) {
+            showStatus("Enable Developer Options in Settings → About phone")
+        }
+    }
+
+    fun openPrivateDnsSettings() {
+        val ctx = getApplication<Application>()
+        val intents = listOf(
+            Intent("android.settings.NETWORK_OPERATOR_SETTINGS"),
+            Intent(Settings.ACTION_WIRELESS_SETTINGS),
+            Intent(Settings.ACTION_SETTINGS)
+        )
+        for (i in intents) {
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            if (runCatching { ctx.startActivity(i) }.isSuccess) return
+        }
+        showStatus("Open Settings → Network → Private DNS")
+    }
+
+    fun openRecordingsGallery() {
+        val ctx = getApplication<Application>()
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            type = "video/*"
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        if (runCatching { ctx.startActivity(intent) }.isFailure) {
+            showStatus("Videos saved in Movies/TurboX")
+        }
+    }
+    // endregion
+
+    // region Performance Settings Suite (#1, #3, #4, #5, #6, #8, #10)
+    fun setPerfAutoRestoreOnExit(enabled: Boolean) {
+        updateSettings { it.copy(perfAutoRestoreOnExit = enabled) }
+        showStatus(if (enabled) "Auto-Restore on game exit armed" else "Auto-Restore disabled")
+    }
+
+    fun setPerfThermalThresholdC(celsius: Int) {
+        val clamped = celsius.coerceIn(39, 45)
+        updateSettings { it.copy(perfThermalThresholdC = clamped) }
+        showStatus("Thermal stepdown limit set to ${clamped}°C")
+    }
+
+    fun setPerfChargeDimPercent(percent: Int) {
+        val clamped = percent.coerceIn(10, 30)
+        updateSettings { it.copy(perfChargeDimPercent = clamped) }
+        if (_perfSuiteState.value.chargeHeatDimActive) {
+            _perfSuiteState.value = _perfSuiteState.value.copy(appliedChargeDimPercent = clamped)
+        }
+        showStatus("Charging heat brightness step-down: -${clamped}%")
+    }
+
+    fun setPerfPreLaunchPipelineEnabled(enabled: Boolean) {
+        updateSettings { it.copy(perfPreLaunchPipelineEnabled = enabled) }
+        showStatus(if (enabled) "Pre-Launch Booster Pipeline enabled" else "Pre-Launch Pipeline disabled")
+    }
+
+    fun setPerfKeepScreenAwake(enabled: Boolean) {
+        updateSettings { it.copy(perfKeepScreenAwake = enabled) }
+        if (!enabled) {
+            _perfSuiteState.value = _perfSuiteState.value.copy(idleDimActive = false)
+        }
+        showStatus(if (enabled) "Screen kept awake during active use" else "System screen timeout restored")
+    }
+
+    fun setPerfIdleDimEnabled(enabled: Boolean) {
+        updateSettings { it.copy(perfIdleDimEnabled = enabled) }
+        if (!enabled) {
+            _perfSuiteState.value = _perfSuiteState.value.copy(idleDimActive = false)
+        }
+    }
+
+    fun setPerfIdleDimMinutes(minutes: Int) {
+        val clamped = minutes.coerceIn(1, 5)
+        updateSettings { it.copy(perfIdleDimMinutes = clamped) }
+    }
+
+    fun setPerfIdleDimActive(active: Boolean) {
+        if (_perfSuiteState.value.idleDimActive != active) {
+            _perfSuiteState.value = _perfSuiteState.value.copy(idleDimActive = active)
+        }
+    }
+
+    fun runPreLaunchPipelineNow() {
+        if (_perfSuiteState.value.pipelineRunning) return
+        val s = settings.value
+        viewModelScope.launch {
+            val summary = runPreLaunchPipelineInternal(protectedPkg = s.selectedGamePackage, s = s)
+            showStatus(summary)
+        }
+    }
+
+    fun restorePreGameSnapshotNow() {
+        val raw = settings.value.perfExitRestoreSnapshot
+        val snap = PerformanceSuiteCodec.decodeSnapshot(raw)
+        if (snap == null) {
+            showStatus("No saved pre-game snapshot to restore")
+            return
+        }
+        activeMatchPkg = null
+        viewModelScope.launch(Dispatchers.IO) {
+            hardware.setAutoBrightness(snap.autoBrightness)
+            if (!snap.autoBrightness) {
+                hardware.setBrightnessFraction(snap.brightnessFraction)
+            }
+            hardware.setVolumeFraction(snap.volumeFraction)
+            hardware.setAutoRotate(snap.autoRotate)
+            hardware.setDoNotDisturb(snap.dndWasEnabled)
+            val (held, label) = hyperPerfEngine.setWifiLowLatencyLock(snap.wifiLockWasEnabled)
+            _hyperPerfState.value = _hyperPerfState.value.copy(wifiLockActive = held, wifiLockModeLabel = label)
+            _perfSuiteState.value = _perfSuiteState.value.copy(
+                wifiLockActive = held,
+                wifiLockModeLabel = label,
+                hasRestoreSnapshot = false,
+                restoreSnapshotSummary = "No active snapshot yet",
+                chargeHeatDimActive = false,
+                appliedChargeDimPercent = 0,
+                idleDimActive = false
+            )
+            repo.updateSettings {
+                it.copy(
+                    perfExitRestoreSnapshot = "",
+                    wifiLowLatencyLockEnabled = snap.wifiLockWasEnabled,
+                    perfKeepScreenAwake = snap.keepAwakeWasEnabled
+                )
+            }
+            recordPerfSessionEvent(
+                PerfEventCause.RESTORE,
+                "Restored state from before ${snap.gameName}"
+            )
+            showStatus("Pre-game settings restored (${snap.gameName})")
+        }
+    }
+
+    fun clearPerfSessionLog() {
+        _perfSuiteState.value = _perfSuiteState.value.copy(sessionEvents = emptyList())
+        updateSettings { it.copy(perfSessionLogJson = "") }
+        showStatus("Performance session log cleared")
+    }
+
+    private fun recordPerfSessionEvent(cause: PerfEventCause, detail: String) {
+        val ev = PerfSessionEvent(
+            timestampMs = System.currentTimeMillis(),
+            cause = cause,
+            detail = detail
+        )
+        val updated = PerformanceSuiteCodec.appendSessionEvent(_perfSuiteState.value.sessionEvents, ev)
+        _perfSuiteState.value = _perfSuiteState.value.copy(sessionEvents = updated)
+        val encoded = PerformanceSuiteCodec.encodeSessionEvents(updated)
+        viewModelScope.launch {
+            repo.updateSettings { it.copy(perfSessionLogJson = encoded) }
+        }
+    }
+
+    private suspend fun capturePreGameSnapshot(gameName: String, s: GameTurboSettings) {
+        val snap = withContext(Dispatchers.IO) {
+            PerfExitSnapshot(
+                timestampMs = System.currentTimeMillis(),
+                gameName = gameName,
+                brightnessFraction = hardware.getBrightnessFraction(),
+                autoBrightness = hardware.isAutoBrightnessEnabled(),
+                volumeFraction = hardware.getVolumeFraction(),
+                autoRotate = hardware.isAutoRotateEnabled(),
+                wifiLockWasEnabled = s.wifiLowLatencyLockEnabled,
+                keepAwakeWasEnabled = s.perfKeepScreenAwake,
+                dndWasEnabled = s.dndMode
+            )
+        }
+        val encoded = PerformanceSuiteCodec.encodeSnapshot(snap)
+        repo.updateSettings { it.copy(perfExitRestoreSnapshot = encoded) }
+        _perfSuiteState.value = _perfSuiteState.value.copy(
+            hasRestoreSnapshot = true,
+            restoreSnapshotSummary = snap.summary()
+        )
+    }
+
+    private suspend fun runPreLaunchPipelineInternal(protectedPkg: String?, s: GameTurboSettings): String {
+        _perfSuiteState.value = _perfSuiteState.value.copy(pipelineRunning = true)
+        val protected = if (protectedPkg != null) s.addedGamePackages + protectedPkg else s.addedGamePackages
+        val result = withContext(Dispatchers.IO) {
+            hardware.performRealMemoryBoost(
+                protectedPackages = protected,
+                allKnownPackages = _installedApps.value.map { it.packageName },
+                backgroundLimitIndex = s.backgroundLimitIndex.coerceAtLeast(1),
+                cacheLimitIndex = s.cacheLimitIndex.coerceAtLeast(1)
+            )
+        }
+        var wifiNote = ""
+        if (s.wifiLowLatencyLockEnabled) {
+            val (held, label) = hyperPerfEngine.setWifiLowLatencyLock(true)
+            _hyperPerfState.value = _hyperPerfState.value.copy(wifiLockActive = held, wifiLockModeLabel = label)
+            _perfSuiteState.value = _perfSuiteState.value.copy(wifiLockActive = held, wifiLockModeLabel = label)
+            wifiNote = if (held) " • Wi-Fi Locked" else ""
+        }
+        val summary = "Trimmed ${result.trimmedPackages} apps • +${result.freedMb}MB RAM$wifiNote"
+        _perfSuiteState.value = _perfSuiteState.value.copy(
+            pipelineRunning = false,
+            lastPipelineSummary = summary
+        )
+        repo.updateSettings { it.copy(perfLastPipelineSummary = summary) }
+        recordPerfSessionEvent(PerfEventCause.BOOST, summary)
+        return summary
+    }
+
+    private fun evaluatePerfSuiteGuards(
+        s: GameTurboSettings,
+        t: HardwareTelemetry,
+        headroomSeconds: Float?
+    ) {
+        val nowMs = System.currentTimeMillis()
+        // #4 Thermal Auto-Stepdown Guard
+        val shouldStepdown = s.selfThrottleInGameEnabled && PerformanceSuiteCodec.shouldTriggerThermalStepdown(
+            batteryTempCelsius = t.batteryTempCelsius,
+            thresholdCelsius = s.perfThermalThresholdC,
+            thermalHeadroomSeconds = headroomSeconds
+        )
+        if (shouldStepdown && !_perfSuiteState.value.thermalStepdownActive) {
+            _perfSuiteState.value = _perfSuiteState.value.copy(thermalStepdownActive = true)
+            if (!s.sustainedPerformanceMode) {
+                updateSettings { it.copy(sustainedPerformanceMode = true) }
+            }
+            if ((nowMs - lastThermalLogMs) >= 60_000L) {
+                lastThermalLogMs = nowMs
+                recordPerfSessionEvent(
+                    PerfEventCause.THERMAL,
+                    "Stepdown at ${String.format(java.util.Locale.US, "%.1f", t.batteryTempCelsius)}°C (limit ${s.perfThermalThresholdC}°C)"
+                )
+            }
+        } else if (!shouldStepdown &&
+            _perfSuiteState.value.thermalStepdownActive &&
+            t.batteryTempCelsius <= (s.perfThermalThresholdC - 2f)
+        ) {
+            _perfSuiteState.value = _perfSuiteState.value.copy(thermalStepdownActive = false)
+        }
+
+        // #5 Charging Heat Brightness Step-Down
+        val wantChargeDim = s.chargeHeatBalancerEnabled &&
+            t.isCharging &&
+            t.batteryTempCelsius >= PERF_CHARGE_HEAT_TRIGGER_C
+        if (wantChargeDim && !_perfSuiteState.value.chargeHeatDimActive) {
+            _perfSuiteState.value = _perfSuiteState.value.copy(
+                chargeHeatDimActive = true,
+                appliedChargeDimPercent = s.perfChargeDimPercent
+            )
+            if ((nowMs - lastChargeDimLogMs) >= 60_000L) {
+                lastChargeDimLogMs = nowMs
+                recordPerfSessionEvent(
+                    PerfEventCause.CHARGING,
+                    "Dim -${s.perfChargeDimPercent}% at ${String.format(java.util.Locale.US, "%.1f", t.batteryTempCelsius)}°C on charge"
+                )
+            }
+        } else if (_perfSuiteState.value.chargeHeatDimActive &&
+            (!t.isCharging || !s.chargeHeatBalancerEnabled || t.batteryTempCelsius <= PERF_CHARGE_HEAT_RESET_C)
+        ) {
+            _perfSuiteState.value = _perfSuiteState.value.copy(
+                chargeHeatDimActive = false,
+                appliedChargeDimPercent = 0
+            )
+        }
+    }
+    // endregion
+
     override fun onCleared() {
         super.onCleared()
+        livePingJob?.cancel()
+        livePingJob = null
         (getApplication<Application>() as? TurboGameApplication)?.unregisterMemoryTrimListener(memoryTrimCallback)
         PerformanceSessionService.onExternalStopRequested = null
         hyperPerfEngine.setWifiLowLatencyLock(false)

@@ -174,6 +174,27 @@ class GameTurboPreferencesRepository(private val context: Context) {
         val V13_MATCH_REPORTS_JSON = stringPreferencesKey("v13_match_reports_json")
         val V13_SCREENSHOT_VAULT_JSON = stringPreferencesKey("v13_screenshot_vault_json")
         val V13_MOBA_BUBBLE_VISIBLE = booleanPreferencesKey("v13_moba_bubble_visible")
+        // Update 1.4 (No Root / No Shizuku)
+        val V14_DOWNSCALE_PROFILES_JSON = stringPreferencesKey("v14_downscale_profiles_json")
+        val V14_RECORDER_QUALITY = stringPreferencesKey("v14_recorder_quality")
+        val V14_RECORDER_FPS = stringPreferencesKey("v14_recorder_fps")
+        val V14_RECORDER_BITRATE = stringPreferencesKey("v14_recorder_bitrate")
+        val V14_PRIVATE_DNS_PRESET = stringPreferencesKey("v14_private_dns_preset")
+        val V14_VISUAL_FILTER_PRESET = stringPreferencesKey("v14_visual_filter_preset")
+        val V14_FILTER_WARMTH = floatPreferencesKey("v14_filter_warmth")
+        val V14_FILTER_DIMMER = floatPreferencesKey("v14_filter_dimmer")
+        val V14_FILTER_OPACITY = floatPreferencesKey("v14_filter_opacity")
+        // Performance Settings Suite
+        val PERF_AUTO_RESTORE_ON_EXIT = booleanPreferencesKey("perf_auto_restore_on_exit")
+        val PERF_EXIT_RESTORE_SNAPSHOT = stringPreferencesKey("perf_exit_restore_snapshot")
+        val PERF_THERMAL_THRESHOLD_C = intPreferencesKey("perf_thermal_threshold_c")
+        val PERF_CHARGE_DIM_PERCENT = intPreferencesKey("perf_charge_dim_percent")
+        val PERF_PRELAUNCH_PIPELINE_ENABLED = booleanPreferencesKey("perf_prelaunch_pipeline_enabled")
+        val PERF_LAST_PIPELINE_SUMMARY = stringPreferencesKey("perf_last_pipeline_summary")
+        val PERF_KEEP_SCREEN_AWAKE = booleanPreferencesKey("perf_keep_screen_awake")
+        val PERF_IDLE_DIM_ENABLED = booleanPreferencesKey("perf_idle_dim_enabled")
+        val PERF_IDLE_DIM_MINUTES = intPreferencesKey("perf_idle_dim_minutes")
+        val PERF_SESSION_LOG_JSON = stringPreferencesKey("perf_session_log_json")
     }
 
     val settingsFlow: Flow<GameTurboSettings> = context.dataStore.data.map { prefs ->
@@ -355,6 +376,25 @@ class GameTurboPreferencesRepository(private val context: Context) {
             prefs[Keys.V13_MATCH_REPORTS_JSON] = updated.v13MatchReportsJson
             prefs[Keys.V13_SCREENSHOT_VAULT_JSON] = updated.v13ScreenshotVaultJson
             prefs[Keys.V13_MOBA_BUBBLE_VISIBLE] = updated.v13MobaBubbleVisible
+            prefs[Keys.V14_DOWNSCALE_PROFILES_JSON] = updated.v14DownscaleProfilesJson
+            prefs[Keys.V14_RECORDER_QUALITY] = updated.v14RecorderQuality.name
+            prefs[Keys.V14_RECORDER_FPS] = updated.v14RecorderFps.name
+            prefs[Keys.V14_RECORDER_BITRATE] = updated.v14RecorderBitrate.name
+            prefs[Keys.V14_PRIVATE_DNS_PRESET] = updated.v14PrivateDnsPreset.name
+            prefs[Keys.V14_VISUAL_FILTER_PRESET] = updated.v14VisualFilterPreset.name
+            prefs[Keys.V14_FILTER_WARMTH] = updated.v14FilterWarmth.coerceIn(0f, 1f)
+            prefs[Keys.V14_FILTER_DIMMER] = updated.v14FilterDimmer.coerceIn(0f, 0.45f)
+            prefs[Keys.V14_FILTER_OPACITY] = updated.v14FilterOpacity.coerceIn(0f, 0.55f)
+            prefs[Keys.PERF_AUTO_RESTORE_ON_EXIT] = updated.perfAutoRestoreOnExit
+            prefs[Keys.PERF_EXIT_RESTORE_SNAPSHOT] = updated.perfExitRestoreSnapshot
+            prefs[Keys.PERF_THERMAL_THRESHOLD_C] = updated.perfThermalThresholdC.coerceIn(39, 45)
+            prefs[Keys.PERF_CHARGE_DIM_PERCENT] = updated.perfChargeDimPercent.coerceIn(10, 30)
+            prefs[Keys.PERF_PRELAUNCH_PIPELINE_ENABLED] = updated.perfPreLaunchPipelineEnabled
+            prefs[Keys.PERF_LAST_PIPELINE_SUMMARY] = updated.perfLastPipelineSummary
+            prefs[Keys.PERF_KEEP_SCREEN_AWAKE] = updated.perfKeepScreenAwake
+            prefs[Keys.PERF_IDLE_DIM_ENABLED] = updated.perfIdleDimEnabled
+            prefs[Keys.PERF_IDLE_DIM_MINUTES] = updated.perfIdleDimMinutes.coerceIn(1, 5)
+            prefs[Keys.PERF_SESSION_LOG_JSON] = updated.perfSessionLogJson
         }
     }
 
@@ -529,7 +569,26 @@ class GameTurboPreferencesRepository(private val context: Context) {
             v13PerGameCustomMetaJson = prefs[Keys.V13_PER_GAME_CUSTOM_META_JSON] ?: "",
             v13MatchReportsJson = prefs[Keys.V13_MATCH_REPORTS_JSON] ?: "",
             v13ScreenshotVaultJson = prefs[Keys.V13_SCREENSHOT_VAULT_JSON] ?: "",
-            v13MobaBubbleVisible = prefs[Keys.V13_MOBA_BUBBLE_VISIBLE] ?: false
+            v13MobaBubbleVisible = prefs[Keys.V13_MOBA_BUBBLE_VISIBLE] ?: false,
+            v14DownscaleProfilesJson = prefs[Keys.V14_DOWNSCALE_PROFILES_JSON] ?: "",
+            v14RecorderQuality = enumOrDefault(prefs[Keys.V14_RECORDER_QUALITY], RecorderQuality.HD_720P),
+            v14RecorderFps = enumOrDefault(prefs[Keys.V14_RECORDER_FPS], RecorderFps.FPS_30),
+            v14RecorderBitrate = enumOrDefault(prefs[Keys.V14_RECORDER_BITRATE], RecorderBitrate.MBPS_10),
+            v14PrivateDnsPreset = enumOrDefault(prefs[Keys.V14_PRIVATE_DNS_PRESET], PrivateDnsPreset.CLOUDFLARE),
+            v14VisualFilterPreset = enumOrDefault(prefs[Keys.V14_VISUAL_FILTER_PRESET], GameVisualFilterPreset.OFF),
+            v14FilterWarmth = (prefs[Keys.V14_FILTER_WARMTH] ?: 0.35f).coerceIn(0f, 1f),
+            v14FilterDimmer = (prefs[Keys.V14_FILTER_DIMMER] ?: 0.0f).coerceIn(0f, 0.45f),
+            v14FilterOpacity = (prefs[Keys.V14_FILTER_OPACITY] ?: 0.16f).coerceIn(0f, 0.55f),
+            perfAutoRestoreOnExit = prefs[Keys.PERF_AUTO_RESTORE_ON_EXIT] ?: true,
+            perfExitRestoreSnapshot = prefs[Keys.PERF_EXIT_RESTORE_SNAPSHOT] ?: "",
+            perfThermalThresholdC = (prefs[Keys.PERF_THERMAL_THRESHOLD_C] ?: 42).coerceIn(39, 45),
+            perfChargeDimPercent = (prefs[Keys.PERF_CHARGE_DIM_PERCENT] ?: 20).coerceIn(10, 30),
+            perfPreLaunchPipelineEnabled = prefs[Keys.PERF_PRELAUNCH_PIPELINE_ENABLED] ?: true,
+            perfLastPipelineSummary = prefs[Keys.PERF_LAST_PIPELINE_SUMMARY] ?: "",
+            perfKeepScreenAwake = prefs[Keys.PERF_KEEP_SCREEN_AWAKE] ?: false,
+            perfIdleDimEnabled = prefs[Keys.PERF_IDLE_DIM_ENABLED] ?: true,
+            perfIdleDimMinutes = (prefs[Keys.PERF_IDLE_DIM_MINUTES] ?: 3).coerceIn(1, 5),
+            perfSessionLogJson = prefs[Keys.PERF_SESSION_LOG_JSON] ?: ""
         )
     }
 

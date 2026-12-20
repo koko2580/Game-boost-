@@ -107,6 +107,7 @@ import com.example.data.TacticalTimerItem
 import com.example.data.Update13FeedbackAndSoundboard
 import com.example.data.Update13IntelligenceEngine
 import com.example.network.NetworkGateMonitor
+import com.example.service.ScreenRecorderState
 import com.example.ui.components.AfkDimmerOverlay
 import com.example.ui.components.CrosshairOverlay
 import com.example.ui.components.EdgeMistouchGuardOverlay
@@ -716,6 +717,7 @@ class GameOverlayService : Service() {
                         val storageHealth by storageHealthFlow.collectAsState()
                         val tacticalTimers by tacticalTimersFlow.collectAsState()
                         val networkRadar by networkRadarFlow.collectAsState()
+                        val recorderState by ScreenRecorderState.state.collectAsState()
                         val crosshairSlots = remember(settings.v13CrosshairSlotsJson) {
                             CrosshairSlotProfile.decodeList(settings.v13CrosshairSlotsJson)
                         }
@@ -740,6 +742,7 @@ class GameOverlayService : Service() {
                             crosshairSlots = crosshairSlots,
                             tacticalTimers = tacticalTimers,
                             networkRadar = networkRadar,
+                            recorderState = recorderState,
                             activeGamePackage = activePkg,
                             activeGameLabel = activeLabel,
                             compactWindowMode = false,
@@ -1760,6 +1763,38 @@ class GameOverlayService : Service() {
                 repo.updateSettings { it.copy(v13AudioLatencyMode = mode) }
             }
             showTransientStatus("Audio Route: ${mode.label}")
+        },
+        onToggleScreenRecord = {
+            if (ScreenRecorderState.state.value.isRecording) {
+                ScreenRecorderState.requestStop(this)
+                showTransientStatus("Saving MP4 to Movies/TurboX...")
+            } else {
+                toggleExpanded(false, settings.controlPanelLayout)
+                ScreenRecorderState.requestStart(
+                    context = this,
+                    quality = latestSettings.v14RecorderQuality,
+                    fps = latestSettings.v14RecorderFps,
+                    bitrate = latestSettings.v14RecorderBitrate
+                )
+            }
+        },
+        onCycleVisualFilter = {
+            val next = latestSettings.v14VisualFilterPreset.next()
+            serviceScope.launch {
+                repo.updateSettings { current ->
+                    current.copy(
+                        v14VisualFilterPreset = next,
+                        v14FilterWarmth = next.defaultWarmth,
+                        v14FilterDimmer = next.defaultDimmer,
+                        v14FilterOpacity = next.defaultOpacity
+                    )
+                }
+            }
+            showTransientStatus("Eye Filter: ${next.label}")
+        },
+        onOpenUpdate14Studio = {
+            toggleExpanded(false, settings.controlPanelLayout)
+            openMainActivity("update_14_studio")
         }
     )
 

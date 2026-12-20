@@ -51,6 +51,8 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ColorLens
 import androidx.compose.material.icons.rounded.Crop
 import androidx.compose.material.icons.rounded.DataUsage
+import androidx.compose.material.icons.rounded.FiberManualRecord
+import androidx.compose.material.icons.rounded.FilterBAndW
 import androidx.compose.material.icons.rounded.Gamepad
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.GridView
@@ -68,6 +70,7 @@ import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.SportsEsports
+import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.TouchApp
@@ -100,10 +103,12 @@ import com.example.data.CrosshairSlotProfile
 import com.example.data.CrosshairStyle
 import com.example.data.EqPreset
 import com.example.data.GameTurboSettings
+import com.example.data.GameVisualFilterPreset
 import com.example.data.GamingOverlayPerfUiState
 import com.example.data.HardwareTelemetry
 import com.example.data.NetworkRadarSnapshot
 import com.example.data.ScreenColorMode
+import com.example.data.ScreenRecorderUiState
 import com.example.data.TacticalTimerCatalog
 import com.example.data.TacticalTimerItem
 import com.example.ui.theme.CyberBorder
@@ -136,7 +141,8 @@ internal fun TurboXPanel10Overlay(
     callbacks: OverlayCallbacks,
     crosshairSlots: List<CrosshairSlotProfile> = CrosshairSlotProfile.defaultSlots(),
     tacticalTimers: List<TacticalTimerItem> = TacticalTimerCatalog.defaults(),
-    networkRadar: NetworkRadarSnapshot = NetworkRadarSnapshot()
+    networkRadar: NetworkRadarSnapshot = NetworkRadarSnapshot(),
+    recorderState: ScreenRecorderUiState = ScreenRecorderUiState()
 ) {
     var leftGridMode by remember { mutableStateOf(false) }
     var cpuMenuOpen by remember { mutableStateOf(false) }
@@ -296,7 +302,24 @@ internal fun TurboXPanel10Overlay(
         DockToolTile("afk_dim", "AFK Dim", Icons.Rounded.Brightness2, settings.afkDimmerActive, "overlay_tile_afk_dimmer", onClick = { callbacks.onSetAfkDimmerActive(!settings.afkDimmerActive) }),
         DockToolTile("keymap", "KeyMap L1/R1", Icons.Rounded.Gamepad, settings.keyMapTriggerVisible, "overlay_tool_keymap", onClick = callbacks.onToggleKeyMap),
         DockToolTile("stopwatch", "Stopwatch", Icons.Rounded.Timer, isStopwatchRunning || stopwatchSeconds > 0L, "overlay_tool_stopwatch", onClick = callbacks.onToggleStopwatch),
-        DockToolTile("storage_clean", "Deep Clean", Icons.Rounded.Storage, false, "overlay_tool_storage_clean", onClick = { (callbacks.onOneTapStorageClean ?: callbacks.onRunPreLaunchStorageClean)() })
+        DockToolTile("storage_clean", "Deep Clean", Icons.Rounded.Storage, false, "overlay_tool_storage_clean", onClick = { (callbacks.onOneTapStorageClean ?: callbacks.onRunPreLaunchStorageClean)() }),
+        DockToolTile(
+            "v14_recorder",
+            if (recorderState.isRecording) "Stop REC" else "REC",
+            if (recorderState.isRecording) Icons.Rounded.Stop else Icons.Rounded.FiberManualRecord,
+            recorderState.isRecording,
+            "overlay_tool_screen_record",
+            badgeText = if (recorderState.isRecording) recorderState.formattedDuration() else null,
+            onClick = callbacks.onToggleScreenRecord
+        ),
+        DockToolTile(
+            "v14_filter",
+            if (settings.v14VisualFilterPreset == GameVisualFilterPreset.OFF) "Eye Filter" else settings.v14VisualFilterPreset.shortLabel,
+            Icons.Rounded.FilterBAndW,
+            settings.v14VisualFilterPreset != GameVisualFilterPreset.OFF,
+            "overlay_tool_visual_filter",
+            onClick = callbacks.onCycleVisualFilter
+        )
     )
 
     // Complete Right 2-column grid matching the screenshot rows 1..5 first, plus 1.1 Dock extras below
@@ -385,6 +408,18 @@ internal fun TurboXPanel10Overlay(
             lowRamMode = settings.lowRamOverlayMode,
             modifier = Modifier.fillMaxSize()
         )
+
+        // Live REC badge shown cleanly at top center while Screen Recorder is active
+        if (recorderState.isRecording) {
+            OverlayRecorderLivePill(
+                recorderState = recorderState,
+                onStopClick = callbacks.onToggleScreenRecord,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .safeDrawingPadding()
+                    .padding(top = 8.dp)
+            )
+        }
 
         // LEFT WING CONTENT
         Column(

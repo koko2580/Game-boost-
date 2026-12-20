@@ -51,6 +51,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -89,6 +90,7 @@ import com.example.ui.components.EdgeMistouchGuardOverlay
 import com.example.ui.components.FloatingHudGuideDialog
 import com.example.ui.components.FloatingMobaTimerBubble
 import com.example.ui.components.GamePanelOverlayContent
+import com.example.ui.components.GameVisualFilterOverlay
 import com.example.ui.components.LocalTurboTouchConfig
 import com.example.ui.components.NetworkGateOverlay
 import com.example.ui.components.OneTapBoosterDialog
@@ -115,6 +117,7 @@ import com.example.ui.screens.SuperHighPerformanceScreen
 import com.example.ui.screens.TurboSplashScreen
 import com.example.ui.screens.TurboXGamingPanel
 import com.example.ui.screens.Update13CommandCenterScreen
+import com.example.ui.screens.Update14StudioScreen
 import com.example.ui.screens.XSpaceBlackHoleIntroScreen
 import com.example.ui.theme.CyberBorder
 import com.example.ui.theme.EmeraldBright
@@ -141,10 +144,17 @@ private const val ROUTE_SUPER_PERF = PerformanceSessionService.ROUTE_SUPER_PERF
 private const val ROUTE_HYPER_PERF_LAB = "hyper_perf_lab"
 private const val ROUTE_PLUGINS = "plugins"
 private const val ROUTE_UPDATE_13_HUB = "update_13_hub"
+private const val ROUTE_UPDATE_14_STUDIO = "update_14_studio"
 
 class MainActivity : ComponentActivity() {
 
     private var pendingRoute: String? = null
+    private var lastUserInteractionElapsedMs: Long = 0L
+
+    override fun onUserInteraction() {
+        super.onUserInteraction()
+        lastUserInteractionElapsedMs = SystemClock.elapsedRealtime()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -211,6 +221,9 @@ class MainActivity : ComponentActivity() {
             val crosshairSlots by viewModel.crosshairSlots.collectAsStateWithLifecycle()
             val perGameAutoRules by viewModel.perGameAutoRules.collectAsStateWithLifecycle()
             val perGameCustomMeta by viewModel.perGameCustomMeta.collectAsStateWithLifecycle()
+            val recorderState by viewModel.recorderState.collectAsStateWithLifecycle()
+            val liveNetSnapshot by viewModel.liveNetSnapshot.collectAsStateWithLifecycle()
+            val perfSuiteState by viewModel.perfSuiteState.collectAsStateWithLifecycle()
             val activeTutorialModal by viewModel.activeTutorialModal.collectAsStateWithLifecycle()
             var activeProStudioTab by remember { mutableStateOf<ProToolkitStudioTab?>(null) }
             var autoWelcomeShownThisSession by remember { mutableStateOf(false) }
@@ -224,14 +237,19 @@ class MainActivity : ComponentActivity() {
                 mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
             }
             val isRobolectricEnv = Build.FINGERPRINT.equals("robolectric", ignoreCase = true)
+            val isSplashVisibleState = rememberUpdatedState(showSplash && pendingRoute == null)
             DisposableEffect(lifecycleOwner) {
                 var choreographerActive = false
                 val frameCallback = object : Choreographer.FrameCallback {
                     override fun doFrame(frameTimeNanos: Long) {
                         if (!choreographerActive) return
-                        val lastTransitionMs = maxOf(lastOrientationChangeElapsedMs, lastSystemBarsChangeElapsedMs)
-                        val settling = lastTransitionMs > 0L &&
-                            (SystemClock.elapsedRealtime() - lastTransitionMs) < 1_200L
+                        val lastTransitionMs = maxOf(
+                            lastOrientationChangeElapsedMs,
+                            lastSystemBarsChangeElapsedMs,
+                            splashSettledElapsedMs
+                        )
+                        val settling = isSplashVisibleState.value ||
+                            (lastTransitionMs > 0L && (SystemClock.elapsedRealtime() - lastTransitionMs) < 1_400L)
                         if (!settling) {
                             viewModel.onChoreographerFrame(frameTimeNanos)
                         }
@@ -314,7 +332,16 @@ class MainActivity : ComponentActivity() {
             val backStackEntry by navController.currentBackStackEntryAsState()
             val currentRoute = backStackEntry?.destination?.route
 
-            LaunchedEffect(settings.rotationLock, currentRoute, isOverlayOpen) {
+            LaunchedEffect(
+                settings.rotationLock,
+                currentRoute,
+                isOverlayOpen,
+                isResumed,
+                prefsLoaded,
+                showSplash,
+                pendingRoute
+            ) {
+                if (!isResumed || !prefsLoaded || (showSplash && pendingRoute == null)) return@LaunchedEffect
                 val targetOrientation = when {
                     settings.rotationLock -> ActivityInfo.SCREEN_ORIENTATION_LOCKED
                     isOverlayOpen || currentRoute == ROUTE_X_GAME_SPACE -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
@@ -346,7 +373,7 @@ class MainActivity : ComponentActivity() {
                         (1_150L - (now - lastOrientationChangeElapsedMs)).coerceAtLeast(0L)
                     } else 0L
                     val splashWait = if (splashSettledElapsedMs > 0L) {
-                        (500L - (now - splashSettledElapsedMs)).coerceAtLeast(0L)
+                        (750L - (now - splashSettledElapsedMs)).coerceAtLeast(0L)
                     } else 0L
                     val settleWaitMs = maxOf(260L, orientationWait, splashWait)
                     delay(settleWaitMs)
@@ -401,12 +428,16 @@ class MainActivity : ComponentActivity() {
             ) {
                 if (!isResumed || !prefsLoaded || (showSplash && pendingRoute == null)) return@LaunchedEffect
                 val now = SystemClock.elapsedRealtime()
-                val lastWindowTransitionMs = maxOf(lastOrientationChangeElapsedMs, lastSystemBarsChangeElapsedMs)
+                val lastWindowTransitionMs = maxOf(
+                    lastOrientationChangeElapsedMs,
+                    lastSystemBarsChangeElapsedMs,
+                    splashSettledElapsedMs
+                )
                 val transitionWait = if (lastWindowTransitionMs > 0L) {
-                    (1_350L - (now - lastWindowTransitionMs)).coerceAtLeast(0L)
+                    (1_400L - (now - lastWindowTransitionMs)).coerceAtLeast(0L)
                 } else 0L
                 val splashWait = if (splashSettledElapsedMs > 0L) {
-                    (950L - (now - splashSettledElapsedMs)).coerceAtLeast(0L)
+                    (1_400L - (now - splashSettledElapsedMs)).coerceAtLeast(0L)
                 } else 0L
                 val settleDelayMs = maxOf(600L, transitionWait, splashWait)
                 delay(settleDelayMs)
@@ -414,7 +445,7 @@ class MainActivity : ComponentActivity() {
                 if (!isRobolectricEnv) {
                     awaitMainLooperIdle()
                 }
-                if (isFinishing || isDestroyed || !isResumed) return@LaunchedEffect
+                if (isFinishing || isDestroyed || !isResumed || !window.decorView.isAttachedToWindow) return@LaunchedEffect
                 viewModel.syncWindowPerformance(this@MainActivity)
                 val rawVoteTarget = if (settings.systemRefreshLockEnabled) {
                     maxOf(settings.frameRateTarget, settings.fpsGameTarget, settings.systemRefreshTargetHz)
@@ -422,7 +453,7 @@ class MainActivity : ComponentActivity() {
                     maxOf(settings.frameRateTarget, settings.fpsGameTarget)
                 }
                 val voteTarget = if (maxSupportedHz > 60) rawVoteTarget.coerceAtMost(maxSupportedHz) else 60
-                if (!isFinishing && !isDestroyed) {
+                if (!isFinishing && !isDestroyed && window.decorView.isAttachedToWindow) {
                     viewModel.hardware.performanceEngine.applyViewFrameRateVote(
                         view = window.decorView,
                         targetHz = voteTarget,
@@ -430,12 +461,66 @@ class MainActivity : ComponentActivity() {
                     )
                 }
             }
-            LaunchedEffect(settings.lockBrightness, brightness) {
-                val targetBrightness = if (settings.lockBrightness) brightness else WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
-                val lp = window.attributes
-                if (abs(lp.screenBrightness - targetBrightness) > 0.001f) {
-                    lp.screenBrightness = targetBrightness
-                    window.attributes = lp
+            LaunchedEffect(settings.perfKeepScreenAwake) {
+                val hasFlag = (window.attributes.flags and WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) != 0
+                if (settings.perfKeepScreenAwake && !hasFlag) {
+                    window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                } else if (!settings.perfKeepScreenAwake && hasFlag) {
+                    window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                }
+            }
+            LaunchedEffect(isResumed, settings.perfKeepScreenAwake, settings.perfIdleDimEnabled, settings.perfIdleDimMinutes) {
+                if (!isResumed || !settings.perfKeepScreenAwake || !settings.perfIdleDimEnabled) {
+                    viewModel.setPerfIdleDimActive(false)
+                    return@LaunchedEffect
+                }
+                if (lastUserInteractionElapsedMs == 0L) {
+                    lastUserInteractionElapsedMs = SystemClock.elapsedRealtime()
+                }
+                val timeoutMs = settings.perfIdleDimMinutes.coerceIn(1, 5) * 60_000L
+                while (true) {
+                    val idleMs = SystemClock.elapsedRealtime() - lastUserInteractionElapsedMs
+                    viewModel.setPerfIdleDimActive(idleMs >= timeoutMs)
+                    delay(if (idleMs >= timeoutMs) 1_000L else 5_000L)
+                }
+            }
+            var hadBrightnessOverride by remember { mutableStateOf(false) }
+            LaunchedEffect(
+                settings.lockBrightness,
+                brightness,
+                perfSuiteState.idleDimActive,
+                perfSuiteState.chargeHeatDimActive,
+                perfSuiteState.appliedChargeDimPercent,
+                isResumed,
+                prefsLoaded,
+                showSplash,
+                pendingRoute
+            ) {
+                if (!isResumed || !prefsLoaded || (showSplash && pendingRoute == null)) return@LaunchedEffect
+                if (!window.decorView.isAttachedToWindow) return@LaunchedEffect
+                val targetBrightness = when {
+                    perfSuiteState.idleDimActive -> 0.08f
+                    perfSuiteState.chargeHeatDimActive -> com.example.data.PerformanceSuiteCodec.computeSteppedBrightness(
+                        baseBrightness = brightness,
+                        dimPercent = perfSuiteState.appliedChargeDimPercent
+                    )
+                    settings.lockBrightness -> brightness
+                    else -> null
+                }
+                if (targetBrightness != null) {
+                    val lp = window.attributes
+                    if (abs(lp.screenBrightness - targetBrightness) > 0.001f) {
+                        lp.screenBrightness = targetBrightness
+                        window.attributes = lp
+                    }
+                    hadBrightnessOverride = true
+                } else if (hadBrightnessOverride) {
+                    val lp = window.attributes
+                    if (abs(lp.screenBrightness - WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE) > 0.001f) {
+                        lp.screenBrightness = WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+                        window.attributes = lp
+                    }
+                    hadBrightnessOverride = false
                 }
             }
             val touchConfig = remember(performanceStatus) {
@@ -602,6 +687,9 @@ class MainActivity : ComponentActivity() {
                                 onSaveGameCustomMeta = viewModel::updateGameCustomMeta,
                                 onNavigateUpdate13Hub = {
                                     navController.navigate(ROUTE_UPDATE_13_HUB) { launchSingleTop = true }
+                                },
+                                onNavigateUpdate14Studio = {
+                                    navController.navigate(ROUTE_UPDATE_14_STUDIO) { launchSingleTop = true }
                                 },
                                 lowRamMode = settings.lowRamOverlayMode || settings.v13UltraLiteUi || viewModel.isLowRamDevice,
                                 allowAdBanner = !showSplash &&
@@ -775,7 +863,20 @@ class MainActivity : ComponentActivity() {
                                     onSelectDisplayModeId = viewModel::selectDisplayModeId,
                                     onOpenDisplaySettings = viewModel::openDisplaySettings,
                                     onSetSustainedPerformanceMode = viewModel::setSustainedPerformanceMode,
-                                    onSetAutoPerformanceOptimization = viewModel::setAutoPerformanceOptimization
+                                    onSetAutoPerformanceOptimization = viewModel::setAutoPerformanceOptimization,
+                                    onTogglePerfWifiLowLatency = viewModel::toggleWifiLowLatencyLock,
+                                    onSetPerfAutoRestoreOnExit = viewModel::setPerfAutoRestoreOnExit,
+                                    onRestorePreGameSnapshotNow = viewModel::restorePreGameSnapshotNow,
+                                    onSetPerfThermalGuardEnabled = viewModel::toggleSelfThrottleInGame,
+                                    onSetPerfThermalThresholdC = viewModel::setPerfThermalThresholdC,
+                                    onSetPerfChargeDimEnabled = viewModel::toggleChargeHeatBalancer,
+                                    onSetPerfChargeDimPercent = viewModel::setPerfChargeDimPercent,
+                                    onSetPerfPreLaunchPipelineEnabled = viewModel::setPerfPreLaunchPipelineEnabled,
+                                    onRunPreLaunchPipelineNow = viewModel::runPreLaunchPipelineNow,
+                                    onSetPerfKeepScreenAwake = viewModel::setPerfKeepScreenAwake,
+                                    onSetPerfIdleDimEnabled = viewModel::setPerfIdleDimEnabled,
+                                    onSetPerfIdleDimMinutes = viewModel::setPerfIdleDimMinutes,
+                                    onClearPerfSessionLog = viewModel::clearPerfSessionLog
                                 )
                             }
                             SettingsScreen(
@@ -827,7 +928,8 @@ class MainActivity : ComponentActivity() {
                                 onStarterMissionAction = handleStarterMissionAction,
                                 onOpenPlugins = {
                                     navController.navigate(ROUTE_PLUGINS) { launchSingleTop = true }
-                                }
+                                },
+                                perfSuiteState = perfSuiteState
                             )
                         }
 
@@ -970,19 +1072,33 @@ class MainActivity : ComponentActivity() {
                                 onBack = { navController.popBackStack() }
                             )
                         }
+                        composable(ROUTE_UPDATE_14_STUDIO) {
+                            Update14StudioScreen(
+                                settings = settings,
+                                addedGames = addedGames,
+                                recorderState = recorderState,
+                                liveNetSnapshot = liveNetSnapshot,
+                                onSelectDownscalePreset = viewModel::setDownscalePresetForGame,
+                                onUpdateRecorderConfig = viewModel::updateRecorderConfig,
+                                onToggleRecording = viewModel::toggleScreenRecording,
+                                onOpenRecordingsGallery = viewModel::openRecordingsGallery,
+                                onStartLivePingProbe = viewModel::startLivePingProbe,
+                                onStopLivePingProbe = viewModel::stopLivePingProbe,
+                                onClearLivePingSamples = viewModel::clearLivePingSamples,
+                                onSelectPrivateDnsPreset = viewModel::selectPrivateDnsPreset,
+                                onOpenPrivateDnsSettings = viewModel::openPrivateDnsSettings,
+                                onOpenDeveloperOptions = viewModel::openDeveloperOptions,
+                                onOpenDisplaySettings = viewModel::openDisplaySettings,
+                                onUpdateVisualFilter = viewModel::updateVisualFilter,
+                                onCopyText = viewModel::copyTextToClipboard,
+                                onBack = { navController.popBackStack() }
+                            )
+                        }
                     }
 
-                    // Screen Color subtle tint, OLED Thermal Saver scrim & Edge Mistouch Guard
+                    // Screen Color subtle tint / v1.4 Visual Filter, OLED Thermal Saver scrim & Edge Mistouch Guard
                     if (!isOverlayOpen) {
-                        val tint = when (settings.screenColorMode) {
-                            ScreenColorMode.DEFAULT -> Color.Transparent
-                            ScreenColorMode.VIVID -> Color(0x16FF2438)
-                            ScreenColorMode.NIGHT_VISION -> Color(0x1C00E5FF)
-                            ScreenColorMode.WARM_EYE -> Color(0x20FFB300)
-                        }
-                        if (tint != Color.Transparent) {
-                            Box(modifier = Modifier.fillMaxSize().background(tint))
-                        }
+                        GameVisualFilterOverlay(settings = settings)
                         if (settings.oledThermalSaverEnabled) {
                             Box(
                                 modifier = Modifier
@@ -1151,7 +1267,13 @@ class MainActivity : ComponentActivity() {
                                 },
                                 onToggleTacticalTimer = viewModel::toggleTacticalTimer,
                                 onResetTacticalTimer = viewModel::resetTacticalTimer,
-                                onSelectAudioLatencyMode = viewModel::setAudioLatencyMode
+                                onSelectAudioLatencyMode = viewModel::setAudioLatencyMode,
+                                onToggleScreenRecord = viewModel::toggleScreenRecording,
+                                onCycleVisualFilter = viewModel::cycleVisualFilter,
+                                onOpenUpdate14Studio = {
+                                    viewModel.closeInAppOverlay()
+                                    navController.navigate(ROUTE_UPDATE_14_STUDIO) { launchSingleTop = true }
+                                }
                             ),
                             performanceStatus = performanceStatus,
                             overlayPerfState = overlayPerfState,
@@ -1162,6 +1284,7 @@ class MainActivity : ComponentActivity() {
                             tacticalTimers = tacticalTimers,
                             thermalPrediction = thermalPrediction,
                             networkRadar = networkRadar,
+                            recorderState = recorderState,
                             activeGamePackage = settings.selectedGamePackage,
                             activeGameLabel = addedGames.find { it.packageName == settings.selectedGamePackage }?.appName
                         )
@@ -1424,7 +1547,7 @@ internal fun TurboXRootFrame(
         AnimatedVisibility(
             visible = prefsLoaded && !hasCompletedPermissionSetup && pendingRoute == null,
             enter = fadeIn(tween(220)),
-            exit = fadeOut(tween(260)) + scaleOut(targetScale = 1.03f, animationSpec = tween(240))
+            exit = fadeOut(tween(220))
         ) {
             onboardingContent()
         }
@@ -1442,7 +1565,7 @@ internal fun TurboXRootFrame(
         AnimatedVisibility(
             visible = showSplash && launchingGameName == null,
             enter = fadeIn(tween(100)),
-            exit = fadeOut(tween(380)) + scaleOut(targetScale = 1.06f, animationSpec = tween(380))
+            exit = fadeOut(tween(220))
         ) {
             splashContent()
         }

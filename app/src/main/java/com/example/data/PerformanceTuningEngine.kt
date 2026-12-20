@@ -200,7 +200,7 @@ class PerformanceTuningEngine(private val context: Context) {
     private fun isRobolectric(): Boolean =
         Build.FINGERPRINT.equals("robolectric", ignoreCase = true)
 
-    private fun isEmulatorEnvironment(): Boolean {
+    internal fun isEmulatorEnvironment(): Boolean {
         if (isRobolectric()) return false
         val fp = Build.FINGERPRINT.lowercase()
         val model = Build.MODEL.lowercase()
@@ -926,6 +926,8 @@ class PerformanceTuningEngine(private val context: Context) {
                 activity.windowManager.defaultDisplay
             }
             val params = window.attributes
+            val isAttached = window.decorView.isAttachedToWindow
+            val isEmu = isEmulatorEnvironment()
             var attrsChanged = false
             val currentMode = runCatching { display?.mode }.getOrNull()
             val supportedModes = display?.supportedModes
@@ -946,14 +948,16 @@ class PerformanceTuningEngine(private val context: Context) {
                 if (bestMode != null) {
                     appliedHz = bestMode.refreshRate.toInt()
                     appliedModeId = bestMode.modeId
-                    if (wantExplicitMode) {
-                        if (params.preferredDisplayModeId != bestMode.modeId) {
-                            params.preferredDisplayModeId = bestMode.modeId
+                    if (!isEmu) {
+                        if (wantExplicitMode) {
+                            if (params.preferredDisplayModeId != bestMode.modeId) {
+                                params.preferredDisplayModeId = bestMode.modeId
+                                attrsChanged = true
+                            }
+                        } else if (params.preferredDisplayModeId != 0) {
+                            params.preferredDisplayModeId = 0
                             attrsChanged = true
                         }
-                    } else if (params.preferredDisplayModeId != 0) {
-                        params.preferredDisplayModeId = 0
-                        attrsChanged = true
                     }
                 }
             }
@@ -963,19 +967,22 @@ class PerformanceTuningEngine(private val context: Context) {
                 minOf(targetHz.toFloat(), displayMaxHz)
             }
             val activeHz = currentMode?.refreshRate ?: 60f
-            // On API 35+, View.setRequestedFrameRate handles seamless voting without forcing a window relayout sync.
-            val useWindowRefreshAttr = wantExplicitMode || Build.VERSION.SDK_INT < 35
+            // Avoid window.attributes refresh-rate relayout syncs on emulators and attached API 34+ Activity windows;
+            // API 35+ uses View.setRequestedFrameRate without triggering wmsSync-VRI SurfaceSyncGroup stalls.
+            val useWindowRefreshAttr = wantExplicitMode || (!isEmu && (!isAttached || Build.VERSION.SDK_INT < 34))
             val needRefreshOverride = useWindowRefreshAttr &&
                 wantRateOverride &&
                 ((params.preferredRefreshRate > 0f) || (resolvedRefresh > 60.5f && abs(activeHz - resolvedRefresh) > 1f))
-            if (needRefreshOverride && abs(params.preferredRefreshRate - resolvedRefresh) > 0.5f) {
-                params.preferredRefreshRate = resolvedRefresh
-                attrsChanged = true
-            } else if ((!wantRateOverride || !useWindowRefreshAttr) && params.preferredRefreshRate != 0f) {
-                params.preferredRefreshRate = 0f
-                attrsChanged = true
+            if (!isEmu) {
+                if (needRefreshOverride && abs(params.preferredRefreshRate - resolvedRefresh) > 0.5f) {
+                    params.preferredRefreshRate = resolvedRefresh
+                    attrsChanged = true
+                } else if ((!wantRateOverride || !useWindowRefreshAttr) && params.preferredRefreshRate != 0f) {
+                    params.preferredRefreshRate = 0f
+                    attrsChanged = true
+                }
             }
-            if (attrsChanged) {
+            if (attrsChanged && !isEmu) {
                 window.attributes = params
             }
 
@@ -1040,7 +1047,11 @@ class PerformanceTuningEngine(private val context: Context) {
                 isThreeFingerBlocked = { threeFingerGuardEnabled }
             )
         }
-        if (enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        if (enabled &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+            window.decorView.isAttachedToWindow &&
+            !isEmulatorEnvironment()
+        ) {
             runCatching {
                 window.decorView.requestUnbufferedDispatch(InputDevice.SOURCE_ANY)
             }
@@ -1240,15 +1251,15 @@ class PerformanceTuningEngine(private val context: Context) {
         closeSession()
         updateSystemGameState(boostActive = false)
         applyThreadPriority(urgent = false)
-        if (activity != null) {
+        if (activity != null && !isEmulatorEnvironment()) {
             runCatching {
                 val window = activity.window
                 val pm = context.getSystemService(Context.POWER_SERVICE) as? PowerManager
-                if (pm != null && pm.isSustainedPerformanceModeSupported) {
+                if (pm != null && pm.isSustainedPerformanceModeSupported && lastSustainedActive == true) {
                     window.setSustainedPerformanceMode(false)
                     lastSustainedActive = false
                 }
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && lastMinimalPostProc == true) {
                     window.setPreferMinimalPostProcessing(false)
                     lastMinimalPostProc = false
                 }
