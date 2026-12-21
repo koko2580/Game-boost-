@@ -349,8 +349,16 @@ class MainActivity : ComponentActivity() {
                     else -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
                 }
                 if (requestedOrientation != targetOrientation) {
-                    lastOrientationChangeElapsedMs = SystemClock.elapsedRealtime()
-                    requestedOrientation = targetOrientation
+                    delay(180L)
+                    withFrameNanos { }
+                    if (!isRobolectricEnv) {
+                        awaitMainLooperIdle()
+                    }
+                    if (isFinishing || isDestroyed || !isResumed || !window.decorView.isAttachedToWindow) return@LaunchedEffect
+                    if (requestedOrientation != targetOrientation) {
+                        lastOrientationChangeElapsedMs = SystemClock.elapsedRealtime()
+                        requestedOrientation = targetOrientation
+                    }
                 }
             }
 
@@ -371,15 +379,18 @@ class MainActivity : ComponentActivity() {
                 if (shouldHide != systemBarsHidden) {
                     val now = SystemClock.elapsedRealtime()
                     val orientationWait = if (lastOrientationChangeElapsedMs > 0L) {
-                        (1_150L - (now - lastOrientationChangeElapsedMs)).coerceAtLeast(0L)
+                        (1_200L - (now - lastOrientationChangeElapsedMs)).coerceAtLeast(0L)
                     } else 0L
                     val splashWait = if (splashSettledElapsedMs > 0L) {
-                        (750L - (now - splashSettledElapsedMs)).coerceAtLeast(0L)
+                        (1_100L - (now - splashSettledElapsedMs)).coerceAtLeast(0L)
                     } else 0L
                     val settleWaitMs = maxOf(260L, orientationWait, splashWait)
                     delay(settleWaitMs)
                     withFrameNanos { }
-                    if (isFinishing || isDestroyed || !isResumed) return@LaunchedEffect
+                    if (!isRobolectricEnv) {
+                        awaitMainLooperIdle()
+                    }
+                    if (isFinishing || isDestroyed || !isResumed || !window.decorView.isAttachedToWindow) return@LaunchedEffect
                     lastSystemBarsChangeElapsedMs = SystemClock.elapsedRealtime()
                     val controller = WindowCompat.getInsetsController(window, window.decorView)
                     if (shouldHide) {
@@ -462,11 +473,38 @@ class MainActivity : ComponentActivity() {
                     )
                 }
             }
-            LaunchedEffect(settings.perfKeepScreenAwake) {
+            LaunchedEffect(
+                settings.perfKeepScreenAwake,
+                isResumed,
+                prefsLoaded,
+                showSplash,
+                pendingRoute,
+                lastOrientationChangeElapsedMs,
+                lastSystemBarsChangeElapsedMs
+            ) {
+                if (!isResumed || !prefsLoaded || (showSplash && pendingRoute == null)) return@LaunchedEffect
                 val hasFlag = (window.attributes.flags and WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) != 0
-                if (settings.perfKeepScreenAwake && !hasFlag) {
+                if (settings.perfKeepScreenAwake == hasFlag) return@LaunchedEffect
+                val now = SystemClock.elapsedRealtime()
+                val orientationWait = if (lastOrientationChangeElapsedMs > 0L) {
+                    (850L - (now - lastOrientationChangeElapsedMs)).coerceAtLeast(0L)
+                } else 0L
+                val systemBarsWait = if (lastSystemBarsChangeElapsedMs > 0L) {
+                    (850L - (now - lastSystemBarsChangeElapsedMs)).coerceAtLeast(0L)
+                } else 0L
+                val splashWait = if (splashSettledElapsedMs > 0L) {
+                    (850L - (now - splashSettledElapsedMs)).coerceAtLeast(0L)
+                } else 0L
+                delay(maxOf(200L, orientationWait, systemBarsWait, splashWait))
+                withFrameNanos { }
+                if (!isRobolectricEnv) {
+                    awaitMainLooperIdle()
+                }
+                if (isFinishing || isDestroyed || !isResumed || !window.decorView.isAttachedToWindow) return@LaunchedEffect
+                val currentHasFlag = (window.attributes.flags and WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) != 0
+                if (settings.perfKeepScreenAwake && !currentHasFlag) {
                     window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-                } else if (!settings.perfKeepScreenAwake && hasFlag) {
+                } else if (!settings.perfKeepScreenAwake && currentHasFlag) {
                     window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 }
             }
@@ -495,10 +533,11 @@ class MainActivity : ComponentActivity() {
                 isResumed,
                 prefsLoaded,
                 showSplash,
-                pendingRoute
+                pendingRoute,
+                lastOrientationChangeElapsedMs,
+                lastSystemBarsChangeElapsedMs
             ) {
                 if (!isResumed || !prefsLoaded || (showSplash && pendingRoute == null)) return@LaunchedEffect
-                if (!window.decorView.isAttachedToWindow) return@LaunchedEffect
                 val targetBrightness = when {
                     perfSuiteState.idleDimActive -> 0.08f
                     perfSuiteState.chargeHeatDimActive -> com.example.data.PerformanceSuiteCodec.computeSteppedBrightness(
@@ -508,6 +547,23 @@ class MainActivity : ComponentActivity() {
                     settings.lockBrightness -> brightness
                     else -> null
                 }
+                if (targetBrightness == null && !hadBrightnessOverride) return@LaunchedEffect
+                val now = SystemClock.elapsedRealtime()
+                val orientationWait = if (lastOrientationChangeElapsedMs > 0L) {
+                    (850L - (now - lastOrientationChangeElapsedMs)).coerceAtLeast(0L)
+                } else 0L
+                val systemBarsWait = if (lastSystemBarsChangeElapsedMs > 0L) {
+                    (850L - (now - lastSystemBarsChangeElapsedMs)).coerceAtLeast(0L)
+                } else 0L
+                val splashWait = if (splashSettledElapsedMs > 0L) {
+                    (850L - (now - splashSettledElapsedMs)).coerceAtLeast(0L)
+                } else 0L
+                delay(maxOf(200L, orientationWait, systemBarsWait, splashWait))
+                withFrameNanos { }
+                if (!isRobolectricEnv) {
+                    awaitMainLooperIdle()
+                }
+                if (isFinishing || isDestroyed || !isResumed || !window.decorView.isAttachedToWindow) return@LaunchedEffect
                 if (targetBrightness != null) {
                     val lp = window.attributes
                     if (abs(lp.screenBrightness - targetBrightness) > 0.001f) {

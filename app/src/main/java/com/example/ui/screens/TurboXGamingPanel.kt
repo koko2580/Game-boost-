@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import android.app.ActivityManager
+import android.content.Context
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
@@ -45,6 +47,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -138,9 +141,13 @@ fun TurboXGamingPanel(
     onSelectTutorialLanguage: (TutorialLanguage) -> Unit = {},
     isLowRamDevice: Boolean = false
 ) {
-    val autoConstrainedDevice = remember {
+    val context = LocalContext.current
+    val autoConstrainedDevice = remember(context) {
         val cores = Runtime.getRuntime().availableProcessors().coerceAtLeast(1)
-        cores <= 4
+        val am = runCatching {
+            context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+        }.getOrNull()
+        cores <= 4 || am?.isLowRamDevice == true
     }
     val effectiveLowRamUi = settings.lowRamOverlayMode || isLowRamDevice || autoConstrainedDevice
 

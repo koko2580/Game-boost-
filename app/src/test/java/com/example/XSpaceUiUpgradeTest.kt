@@ -241,6 +241,17 @@ class XSpaceUiUpgradeTest {
         composeTestRule.onNodeWithText("55%").assertIsDisplayed()
         composeTestRule.onNodeWithText("CUSTOM PROFILE").assertIsDisplayed()
 
+        composeTestRule.onNodeWithTag("xgame_drawer_tab_0").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("xgame_tile_gpu").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("xgame_drawer_tab_1").assertIsDisplayed().performClick()
+        composeTestRule.mainClock.advanceTimeBy(250L)
+        composeTestRule.onNodeWithTag("xgame_tile_aim").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("xgame_drawer_tab_2").assertIsDisplayed().performClick()
+        composeTestRule.mainClock.advanceTimeBy(250L)
+        composeTestRule.onNodeWithTag("xgame_tile_hud").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("xgame_drawer_tab_0").performClick()
+        composeTestRule.mainClock.advanceTimeBy(250L)
+
         composeTestRule.onNodeWithTag("xgame_carousel_item_com.tencent.ig").assertIsDisplayed().performClick()
         composeTestRule.onNodeWithTag("xgame_launch_btn").assertIsDisplayed().performClick()
         composeTestRule.onNodeWithTag("xgame_launch_btn").performTouchInput { longClick() }

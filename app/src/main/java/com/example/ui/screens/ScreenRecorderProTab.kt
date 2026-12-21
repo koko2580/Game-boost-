@@ -42,8 +42,11 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -102,50 +105,110 @@ fun ScreenRecorderProTab(
     settings: GameTurboSettings,
     recorderState: ScreenRecorderUiState,
     recordings: List<SavedRecordingItem>,
-    actions: ScreenRecorderProActions
+    actions: ScreenRecorderProActions,
+    supportProbe: ((RecorderQuality, Int, RecorderOrientationLock, RecorderVideoCodec) -> RecorderSupportBadge)? = null
 ) {
     val context = LocalContext.current
-    val hevcSupported = remember { ScreenRecorderProUtils.isHevcEncoderSupported() }
+    val hevcSupported by produceState(initialValue = false, key1 = supportProbe) {
+        value = if (supportProbe != null) {
+            ScreenRecorderProUtils.isHevcEncoderSupported()
+        } else {
+            withContext(Dispatchers.Default) {
+                ScreenRecorderProUtils.isHevcEncoderSupported()
+            }
+        }
+    }
     val (displayW, displayH) = remember(context) {
         val dm = context.resources.displayMetrics
         dm.widthPixels.coerceAtLeast(720) to dm.heightPixels.coerceAtLeast(720)
     }
-    val qualityBadges = remember(
+    val syncQualityBadges = remember(
         displayW,
         displayH,
         settings.v14RecorderFps,
         settings.v14RecorderOrientation,
-        settings.v14RecorderCodec
+        settings.v14RecorderCodec,
+        supportProbe
     ) {
-        RecorderQuality.entries.associateWith { q ->
-            ScreenRecorderProUtils.probeQualitySupport(
-                rawWidth = displayW,
-                rawHeight = displayH,
-                quality = q,
-                fps = settings.v14RecorderFps.fps,
-                orientation = settings.v14RecorderOrientation,
-                preferredCodec = settings.v14RecorderCodec
-            )
+        if (supportProbe == null) {
+            null
+        } else {
+            RecorderQuality.entries.associateWith { q ->
+                supportProbe.invoke(q, settings.v14RecorderFps.fps, settings.v14RecorderOrientation, settings.v14RecorderCodec)
+            }
         }
     }
-    val fpsBadges = remember(
+    val asyncQualityBadges by produceState(
+        initialValue = emptyMap<RecorderQuality, RecorderSupportBadge>(),
+        displayW,
+        displayH,
+        settings.v14RecorderFps,
+        settings.v14RecorderOrientation,
+        settings.v14RecorderCodec,
+        supportProbe
+    ) {
+        if (supportProbe != null) {
+            value = emptyMap()
+            return@produceState
+        }
+        value = withContext(Dispatchers.Default) {
+            RecorderQuality.entries.associateWith { q ->
+                ScreenRecorderProUtils.probeQualitySupport(
+                    rawWidth = displayW,
+                    rawHeight = displayH,
+                    quality = q,
+                    fps = settings.v14RecorderFps.fps,
+                    orientation = settings.v14RecorderOrientation,
+                    preferredCodec = settings.v14RecorderCodec
+                )
+            }
+        }
+    }
+    val qualityBadges = syncQualityBadges ?: asyncQualityBadges
+
+    val syncFpsBadges = remember(
         displayW,
         displayH,
         settings.v14RecorderQuality,
         settings.v14RecorderOrientation,
-        settings.v14RecorderCodec
+        settings.v14RecorderCodec,
+        supportProbe
     ) {
-        RecorderFps.entries.associateWith { f ->
-            ScreenRecorderProUtils.probeQualitySupport(
-                rawWidth = displayW,
-                rawHeight = displayH,
-                quality = settings.v14RecorderQuality,
-                fps = f.fps,
-                orientation = settings.v14RecorderOrientation,
-                preferredCodec = settings.v14RecorderCodec
-            )
+        if (supportProbe == null) {
+            null
+        } else {
+            RecorderFps.entries.associateWith { f ->
+                supportProbe.invoke(settings.v14RecorderQuality, f.fps, settings.v14RecorderOrientation, settings.v14RecorderCodec)
+            }
         }
     }
+    val asyncFpsBadges by produceState(
+        initialValue = emptyMap<RecorderFps, RecorderSupportBadge>(),
+        displayW,
+        displayH,
+        settings.v14RecorderQuality,
+        settings.v14RecorderOrientation,
+        settings.v14RecorderCodec,
+        supportProbe
+    ) {
+        if (supportProbe != null) {
+            value = emptyMap()
+            return@produceState
+        }
+        value = withContext(Dispatchers.Default) {
+            RecorderFps.entries.associateWith { f ->
+                ScreenRecorderProUtils.probeQualitySupport(
+                    rawWidth = displayW,
+                    rawHeight = displayH,
+                    quality = settings.v14RecorderQuality,
+                    fps = f.fps,
+                    orientation = settings.v14RecorderOrientation,
+                    preferredCodec = settings.v14RecorderCodec
+                )
+            }
+        }
+    }
+    val fpsBadges = syncFpsBadges ?: asyncFpsBadges
     val recommendedMbps = remember(settings.v14RecorderQuality, settings.v14RecorderFps) {
         (ScreenRecorderProUtils.recommendedBitrateBps(
             settings.v14RecorderQuality,
@@ -158,6 +221,9 @@ fun ScreenRecorderProTab(
 
     val isCountingDown = recorderState.countdownSeconds > 0
     val isBusy = recorderState.isRecording || isCountingDown
+    val selectedQualityBadge = qualityBadges[settings.v14RecorderQuality]
+    val selectedConfigRestricted = (ScreenRecorderProUtils.isHighRes(settings.v14RecorderQuality) || settings.v14RecorderFps.fps > 60)
+    val selectedConfigUnsupported = !isBusy && selectedConfigRestricted && (selectedQualityBadge?.supported != true)
 
     StudioCard(
         title = when {
@@ -266,9 +332,22 @@ fun ScreenRecorderProTab(
             )
         }
 
+        if (selectedConfigUnsupported) {
+            Text(
+                text = if (selectedQualityBadge?.requiresHevc == true) {
+                    "${settings.v14RecorderQuality.label} ${settings.v14RecorderFps.label} requires H.265 (HEVC) on this device."
+                } else {
+                    "${settings.v14RecorderQuality.label} ${settings.v14RecorderFps.label} is not supported by this device's hardware encoder."
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = CyberAmber
+            )
+        }
+
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(
                 onClick = actions.onToggleRecording,
+                enabled = isBusy || !selectedConfigUnsupported,
                 modifier = Modifier
                     .weight(1f)
                     .testTag("v14_recorder_toggle_btn"),
@@ -339,7 +418,7 @@ fun ScreenRecorderProTab(
         ) {
             Text("Resolution", style = MaterialTheme.typography.labelMedium, color = TextSecondary)
             Text(
-                text = "Auto-fallback if HW capped",
+                text = "2K / 4K HW-supported only",
                 style = MaterialTheme.typography.labelSmall,
                 color = TextMuted
             )
@@ -351,13 +430,15 @@ fun ScreenRecorderProTab(
         ) {
             RecorderQuality.entries.forEach { q ->
                 val badge = qualityBadges[q]
+                val isHighRes = ScreenRecorderProUtils.isHighRes(q)
+                val chipEnabled = !isBusy && (!isHighRes || badge?.supported == true)
                 ProOptionChip(
                     label = q.label,
                     badge = badge?.shortLabel(),
                     badgeColor = badgeColorFor(badge),
                     selected = settings.v14RecorderQuality == q,
                     accent = ElectricCyan,
-                    enabled = !isBusy,
+                    enabled = chipEnabled,
                     modifier = Modifier.testTag("rec_quality_${q.name}"),
                     onClick = { actions.onUpdateConfig(q, null, null) }
                 )
@@ -367,13 +448,14 @@ fun ScreenRecorderProTab(
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             RecorderFps.entries.forEach { f ->
                 val badge = fpsBadges[f]
+                val chipEnabled = !isBusy && (f.fps <= 60 || badge?.supported == true)
                 ProOptionChip(
                     label = f.label,
                     badge = badge?.shortLabel(),
                     badgeColor = badgeColorFor(badge),
                     selected = settings.v14RecorderFps == f,
                     accent = EmeraldBright,
-                    enabled = !isBusy,
+                    enabled = chipEnabled,
                     modifier = Modifier
                         .weight(1f)
                         .testTag("rec_fps_${f.fps}"),
@@ -668,9 +750,9 @@ fun ScreenRecorderProTab(
 
 private fun badgeColorFor(badge: RecorderSupportBadge?): Color = when {
     badge == null -> TextMuted
-    badge.supported && badge.viaHevcFallback -> ElectricCyan
     badge.supported -> EmeraldBright
-    else -> CyberAmber
+    badge.requiresHevc -> ElectricCyan
+    else -> TextMuted
 }
 
 @Composable
@@ -688,8 +770,22 @@ private fun ProOptionChip(
         modifier = modifier
             .minimumInteractiveComponentSize()
             .clip(RoundedCornerShape(8.dp))
-            .background(if (selected) accent.copy(alpha = 0.22f) else CyberElevated)
-            .border(1.dp, if (selected) accent else CyberBorder, RoundedCornerShape(8.dp))
+            .background(
+                when {
+                    selected && enabled -> accent.copy(alpha = 0.22f)
+                    !enabled -> CyberElevated.copy(alpha = 0.5f)
+                    else -> CyberElevated
+                }
+            )
+            .border(
+                width = 1.dp,
+                color = when {
+                    selected && enabled -> accent
+                    !enabled -> CyberBorder.copy(alpha = 0.45f)
+                    else -> CyberBorder
+                },
+                shape = RoundedCornerShape(8.dp)
+            )
             .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -716,7 +812,7 @@ private fun ProOptionChip(
                     fontSize = 9.5.sp,
                     fontWeight = FontWeight.SemiBold
                 ),
-                color = if (enabled) badgeColor else TextMuted,
+                color = badgeColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )

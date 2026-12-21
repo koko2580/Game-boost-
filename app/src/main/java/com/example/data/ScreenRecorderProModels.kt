@@ -1,6 +1,8 @@
 package com.example.data
 
+import android.media.MediaCodecInfo
 import android.media.MediaCodecList
+import android.os.Build
 import androidx.compose.runtime.Immutable
 import org.json.JSONArray
 import org.json.JSONObject
@@ -117,24 +119,57 @@ data class RecorderCandidate(
 @Immutable
 data class RecorderSupportBadge(
     val supported: Boolean,
-    val viaHevcFallback: Boolean = false,
+    val requiresHevc: Boolean = false,
     val maxFps: Int = 30
 ) {
     fun shortLabel(): String = when {
-        supported && viaHevcFallback -> "HEVC"
         supported -> "HW OK"
-        maxFps > 0 -> "≤${maxFps}fps"
-        else -> "Fallback"
+        requiresHevc -> "Use HEVC"
+        maxFps > 0 -> "Max ${maxFps}fps"
+        else -> "Unsupported"
     }
 }
 
 object ScreenRecorderProUtils {
 
+    @Volatile
+    private var cachedEncoderInfos: List<MediaCodecInfo>? = null
+
+    private fun isRobolectricEnv(): Boolean =
+        Build.FINGERPRINT.equals("robolectric", ignoreCase = true)
+
+    private fun getEncoderCodecInfos(): List<MediaCodecInfo> {
+        if (!isRobolectricEnv()) {
+            cachedEncoderInfos?.let { return it }
+        }
+        val encoders = runCatching {
+            MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.filter { it.isEncoder }
+        }.getOrDefault(emptyList())
+        if (!isRobolectricEnv() && encoders.isNotEmpty()) {
+            cachedEncoderInfos = encoders
+        }
+        return encoders
+    }
+
+    private fun isHardwareEncoder(info: MediaCodecInfo): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            info.isHardwareAccelerated
+        } else {
+            val name = info.name.lowercase(Locale.US)
+            !name.startsWith("omx.google.") &&
+                !name.startsWith("c2.android.") &&
+                !name.contains(".sw.")
+        }
+    }
+
+    fun isHighRes(quality: RecorderQuality): Boolean =
+        quality == RecorderQuality.QHD_2K || quality == RecorderQuality.UHD_4K
+
     fun isHevcEncoderSupported(): Boolean {
         return runCatching {
-            val list = MediaCodecList(MediaCodecList.REGULAR_CODECS)
-            list.codecInfos.any { info ->
-                info.isEncoder && info.supportedTypes.any { it.equals("video/hevc", ignoreCase = true) }
+            getEncoderCodecInfos().any { info ->
+                isHardwareEncoder(info) &&
+                    info.supportedTypes.any { it.equals("video/hevc", ignoreCase = true) }
             }
         }.getOrDefault(false)
     }
@@ -181,12 +216,13 @@ object ScreenRecorderProUtils {
         width: Int,
         height: Int,
         fps: Int,
-        requestedBitrateBps: Int
+        requestedBitrateBps: Int,
+        hardwareOnly: Boolean = true
     ): Pair<Boolean, Int> {
         return runCatching {
-            val list = MediaCodecList(MediaCodecList.REGULAR_CODECS)
-            val matching = list.codecInfos.filter { info ->
-                info.isEncoder && info.supportedTypes.any { it.equals(mime, ignoreCase = true) }
+            val matching = getEncoderCodecInfos().filter { info ->
+                (!hardwareOnly || isHardwareEncoder(info)) &&
+                    info.supportedTypes.any { it.equals(mime, ignoreCase = true) }
             }
             for (info in matching) {
                 val caps = runCatching { info.getCapabilitiesForType(mime).videoCapabilities }.getOrNull() ?: continue
@@ -196,20 +232,25 @@ object ScreenRecorderProUtils {
                 } else false
                 if (sizeRateOk) {
                     val clamped = runCatching { caps.bitrateRange.clamp(requestedBitrateBps) }
-                        .getOrDefault(requestedBitrateBps.coerceIn(2_000_000, 50_000_000))
+                        .getOrDefault(requestedBitrateBps.coerceIn(2_000_000, 60_000_000))
                     return@runCatching true to clamped
                 }
             }
-            false to requestedBitrateBps.coerceIn(2_000_000, 50_000_000)
-        }.getOrDefault(false to requestedBitrateBps.coerceIn(2_000_000, 50_000_000))
+            false to requestedBitrateBps.coerceIn(2_000_000, 60_000_000)
+        }.getOrDefault(false to requestedBitrateBps.coerceIn(2_000_000, 60_000_000))
     }
 
-    fun queryMaxSupportedFps(mime: String, width: Int, height: Int): Int {
+    fun queryMaxSupportedFps(
+        mime: String,
+        width: Int,
+        height: Int,
+        hardwareOnly: Boolean = true
+    ): Int {
         return runCatching {
-            val list = MediaCodecList(MediaCodecList.REGULAR_CODECS)
             var best = 0
-            for (info in list.codecInfos) {
-                if (!info.isEncoder || info.supportedTypes.none { it.equals(mime, ignoreCase = true) }) continue
+            for (info in getEncoderCodecInfos()) {
+                if (hardwareOnly && !isHardwareEncoder(info)) continue
+                if (info.supportedTypes.none { it.equals(mime, ignoreCase = true) }) continue
                 val caps = runCatching { info.getCapabilitiesForType(mime).videoCapabilities }.getOrNull() ?: continue
                 if (!runCatching { caps.isSizeSupported(width, height) }.getOrDefault(false)) continue
                 val upper = runCatching { caps.getSupportedFrameRatesFor(width, height).upper.toInt() }.getOrDefault(0)
@@ -229,21 +270,22 @@ object ScreenRecorderProUtils {
     ): RecorderSupportBadge {
         val (w, h) = resolveDimensions(rawWidth, rawHeight, quality, orientation)
         val recBps = recommendedBitrateBps(quality, fps)
-        val (prefOk, _) = probeEncoderSupport(preferredCodec.mime, w, h, fps, recBps)
-        if (prefOk) return RecorderSupportBadge(supported = true, viaHevcFallback = false, maxFps = fps)
+        val (prefOk, _) = probeEncoderSupport(preferredCodec.mime, w, h, fps, recBps, hardwareOnly = true)
+        if (prefOk) return RecorderSupportBadge(supported = true, requiresHevc = false, maxFps = fps)
 
+        val prefMaxFps = queryMaxSupportedFps(preferredCodec.mime, w, h, hardwareOnly = true)
         if (preferredCodec == RecorderVideoCodec.H264) {
-            val (hevcOk, _) = probeEncoderSupport(RecorderVideoCodec.HEVC.mime, w, h, fps, recBps)
-            if (hevcOk) return RecorderSupportBadge(supported = true, viaHevcFallback = true, maxFps = fps)
+            val (hevcOk, _) = probeEncoderSupport(RecorderVideoCodec.HEVC.mime, w, h, fps, recBps, hardwareOnly = true)
+            if (hevcOk) return RecorderSupportBadge(supported = false, requiresHevc = true, maxFps = prefMaxFps)
         }
-        val maxFps = maxOf(
-            queryMaxSupportedFps(preferredCodec.mime, w, h),
-            queryMaxSupportedFps(RecorderVideoCodec.HEVC.mime, w, h)
-        )
-        return RecorderSupportBadge(supported = false, maxFps = maxFps)
+        return RecorderSupportBadge(supported = false, requiresHevc = false, maxFps = prefMaxFps)
     }
 
-    fun buildFallbackCandidates(
+    /**
+     * Strictly resolves the exact requested resolution, FPS, and codec with NO fallback.
+     * For 2K, 4K, and >60 FPS, returns null unless a genuine hardware encoder explicitly supports it.
+     */
+    fun resolveExactCandidate(
         rawWidth: Int,
         rawHeight: Int,
         requestedQuality: RecorderQuality,
@@ -251,53 +293,30 @@ object ScreenRecorderProUtils {
         requestedFps: Int,
         requestedCodec: RecorderVideoCodec,
         requestedBitrateBps: Int
-    ): List<RecorderCandidate> {
-        val allQualitiesDesc = listOf(
-            RecorderQuality.UHD_4K,
-            RecorderQuality.QHD_2K,
-            RecorderQuality.FHD_1080P,
-            RecorderQuality.HD_720P,
-            RecorderQuality.SD_480P
+    ): RecorderCandidate? {
+        val (w, h) = resolveDimensions(rawWidth, rawHeight, requestedQuality, orientation)
+        val targetBps = maxOf(requestedBitrateBps, recommendedBitrateBps(requestedQuality, requestedFps))
+            .coerceIn(2_000_000, 60_000_000)
+        val (hwOk, clampedBps) = probeEncoderSupport(
+            mime = requestedCodec.mime,
+            width = w,
+            height = h,
+            fps = requestedFps,
+            requestedBitrateBps = targetBps,
+            hardwareOnly = true
         )
-        val startIdx = allQualitiesDesc.indexOf(requestedQuality).coerceAtLeast(0)
-        val qualityChain = allQualitiesDesc.subList(startIdx, allQualitiesDesc.size)
-        val fpsChain = listOf(120, 60, 30).filter { it <= requestedFps }.ifEmpty { listOf(30) }
-        val codecChain = if (requestedCodec == RecorderVideoCodec.HEVC) {
-            listOf(RecorderVideoCodec.HEVC, RecorderVideoCodec.H264)
-        } else {
-            listOf(RecorderVideoCodec.H264, RecorderVideoCodec.HEVC)
+        if (isHighRes(requestedQuality) || requestedFps > 60) {
+            if (!hwOk) return null
         }
-
-        val seen = LinkedHashSet<String>()
-        val verified = mutableListOf<RecorderCandidate>()
-        val unverified = mutableListOf<RecorderCandidate>()
-
-        for (q in qualityChain) {
-            for (fps in fpsChain) {
-                for (codec in codecChain) {
-                    val (w, h) = resolveDimensions(rawWidth, rawHeight, q, orientation)
-                    val key = "${codec.name}_${w}x${h}_$fps"
-                    if (!seen.add(key)) continue
-                    val targetBps = maxOf(requestedBitrateBps, recommendedBitrateBps(q, fps)).coerceAtMost(55_000_000)
-                    val (ok, clampedBps) = probeEncoderSupport(codec.mime, w, h, fps, targetBps)
-                    val candidate = RecorderCandidate(
-                        quality = q,
-                        width = w,
-                        height = h,
-                        fps = fps,
-                        codec = codec,
-                        bitrateBps = clampedBps,
-                        hardwareVerified = ok
-                    )
-                    if (ok) verified.add(candidate) else unverified.add(candidate)
-                }
-            }
-        }
-        // Always prefer exact/highest hardware-verified candidates first, then keep requested + H.264 720p/480p as safety fallbacks
-        if (verified.isNotEmpty()) {
-            return verified + unverified.filter { it.quality == requestedQuality && it.fps == requestedFps && it.codec == requestedCodec }
-        }
-        return unverified
+        return RecorderCandidate(
+            quality = requestedQuality,
+            width = w,
+            height = h,
+            fps = requestedFps,
+            codec = requestedCodec,
+            bitrateBps = if (hwOk) clampedBps else targetBps,
+            hardwareVerified = hwOk
+        )
     }
 
     fun formatElapsed(seconds: Long): String {

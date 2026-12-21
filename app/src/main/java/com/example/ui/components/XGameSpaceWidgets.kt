@@ -1,10 +1,16 @@
 package com.example.ui.components
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -93,9 +99,11 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -129,12 +137,12 @@ import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import java.util.Locale
 
-internal val XGameDeepBlack = Color(0xFF040508)
-internal val XGameGraphite = Color(0xFF0E1017)
-internal val XGameGraphiteElevated = Color(0xFF161923)
-internal val XGameNeonRed = Color(0xFFFF1E38)
-internal val XGameCrimsonDeep = Color(0xFF7D0A1B)
-internal val XGameSteelBorder = Color(0xFF2B2F3D)
+internal val XGameDeepBlack = Color(0xFF040509)
+internal val XGameGraphite = Color(0xFF0C0F16)
+internal val XGameGraphiteElevated = Color(0xFF141925)
+internal val XGameNeonRed = Color(0xFFFF1744)
+internal val XGameCrimsonDeep = Color(0xFF8A0822)
+internal val XGameSteelBorder = Color(0xFF283042)
 
 /**
  * REDMAGIC X-GAME SPACE backdrop with deep black obsidian core,
@@ -1138,38 +1146,59 @@ internal fun XGameControlsRightPanel(
     onUiSfx: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    val panelShape = remember { CutCornerShape(topEnd = 14.dp, bottomStart = 14.dp, topStart = 4.dp, bottomEnd = 4.dp) }
-    val controls = remember(
+    val haptics = LocalHapticFeedback.current
+    val panelShape = remember { CutCornerShape(topEnd = 14.dp, bottomStart = 14.dp, topStart = 3.dp, bottomEnd = 3.dp) }
+    val tabShape = remember { CutCornerShape(topStart = 5.dp, bottomEnd = 5.dp, topEnd = 2.dp, bottomStart = 2.dp) }
+    val perfControls = remember(
         settings.frameRateTarget,
         settings.turboXMode,
-        settings.increaseGpuPerformance,
+        settings.increaseGpuPerformance
+    ) {
+        listOf(
+            XGameControlSpec("hz", "${settings.frameRateTarget}Hz", Icons.Rounded.Speed, settings.frameRateTarget > 60) { onUiSfx(false); onCycleFrameRate() },
+            XGameControlSpec("turbox", "Turbo X", Icons.Rounded.RocketLaunch, settings.turboXMode) { onUiSfx(false); onToggleTurboX() },
+            XGameControlSpec("gpu", "GPU Boost", Icons.Rounded.Memory, settings.increaseGpuPerformance) { onUiSfx(false); onToggleGpuBoost() },
+            XGameControlSpec("cache", "Clear", Icons.Rounded.CleaningServices, false) { onUiSfx(false); onClearCache() }
+        )
+    }
+    val toolsControls = remember(
         settings.crosshairStyle,
         settings.dndMode,
         settings.notificationMuteMode,
-        settings.eqPreset,
+        settings.eqPreset
+    ) {
+        listOf(
+            XGameControlSpec("aim", if (settings.crosshairStyle == CrosshairStyle.NONE) "Crosshair" else settings.crosshairStyle.label, Icons.Rounded.MyLocation, settings.crosshairStyle != CrosshairStyle.NONE) { onUiSfx(false); onCycleCrosshair() },
+            XGameControlSpec("dnd", "DND", Icons.Rounded.DarkMode, settings.dndMode) { onUiSfx(false); onToggleDnd() },
+            XGameControlSpec("mute", "Mute Notif", Icons.Rounded.NotificationsOff, settings.notificationMuteMode) { onUiSfx(false); onToggleNoNotif() },
+            XGameControlSpec("eq", if (settings.eqPreset == EqPreset.OFF) "Audio EQ" else settings.eqPreset.label, Icons.Rounded.GraphicEq, settings.eqPreset != EqPreset.OFF) { onUiSfx(false); onCycleEqPreset() }
+        )
+    }
+    val displayControls = remember(
         settings.screenColorMode,
         autoRotate,
         autoBrightness,
         settings.activeInfoHud
     ) {
         listOf(
-            XGameControlSpec("hz", "${settings.frameRateTarget}Hz", Icons.Rounded.Speed, settings.frameRateTarget > 60) { onUiSfx(false); onCycleFrameRate() },
-            XGameControlSpec("turbox", "Turbo X", Icons.Rounded.RocketLaunch, settings.turboXMode) { onUiSfx(false); onToggleTurboX() },
-            XGameControlSpec("gpu", "GPU Boost", Icons.Rounded.Memory, settings.increaseGpuPerformance) { onUiSfx(false); onToggleGpuBoost() },
-            XGameControlSpec("aim", if (settings.crosshairStyle == CrosshairStyle.NONE) "Crosshair" else settings.crosshairStyle.label, Icons.Rounded.MyLocation, settings.crosshairStyle != CrosshairStyle.NONE) { onUiSfx(false); onCycleCrosshair() },
-            XGameControlSpec("dnd", "DND", Icons.Rounded.DarkMode, settings.dndMode) { onUiSfx(false); onToggleDnd() },
-            XGameControlSpec("mute", "Mute Notif", Icons.Rounded.NotificationsOff, settings.notificationMuteMode) { onUiSfx(false); onToggleNoNotif() },
-            XGameControlSpec("eq", if (settings.eqPreset == EqPreset.OFF) "Audio EQ" else settings.eqPreset.label, Icons.Rounded.GraphicEq, settings.eqPreset != EqPreset.OFF) { onUiSfx(false); onCycleEqPreset() },
             XGameControlSpec("color", settings.screenColorMode.label, Icons.Rounded.ColorLens, settings.screenColorMode != ScreenColorMode.DEFAULT) { onUiSfx(false); onCycleScreenColor() },
             XGameControlSpec("rot", "Rotate", Icons.Rounded.ScreenRotation, autoRotate) { onUiSfx(false); onToggleAutoRotate() },
             XGameControlSpec("lit", "AutoLit", Icons.Rounded.BrightnessAuto, autoBrightness) { onUiSfx(false); onToggleAutoBrightness() },
-            XGameControlSpec("hud", "Active HUD", Icons.Rounded.MonitorHeart, settings.activeInfoHud) { onUiSfx(false); onToggleActiveInfo() },
-            XGameControlSpec("cache", "Clear", Icons.Rounded.CleaningServices, false) { onUiSfx(false); onClearCache() }
+            XGameControlSpec("hud", "Active HUD", Icons.Rounded.MonitorHeart, settings.activeInfoHud) { onUiSfx(false); onToggleActiveInfo() }
+        )
+    }
+    val totalActive = perfControls.count { it.active } + toolsControls.count { it.active } + displayControls.count { it.active }
+
+    var activeTab by remember { mutableIntStateOf(0) } // 0 = PERF, 1 = TOOLS, 2 = DISPLAY
+    val tabLabels = remember { listOf("PERF", "TOOLS", "DISPLAY") }
+    val tabActiveCounts = remember(perfControls, toolsControls, displayControls) {
+        listOf(
+            perfControls.count { it.active },
+            toolsControls.count { it.active },
+            displayControls.count { it.active }
         )
     }
 
-    var currentPage by remember { mutableIntStateOf(0) }
-    val pagePillShape = remember { CutCornerShape(5.dp) }
     val activePreset = remember(
         settings.cpuMode,
         settings.frameRateTarget,
@@ -1184,184 +1213,208 @@ internal fun XGameControlsRightPanel(
     BoxWithConstraints(
         modifier = modifier
             .clip(panelShape)
-            .background(Brush.verticalGradient(listOf(Color(0xED101420), Color(0xEB070910))))
+            .background(Brush.verticalGradient(listOf(Color(0xF00E131E), Color(0xEE070910))))
             .border(
                 width = 1.3.dp,
                 brush = Brush.verticalGradient(
-                    listOf(auraAccent.copy(alpha = 0.76f), auraAccent.copy(alpha = 0.25f), XGameSteelBorder)
+                    listOf(auraAccent.copy(alpha = 0.85f), auraAccent.copy(alpha = 0.24f), XGameSteelBorder)
                 ),
                 shape = panelShape
             )
-            .mechaCornerBrackets(auraAccent, strokeWidth = 1.4.dp, bracketLength = 10.dp)
-            .padding(horizontal = 9.dp, vertical = 6.dp)
+            .mechaCornerBrackets(auraAccent, strokeWidth = 1.5.dp, bracketLength = 10.dp)
+            .padding(horizontal = 9.dp, vertical = 7.dp)
     ) {
-        // Use 2 clean 3x2 pages when vertical height cannot fit all 4 rows cleanly without clipping
-        val usePagedGrid = scrollableGrid && maxHeight < 275.dp
-        val pageCount = 2
-        val activePage = currentPage.coerceIn(0, pageCount - 1)
+        val compactDrawer = scrollableGrid && maxHeight < 250.dp
+        val tileH = if (compactDrawer) 44.dp else 56.dp
 
         Column(
             modifier = Modifier.fillMaxSize(),
-            verticalArrangement = Arrangement.spacedBy(5.dp)
+            verticalArrangement = Arrangement.spacedBy(if (compactDrawer) 5.dp else 7.dp)
         ) {
+            // Header row
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "GAMING CONTROLS",
+                    text = "QUICK DRAWER",
                     style = MaterialTheme.typography.labelSmall.copy(
                         fontFamily = RajdhaniFontFamily,
                         fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.0.sp,
+                        letterSpacing = 1.2.sp,
                         fontSize = 10.sp
                     ),
                     color = auraAccent,
                     maxLines = 1
                 )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    Text(
-                        text = "${controls.count { it.active }} ON",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontFamily = RajdhaniFontFamily,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 9.5.sp
-                        ),
-                        color = EmeraldBright
-                    )
-                    if (usePagedGrid) {
+                Text(
+                    text = "$totalActive ON",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontFamily = RajdhaniFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 9.5.sp
+                    ),
+                    color = EmeraldBright
+                )
+            }
+
+            // C2: 3-Tab Quick Drawer Segmented Switcher (PERF / TOOLS / DISPLAY)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(tabShape)
+                    .background(XGameDeepBlack.copy(alpha = 0.85f))
+                    .border(1.dp, XGameSteelBorder, tabShape)
+                    .padding(2.dp),
+                horizontalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                tabLabels.forEachIndexed { idx, label ->
+                    val selected = activeTab == idx
+                    val count = tabActiveCounts[idx]
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("xgame_drawer_tab_$idx")
+                            .clip(tabShape)
+                            .background(if (selected) auraAccent.copy(alpha = 0.24f) else Color.Transparent)
+                            .border(
+                                width = 1.dp,
+                                color = if (selected) auraAccent else Color.Transparent,
+                                shape = tabShape
+                            )
+                            .clickable {
+                                runCatching { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
+                                onUiSfx(false)
+                                activeTab = idx
+                            }
+                            .padding(vertical = if (compactDrawer) 5.dp else 7.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
                         Row(
-                            modifier = Modifier
-                                .testTag("xgame_controls_page_btn")
-                                .widthIn(min = 48.dp)
-                                .heightIn(min = 26.dp)
-                                .clip(pagePillShape)
-                                .background(XGameGraphiteElevated)
-                                .border(1.dp, auraAccent.copy(alpha = 0.65f), pagePillShape)
-                                .clickable {
-                                    onUiSfx(false)
-                                    currentPage = (activePage + 1) % pageCount
-                                }
-                                .padding(horizontal = 8.dp, vertical = 3.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterHorizontally)
+                            horizontalArrangement = Arrangement.spacedBy(3.dp)
                         ) {
                             Text(
-                                text = "${activePage + 1}/$pageCount",
+                                text = label,
                                 style = MaterialTheme.typography.labelSmall.copy(
                                     fontFamily = RajdhaniFontFamily,
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 9.5.sp
+                                    fontSize = 9.sp,
+                                    letterSpacing = 0.5.sp
                                 ),
-                                color = Color.White
+                                color = if (selected) Color.White else TextSecondary,
+                                maxLines = 1
                             )
-                            Icon(
-                                imageVector = Icons.Rounded.SwapHoriz,
-                                contentDescription = "Switch Controls Page",
-                                tint = auraAccent,
-                                modifier = Modifier.size(12.dp)
+                            if (count > 0) {
+                                Text(
+                                    text = "$count",
+                                    style = MaterialTheme.typography.labelSmall.copy(
+                                        fontFamily = RajdhaniFontFamily,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 8.sp
+                                    ),
+                                    color = if (selected) ElectricCyan else auraAccent
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Tab 0 keeps 1-Tap Tactical Loadout Presets immediately accessible
+            if (activeTab == 0) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(tabShape)
+                        .background(XGameDeepBlack.copy(alpha = 0.78f))
+                        .border(1.dp, XGameSteelBorder, tabShape)
+                        .padding(2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    XSpacePreset.entries.forEach { preset ->
+                        val isPresetActive = activePreset == preset
+                        val presetTint = when (preset) {
+                            XSpacePreset.ESPORTS -> auraAccent
+                            XSpacePreset.COOL -> EmeraldBright
+                            XSpacePreset.MAX_120 -> ElectricCyan
+                        }
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("xgame_preset_${preset.name}")
+                                .height(if (compactDrawer) 22.dp else 26.dp)
+                                .clip(tabShape)
+                                .background(if (isPresetActive) presetTint.copy(alpha = 0.24f) else Color.Transparent)
+                                .border(
+                                    1.dp,
+                                    if (isPresetActive) presetTint else Color.Transparent,
+                                    tabShape
+                                )
+                                .clickable {
+                                    runCatching { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
+                                    onUiSfx(true)
+                                    onApplyPreset(preset)
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = preset.label,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontFamily = RajdhaniFontFamily,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 8.5.sp,
+                                    letterSpacing = 0.4.sp
+                                ),
+                                color = if (isPresetActive) Color.White else TextSecondary,
+                                maxLines = 1
                             )
                         }
                     }
                 }
             }
 
-            // #5 1-Tap Tactical Loadout Presets
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(pagePillShape)
-                    .background(XGameDeepBlack.copy(alpha = 0.78f))
-                    .border(1.dp, XGameSteelBorder, pagePillShape)
-                    .padding(2.dp),
-                horizontalArrangement = Arrangement.spacedBy(3.dp)
-            ) {
-                XSpacePreset.entries.forEach { preset ->
-                    val isPresetActive = activePreset == preset
-                    val presetTint = when (preset) {
-                        XSpacePreset.ESPORTS -> auraAccent
-                        XSpacePreset.COOL -> EmeraldBright
-                        XSpacePreset.MAX_120 -> ElectricCyan
-                    }
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("xgame_preset_${preset.name}")
-                            .height(22.dp)
-                            .clip(pagePillShape)
-                            .background(if (isPresetActive) presetTint.copy(alpha = 0.24f) else Color.Transparent)
-                            .border(
-                                1.dp,
-                                if (isPresetActive) presetTint else Color.Transparent,
-                                pagePillShape
-                            )
-                            .clickable {
-                                onUiSfx(true)
-                                onApplyPreset(preset)
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = preset.label,
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontFamily = RajdhaniFontFamily,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 8.5.sp,
-                                letterSpacing = 0.4.sp
-                            ),
-                            color = if (isPresetActive) Color.White else TextSecondary,
-                            maxLines = 1
-                        )
-                    }
+            // Smooth 2x2 Drawer Grid per Tab (Zero clutter, big crisp ROG tiles)
+            AnimatedContent(
+                targetState = activeTab,
+                transitionSpec = {
+                    val dir = if (targetState > initialState) 1 else -1
+                    (fadeIn(tween(150)) + slideInHorizontally(tween(160)) { it / 6 * dir })
+                        .togetherWith(fadeOut(tween(110)) + slideOutHorizontally(tween(120)) { -it / 6 * dir })
+                },
+                label = "xgame_drawer_content",
+                modifier = Modifier.weight(1f, fill = scrollableGrid).fillMaxWidth()
+            ) { tab ->
+                val tabItems = when (tab) {
+                    0 -> perfControls
+                    1 -> toolsControls
+                    else -> displayControls
                 }
-            }
-
-            if (usePagedGrid) {
-                val pageRows = remember(controls, activePage) {
-                    controls.drop(activePage * 6).take(6).chunked(3)
+                val rows = tabItems.chunked(2)
+                val gridModifier = if (scrollableGrid) {
+                    Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                } else {
+                    Modifier.fillMaxWidth()
                 }
                 Column(
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterVertically)
+                    modifier = gridModifier,
+                    verticalArrangement = Arrangement.spacedBy(if (compactDrawer) 5.dp else 7.dp, Alignment.CenterVertically)
                 ) {
-                    pageRows.forEach { rowItems ->
+                    rows.forEach { rowItems ->
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             rowItems.forEach { item ->
                                 key(item.id) {
                                     XGameControlTile(
                                         spec = item,
                                         auraAccent = auraAccent,
-                                        tileHeight = 46.dp,
+                                        tileHeight = tileH,
                                         modifier = Modifier.weight(1f)
                                     )
                                 }
-                            }
-                        }
-                    }
-                }
-            } else {
-                val allRows = remember(controls) { controls.chunked(3) }
-                val gridModifier = if (scrollableGrid) {
-                    Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())
-                } else {
-                    Modifier.fillMaxWidth()
-                }
-                Column(modifier = gridModifier, verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    allRows.forEach { rowItems ->
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                            rowItems.forEach { item ->
-                                XGameControlTile(
-                                    spec = item,
-                                    auraAccent = auraAccent,
-                                    modifier = Modifier.weight(1f)
-                                )
                             }
                         }
                     }
@@ -1383,25 +1436,26 @@ private data class XGameControlSpec(
 private fun XGameControlTile(
     spec: XGameControlSpec,
     auraAccent: Color = XGameNeonRed,
-    tileHeight: androidx.compose.ui.unit.Dp = 50.dp,
+    tileHeight: androidx.compose.ui.unit.Dp = 54.dp,
     modifier: Modifier = Modifier
 ) {
-    val tileShape = CutCornerShape(topStart = 7.dp, bottomEnd = 7.dp, topEnd = 2.dp, bottomStart = 2.dp)
+    val haptics = LocalHapticFeedback.current
+    val tileShape = CutCornerShape(topStart = 8.dp, bottomEnd = 8.dp, topEnd = 2.dp, bottomStart = 2.dp)
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
-        targetValue = if (pressed) 0.91f else 1f,
-        animationSpec = spring(dampingRatio = 0.65f, stiffness = Spring.StiffnessMedium),
+        targetValue = if (pressed) 0.93f else 1f,
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow),
         label = "xgame_tile_scale_${spec.id}"
     )
     val bg by animateColorAsState(
-        targetValue = if (spec.active) auraAccent.copy(alpha = 0.22f) else XGameGraphiteElevated,
-        animationSpec = tween(180),
+        targetValue = if (spec.active) auraAccent.copy(alpha = 0.24f) else XGameGraphiteElevated,
+        animationSpec = tween(160),
         label = "xgame_tile_bg_${spec.id}"
     )
     val border by animateColorAsState(
         targetValue = if (spec.active) auraAccent else XGameSteelBorder,
-        animationSpec = tween(180),
+        animationSpec = tween(160),
         label = "xgame_tile_border_${spec.id}"
     )
 
@@ -1413,12 +1467,12 @@ private fun XGameControlTile(
             .height(tileHeight)
             .clip(tileShape)
             .background(bg)
-            .border(if (spec.active) 1.3.dp else 1.dp, border, tileShape)
+            .border(if (spec.active) 1.4.dp else 1.dp, border, tileShape)
             .then(
                 if (spec.active) {
                     Modifier.drawWithCache {
                         val tileGlow = Brush.radialGradient(
-                            listOf(auraAccent.copy(alpha = 0.22f), Color.Transparent)
+                            listOf(auraAccent.copy(alpha = 0.26f), Color.Transparent)
                         )
                         onDrawBehind {
                             drawRect(brush = tileGlow)
@@ -1428,8 +1482,11 @@ private fun XGameControlTile(
                     Modifier
                 }
             )
-            .clickable(interactionSource = interactionSource, indication = null) { spec.onClick() }
-            .padding(horizontal = 3.dp, vertical = 4.dp),
+            .clickable(interactionSource = interactionSource, indication = null) {
+                runCatching { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
+                spec.onClick()
+            }
+            .padding(horizontal = 6.dp, vertical = 5.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
@@ -1437,14 +1494,16 @@ private fun XGameControlTile(
             imageVector = spec.icon,
             contentDescription = spec.label,
             tint = if (spec.active) auraAccent else TextSecondary,
-            modifier = Modifier.size(16.dp)
+            modifier = Modifier.size(18.dp)
         )
-        Spacer(modifier = Modifier.height(2.dp))
+        Spacer(modifier = Modifier.height(3.dp))
         Text(
             text = spec.label,
             style = MaterialTheme.typography.labelSmall.copy(
-                fontSize = 8.5.sp,
-                fontWeight = if (spec.active) FontWeight.Bold else FontWeight.Medium
+                fontFamily = RajdhaniFontFamily,
+                fontSize = 10.sp,
+                fontWeight = if (spec.active) FontWeight.Bold else FontWeight.SemiBold,
+                letterSpacing = 0.4.sp
             ),
             color = if (spec.active) Color.White else TextSecondary,
             maxLines = 1,

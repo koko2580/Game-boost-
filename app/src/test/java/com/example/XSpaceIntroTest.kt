@@ -147,7 +147,7 @@ class XSpaceIntroTest {
 
     @Test
     @Config(sdk = [36], qualifiers = "w840dp-h360dp")
-    fun `landscape X Space intro progresses through black hole phases and completes once`() {
+    fun `landscape X Space intro progresses through flagship glass phases and completes once`() {
         var finishCount = 0
         composeTestRule.mainClock.autoAdvance = false
 
@@ -167,20 +167,20 @@ class XSpaceIntroTest {
 
         composeTestRule.mainClock.advanceTimeBy(300L)
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText("COSMIC LINK INITIALIZED").assertIsDisplayed()
+        composeTestRule.onNodeWithText("INITIALIZING X-SPACE").assertIsDisplayed()
 
-        // Event Horizon phase (~1.4s total)
-        composeTestRule.mainClock.advanceTimeBy(1100L)
+        // Mid-phase calibration (~950ms total)
+        composeTestRule.mainClock.advanceTimeBy(650L)
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText("EVENT HORIZON ENGAGED").assertIsDisplayed()
+        composeTestRule.onNodeWithText("CALIBRATING ENGINE").assertIsDisplayed()
 
-        // Singularity Absorption phase (~2.5s total)
-        composeTestRule.mainClock.advanceTimeBy(1100L)
+        // Ready phase (~1300ms total)
+        composeTestRule.mainClock.advanceTimeBy(350L)
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText("SINGULARITY ABSORPTION").assertIsDisplayed()
+        composeTestRule.onNodeWithText("READY TO LAUNCH").assertIsDisplayed()
 
-        // Finish full 3350ms timeline
-        composeTestRule.mainClock.advanceTimeBy(1100L)
+        // Finish full 1500ms timeline
+        composeTestRule.mainClock.advanceTimeBy(350L)
         composeTestRule.waitForIdle()
         assertEquals(1, finishCount)
     }

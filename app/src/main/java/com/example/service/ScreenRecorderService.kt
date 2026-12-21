@@ -388,7 +388,7 @@ class ScreenRecorderService : Service() {
         projection.registerCallback(cb, mainHandler)
 
         val (rawW, rawH, densityDpi) = readDisplayMetrics()
-        val candidates = ScreenRecorderProUtils.buildFallbackCandidates(
+        val candidate = ScreenRecorderProUtils.resolveExactCandidate(
             rawWidth = rawW,
             rawHeight = rawH,
             requestedQuality = cfg.quality,
@@ -397,128 +397,119 @@ class ScreenRecorderService : Service() {
             requestedCodec = cfg.codec,
             requestedBitrateBps = cfg.bitrate
         )
+        if (candidate == null) {
+            val badge = ScreenRecorderProUtils.probeQualitySupport(
+                rawWidth = rawW,
+                rawHeight = rawH,
+                quality = cfg.quality,
+                fps = cfg.fps,
+                orientation = cfg.orientation,
+                preferredCodec = cfg.codec
+            )
+            val reason = when {
+                badge.requiresHevc -> "${cfg.quality.label} ${cfg.fps}fps requires H.265 (HEVC) on this device"
+                else -> "${cfg.quality.label} ${cfg.fps}fps (${cfg.codec.label}) is not supported by this device's hardware encoder"
+            }
+            failAndStop(reason)
+            return
+        }
+
         activeOrientationLabel = cfg.orientation.label
         bookmarks.clear()
 
         val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
-        var chosen: com.example.data.RecorderCandidate? = null
-        var lastFailureReason = "No compatible hardware video encoder found"
+        outputDisplayName = "TurboX_${stamp}.mp4"
+        var candidateRecorder: MediaRecorder? = null
+        var candidatePfd: ParcelFileDescriptor? = null
+        var candidateUri: Uri? = null
+        var candidateFile: File? = null
+        var candidatePath: String? = null
 
-        for (candidate in candidates) {
-            outputDisplayName = "TurboX_${stamp}.mp4"
-            var candidateRecorder: MediaRecorder? = null
-            var candidatePfd: ParcelFileDescriptor? = null
-            var candidateUri: Uri? = null
-            var candidateFile: File? = null
-            var candidatePath: String? = null
-
-            val attempt = runCatching {
-                val recorder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    MediaRecorder(this)
-                } else {
-                    @Suppress("DEPRECATION")
-                    MediaRecorder()
-                }
-                candidateRecorder = recorder
-                recorder.setVideoSource(MediaRecorder.VideoSource.SURFACE)
-                recorder.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
-                recorder.setVideoEncoder(
-                    if (candidate.codec == RecorderVideoCodec.HEVC) {
-                        MediaRecorder.VideoEncoder.HEVC
-                    } else {
-                        MediaRecorder.VideoEncoder.H264
-                    }
-                )
-                recorder.setVideoSize(candidate.width, candidate.height)
-                recorder.setVideoFrameRate(candidate.fps)
-                recorder.setVideoEncodingBitRate(candidate.bitrateBps)
-
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    val values = ContentValues().apply {
-                        put(MediaStore.Video.Media.DISPLAY_NAME, outputDisplayName)
-                        put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
-                        put(MediaStore.Video.Media.RELATIVE_PATH, "${Environment.DIRECTORY_MOVIES}/TurboX")
-                        put(MediaStore.Video.Media.IS_PENDING, 1)
-                    }
-                    val uri = contentResolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)
-                        ?: error("Unable to create MediaStore video entry")
-                    candidateUri = uri
-                    val pfd = contentResolver.openFileDescriptor(uri, "rw")
-                        ?: error("Unable to open output file descriptor")
-                    candidatePfd = pfd
-                    recorder.setOutputFile(pfd.fileDescriptor)
-                    candidatePath = "Movies/TurboX/$outputDisplayName"
-                } else {
-                    val dir = File(getExternalFilesDir(Environment.DIRECTORY_MOVIES), "TurboX").apply { mkdirs() }
-                    val file = File(dir, outputDisplayName)
-                    candidateFile = file
-                    candidatePath = file.absolutePath
-                    recorder.setOutputFile(file.absolutePath)
-                }
-
-                recorder.prepare()
-                val surface = recorder.surface
-                val existingVd = virtualDisplay
-                if (existingVd == null) {
-                    virtualDisplay = projection.createVirtualDisplay(
-                        "TurboXScreenRecorder",
-                        candidate.width,
-                        candidate.height,
-                        densityDpi,
-                        DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
-                        surface,
-                        null,
-                        mainHandler
-                    )
-                } else {
-                    existingVd.resize(candidate.width, candidate.height, densityDpi)
-                    existingVd.surface = surface
-                }
-                recorder.start()
-            }
-
-            if (attempt.isSuccess) {
-                mediaRecorder = candidateRecorder
-                outputUri = candidateUri
-                outputPfd = candidatePfd
-                outputFilePath = candidatePath
-                chosen = candidate
-                break
+        val attempt = runCatching {
+            val recorder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                MediaRecorder(this)
             } else {
-                lastFailureReason = attempt.exceptionOrNull()?.message ?: "Encoder rejected ${candidate.quality.label} ${candidate.fps}fps"
-                runCatching { virtualDisplay?.surface = null }
-                runCatching { candidateRecorder?.reset() }
-                runCatching { candidateRecorder?.release() }
-                runCatching { candidatePfd?.close() }
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    candidateUri?.let { uri -> runCatching { contentResolver.delete(uri, null, null) } }
-                } else {
-                    candidateFile?.let { file -> runCatching { if (file.exists()) file.delete() } }
-                }
+                @Suppress("DEPRECATION")
+                MediaRecorder()
             }
+            candidateRecorder = recorder
+            recorder.setVideoSource(MediaRecorder.VideoSource.SURFACE)
+            recorder.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+            recorder.setVideoEncoder(
+                if (candidate.codec == RecorderVideoCodec.HEVC) {
+                    MediaRecorder.VideoEncoder.HEVC
+                } else {
+                    MediaRecorder.VideoEncoder.H264
+                }
+            )
+            recorder.setVideoSize(candidate.width, candidate.height)
+            recorder.setVideoFrameRate(candidate.fps)
+            recorder.setVideoEncodingBitRate(candidate.bitrateBps)
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val values = ContentValues().apply {
+                    put(MediaStore.Video.Media.DISPLAY_NAME, outputDisplayName)
+                    put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
+                    put(MediaStore.Video.Media.RELATIVE_PATH, "${Environment.DIRECTORY_MOVIES}/TurboX")
+                    put(MediaStore.Video.Media.IS_PENDING, 1)
+                }
+                val uri = contentResolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)
+                    ?: error("Unable to create MediaStore video entry")
+                candidateUri = uri
+                val pfd = contentResolver.openFileDescriptor(uri, "rw")
+                    ?: error("Unable to open output file descriptor")
+                candidatePfd = pfd
+                recorder.setOutputFile(pfd.fileDescriptor)
+                candidatePath = "Movies/TurboX/$outputDisplayName"
+            } else {
+                val dir = File(getExternalFilesDir(Environment.DIRECTORY_MOVIES), "TurboX").apply { mkdirs() }
+                val file = File(dir, outputDisplayName)
+                candidateFile = file
+                candidatePath = file.absolutePath
+                recorder.setOutputFile(file.absolutePath)
+            }
+
+            recorder.prepare()
+            virtualDisplay = projection.createVirtualDisplay(
+                "TurboXScreenRecorder",
+                candidate.width,
+                candidate.height,
+                densityDpi,
+                DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
+                recorder.surface,
+                null,
+                mainHandler
+            )
+            recorder.start()
         }
 
-        if (chosen == null) {
+        if (attempt.isFailure) {
+            val reason = attempt.exceptionOrNull()?.message
+                ?: "Encoder rejected ${candidate.quality.label} ${candidate.fps}fps (${candidate.codec.label})"
+            runCatching { virtualDisplay?.surface = null }
+            runCatching { candidateRecorder?.reset() }
+            runCatching { candidateRecorder?.release() }
+            runCatching { candidatePfd?.close() }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                candidateUri?.let { uri -> runCatching { contentResolver.delete(uri, null, null) } }
+            } else {
+                candidateFile?.let { file -> runCatching { if (file.exists()) file.delete() } }
+            }
             stopRecording(saveOutput = false)
             ScreenRecorderState.update {
-                it.copy(isRecording = false, isPaused = false, countdownSeconds = 0, lastError = lastFailureReason)
+                it.copy(isRecording = false, isPaused = false, countdownSeconds = 0, lastError = reason)
             }
-            Toast.makeText(applicationContext, "Recorder error: $lastFailureReason", Toast.LENGTH_SHORT).show()
+            Toast.makeText(applicationContext, "Recorder error: $reason", Toast.LENGTH_LONG).show()
             return
         }
 
-        activeQualityLabel = chosen.quality.label
-        activeFps = chosen.fps
-        activeCodecLabel = chosen.codec.label
-
-        val usedFallback = chosen.quality != cfg.quality ||
-            chosen.fps != cfg.fps ||
-            chosen.codec != cfg.codec
-        val fallbackNotice = if (usedFallback) {
-            "Device capped ${cfg.quality.label} ${cfg.fps}fps — recording ${chosen.quality.label} ${chosen.fps}fps (${chosen.codec.label})"
-        } else {
-            null
-        }
+        mediaRecorder = candidateRecorder
+        outputUri = candidateUri
+        outputPfd = candidatePfd
+        outputFilePath = candidatePath
+        activeQualityLabel = candidate.quality.label
+        activeFps = candidate.fps
+        activeCodecLabel = candidate.codec.label
 
         recordingActive = true
         isPaused = false
@@ -532,7 +523,7 @@ class ScreenRecorderService : Service() {
                 countdownSeconds = 0,
                 elapsedSeconds = 0L,
                 bookmarksSec = emptyList(),
-                lastError = fallbackNotice,
+                lastError = null,
                 activeQualityLabel = activeQualityLabel,
                 activeFps = activeFps,
                 activeCodecLabel = activeCodecLabel,
@@ -544,8 +535,8 @@ class ScreenRecorderService : Service() {
         mainHandler.postDelayed(timerTick, 1000L)
         Toast.makeText(
             applicationContext,
-            fallbackNotice ?: "Recording (${chosen.quality.label} • ${chosen.fps}fps • $activeCodecLabel)",
-            if (usedFallback) Toast.LENGTH_LONG else Toast.LENGTH_SHORT
+            "Recording (${candidate.quality.label} • ${candidate.fps}fps • $activeCodecLabel)",
+            Toast.LENGTH_SHORT
         ).show()
     }
 

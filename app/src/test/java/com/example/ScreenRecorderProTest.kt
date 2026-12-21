@@ -5,6 +5,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -25,6 +27,7 @@ import com.example.ui.screens.ScreenRecorderProActions
 import com.example.ui.screens.ScreenRecorderProTab
 import com.example.ui.theme.TurboGameXTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -115,27 +118,47 @@ class ScreenRecorderProTest {
     }
 
     @Test
-    fun `fallback candidates cover 4K 120fps down to 480p 30fps with codec diversity`() {
-        val candidates = ScreenRecorderProUtils.buildFallbackCandidates(
-            rawWidth = 2400,
-            rawHeight = 1080,
-            requestedQuality = RecorderQuality.UHD_4K,
-            orientation = RecorderOrientationLock.LANDSCAPE,
-            requestedFps = 120,
-            requestedCodec = RecorderVideoCodec.H264,
-            requestedBitrateBps = RecorderBitrate.MBPS_40.bps
+    fun `strict exact resolver rejects unsupported 2K 4K and 120fps without fallback`() {
+        assertNull(
+            ScreenRecorderProUtils.resolveExactCandidate(
+                rawWidth = 2400,
+                rawHeight = 1080,
+                requestedQuality = RecorderQuality.QHD_2K,
+                orientation = RecorderOrientationLock.LANDSCAPE,
+                requestedFps = 60,
+                requestedCodec = RecorderVideoCodec.H264,
+                requestedBitrateBps = RecorderBitrate.MBPS_24.bps
+            )
         )
-        assertTrue(candidates.isNotEmpty())
-        assertTrue(candidates.any { it.quality == RecorderQuality.UHD_4K && it.fps == 120 && it.codec == RecorderVideoCodec.H264 })
-        assertTrue(candidates.any { it.quality == RecorderQuality.UHD_4K && it.fps == 120 && it.codec == RecorderVideoCodec.HEVC })
-        assertTrue(candidates.any { it.quality == RecorderQuality.QHD_2K && it.fps == 60 })
-        assertTrue(candidates.any { it.quality == RecorderQuality.FHD_1080P && it.fps == 60 })
-        assertTrue(candidates.any { it.quality == RecorderQuality.HD_720P && it.fps == 30 })
-        assertTrue(candidates.any { it.quality == RecorderQuality.SD_480P && it.fps == 30 })
-        assertEquals("HW OK", RecorderSupportBadge(supported = true, viaHevcFallback = false, maxFps = 120).shortLabel())
-        assertEquals("HEVC", RecorderSupportBadge(supported = true, viaHevcFallback = true, maxFps = 60).shortLabel())
-        assertEquals("≤60fps", RecorderSupportBadge(supported = false, maxFps = 60).shortLabel())
-        assertEquals("Fallback", RecorderSupportBadge(supported = false, maxFps = 0).shortLabel())
+        assertNull(
+            ScreenRecorderProUtils.resolveExactCandidate(
+                rawWidth = 2400,
+                rawHeight = 1080,
+                requestedQuality = RecorderQuality.UHD_4K,
+                orientation = RecorderOrientationLock.LANDSCAPE,
+                requestedFps = 60,
+                requestedCodec = RecorderVideoCodec.H264,
+                requestedBitrateBps = RecorderBitrate.MBPS_40.bps
+            )
+        )
+        assertNull(
+            ScreenRecorderProUtils.resolveExactCandidate(
+                rawWidth = 2400,
+                rawHeight = 1080,
+                requestedQuality = RecorderQuality.FHD_1080P,
+                orientation = RecorderOrientationLock.LANDSCAPE,
+                requestedFps = 120,
+                requestedCodec = RecorderVideoCodec.H264,
+                requestedBitrateBps = RecorderBitrate.MBPS_24.bps
+            )
+        )
+        assertEquals("HW OK", RecorderSupportBadge(supported = true, maxFps = 120).shortLabel())
+        assertEquals("Use HEVC", RecorderSupportBadge(supported = false, requiresHevc = true, maxFps = 0).shortLabel())
+        assertEquals("Max 60fps", RecorderSupportBadge(supported = false, maxFps = 60).shortLabel())
+        assertEquals("Unsupported", RecorderSupportBadge(supported = false, maxFps = 0).shortLabel())
+        assertTrue(ScreenRecorderProUtils.isHighRes(RecorderQuality.QHD_2K))
+        assertTrue(ScreenRecorderProUtils.isHighRes(RecorderQuality.UHD_4K))
+        assertTrue(!ScreenRecorderProUtils.isHighRes(RecorderQuality.FHD_1080P))
     }
 
     @Test
@@ -226,7 +249,43 @@ class ScreenRecorderProTest {
 
     @Test
     @Config(sdk = [36], qualifiers = "w360dp-h800dp")
-    fun `screen recorder pro tab displays and selects 480p 2K 4K 120fps and 40Mbps on narrow screen`() {
+    fun `unsupported device locks 2K 4K 120fps and blocks Start when 4K is preselected`() {
+        var selectedQuality: RecorderQuality? = null
+
+        composeTestRule.setContent {
+            TurboGameXTheme {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    ScreenRecorderProTab(
+                        settings = GameTurboSettings(v14RecorderQuality = RecorderQuality.UHD_4K),
+                        recorderState = ScreenRecorderUiState(isRecording = false),
+                        recordings = emptyList(),
+                        actions = ScreenRecorderProActions(
+                            onUpdateConfig = { q, _, _ -> if (q != null) selectedQuality = q },
+                            onToggleRecording = {}
+                        ),
+                        supportProbe = { q, f, _, _ ->
+                            if (ScreenRecorderProUtils.isHighRes(q) || f > 60) {
+                                RecorderSupportBadge(supported = false, maxFps = 0)
+                            } else {
+                                RecorderSupportBadge(supported = true, maxFps = f)
+                            }
+                        }
+                    )
+                }
+            }
+        }
+
+        composeTestRule.onNodeWithTag("v14_recorder_toggle_btn").performScrollTo().assertIsNotEnabled()
+        composeTestRule.onNodeWithTag("rec_quality_QHD_2K").performScrollTo().assertIsDisplayed().assertIsNotEnabled()
+        composeTestRule.onNodeWithTag("rec_quality_UHD_4K").performScrollTo().assertIsDisplayed().assertIsNotEnabled()
+        composeTestRule.onNodeWithTag("rec_fps_120").performScrollTo().assertIsDisplayed().assertIsNotEnabled()
+        composeTestRule.onNodeWithTag("rec_quality_SD_480P").performScrollTo().assertIsEnabled().performClick()
+        assertEquals(RecorderQuality.SD_480P, selectedQuality)
+    }
+
+    @Test
+    @Config(sdk = [36], qualifiers = "w360dp-h800dp")
+    fun `supported device unlocks and selects 480p 2K 4K 120fps and 40Mbps on narrow screen`() {
         var selectedQuality: RecorderQuality? = null
         var selectedFps: RecorderFps? = null
         var selectedBitrate: RecorderBitrate? = null
@@ -245,25 +304,28 @@ class ScreenRecorderProTest {
                                 if (b != null) selectedBitrate = b
                             },
                             onToggleRecording = {}
-                        )
+                        ),
+                        supportProbe = { _, f, _, _ ->
+                            RecorderSupportBadge(supported = true, maxFps = f)
+                        }
                     )
                 }
             }
         }
 
-        composeTestRule.onNodeWithTag("rec_quality_SD_480P").performScrollTo().assertIsDisplayed().performClick()
+        composeTestRule.onNodeWithTag("rec_quality_SD_480P").performScrollTo().assertIsEnabled().performClick()
         assertEquals(RecorderQuality.SD_480P, selectedQuality)
 
-        composeTestRule.onNodeWithTag("rec_quality_QHD_2K").performScrollTo().assertIsDisplayed().performClick()
+        composeTestRule.onNodeWithTag("rec_quality_QHD_2K").performScrollTo().assertIsEnabled().performClick()
         assertEquals(RecorderQuality.QHD_2K, selectedQuality)
 
-        composeTestRule.onNodeWithTag("rec_quality_UHD_4K").performScrollTo().assertIsDisplayed().performClick()
+        composeTestRule.onNodeWithTag("rec_quality_UHD_4K").performScrollTo().assertIsEnabled().performClick()
         assertEquals(RecorderQuality.UHD_4K, selectedQuality)
 
-        composeTestRule.onNodeWithTag("rec_fps_120").performScrollTo().assertIsDisplayed().performClick()
+        composeTestRule.onNodeWithTag("rec_fps_120").performScrollTo().assertIsEnabled().performClick()
         assertEquals(RecorderFps.FPS_120, selectedFps)
 
-        composeTestRule.onNodeWithTag("rec_bitrate_${RecorderBitrate.MBPS_40.bps}").performScrollTo().assertIsDisplayed().performClick()
+        composeTestRule.onNodeWithTag("rec_bitrate_${RecorderBitrate.MBPS_40.bps}").performScrollTo().assertIsEnabled().performClick()
         assertEquals(RecorderBitrate.MBPS_40, selectedBitrate)
     }
 }

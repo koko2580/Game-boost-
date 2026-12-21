@@ -251,96 +251,88 @@ internal fun XGameCyberBackdropEnhanced(
     modifier: Modifier = Modifier
 ) {
     Box(modifier = modifier.fillMaxSize()) {
-        // Static HWUI-cached backdrop (gradient + merged vector grid + optional CRT scanlines).
-        // Cached once per (size, auraAccent, enableScanlines) into an offscreen layer so 120Hz frames never redraw lines.
+        // Static HWUI-cached ROG Armoury Dark backdrop: deep obsidian carbon + crisp diagonal armour slashes.
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .drawWithCache {
-                    val bgBrush = Brush.verticalGradient(
+                    val bgBrush = Brush.linearGradient(
                         colors = listOf(
                             XGameDeepBlack,
                             Color(
-                                red = 0.03f + auraAccent.red * 0.04f,
-                                green = 0.03f + auraAccent.green * 0.03f,
-                                blue = 0.05f + auraAccent.blue * 0.04f,
+                                red = 0.032f + auraAccent.red * 0.035f,
+                                green = 0.036f + auraAccent.green * 0.025f,
+                                blue = 0.056f + auraAccent.blue * 0.038f,
                                 alpha = 1f
                             ),
                             XGameDeepBlack
-                        )
+                        ),
+                        start = Offset.Zero,
+                        end = Offset(size.width, size.height)
                     )
-                    val step = 30.dp.toPx().coerceAtLeast(12f)
-                    val vGridPath = Path().apply {
-                        var gx = step
-                        while (gx < size.width) {
-                            moveTo(gx, 0f)
-                            lineTo(gx, size.height)
-                            gx += step
+                    val slashStep = 44.dp.toPx().coerceAtLeast(24f)
+                    val slashPath = Path().apply {
+                        var x = -size.height
+                        while (x < size.width + size.height) {
+                            moveTo(x, size.height)
+                            lineTo(x + size.height * 0.55f, 0f)
+                            x += slashStep
                         }
                     }
-                    val hGridPath = Path().apply {
-                        var gy = step
-                        while (gy < size.height) {
-                            moveTo(0f, gy)
-                            lineTo(size.width, gy)
-                            gy += step
-                        }
+                    // Signature ROG diagonal top-left & bottom-right armour bevel lines
+                    val accentDiag = Path().apply {
+                        val offset = minOf(size.width, size.height) * 0.24f
+                        moveTo(0f, offset)
+                        lineTo(offset * 1.15f, 0f)
+                        moveTo(size.width, size.height - offset)
+                        lineTo(size.width - offset * 1.15f, size.height)
                     }
-                    val scanPath = if (enableScanlines) {
-                        val scanStep = 8.dp.toPx().coerceAtLeast(8f)
-                        Path().apply {
-                            var sy = 0f
-                            while (sy < size.height) {
-                                moveTo(0f, sy)
-                                lineTo(size.width, sy)
-                                sy += scanStep
-                            }
-                        }
-                    } else {
-                        null
-                    }
-                    val vGridColor = auraAccent.copy(alpha = 0.045f)
-                    val hGridColor = ElectricCyan.copy(alpha = 0.03f)
-                    val scanColor = Color.Black.copy(alpha = 0.14f)
-                    val lineStroke = Stroke(width = 1f)
+                    val slashColor = Color.White.copy(alpha = if (enableScanlines) 0.028f else 0.018f)
+                    val diagColor = auraAccent.copy(alpha = 0.30f)
+                    val cyanDiag = ElectricCyan.copy(alpha = 0.14f)
+                    val slashStroke = Stroke(width = 1f)
+                    val diagStroke = Stroke(width = 1.6.dp.toPx())
                     onDrawBehind {
                         drawRect(brush = bgBrush)
-                        drawPath(path = vGridPath, color = vGridColor, style = lineStroke)
-                        drawPath(path = hGridPath, color = hGridColor, style = lineStroke)
-                        if (scanPath != null) {
-                            drawPath(path = scanPath, color = scanColor, style = lineStroke)
-                        }
+                        drawPath(path = slashPath, color = slashColor, style = slashStroke)
+                        drawPath(path = accentDiag, color = diagColor, style = diagStroke)
+                        drawLine(
+                            color = cyanDiag,
+                            start = Offset(size.width * 0.18f, 0f),
+                            end = Offset(size.width * 0.82f, 0f),
+                            strokeWidth = 1.2.dp.toPx()
+                        )
                     }
                 }
         )
 
-        // Pulsing ambient plasma + side light rails animated purely via RenderThread GPU layer alpha.
+        // Subtle GPU-layer breathing edge aura (RenderThread alpha only — zero recomposition)
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer { alpha = pulseAlphaProvider() }
                 .drawWithCache {
-                    val centerOffset = Offset(size.width * 0.5f, size.height * 0.45f)
-                    val plasmaRadius = maxOf(size.width, size.height) * 0.55f
-                    val plasmaBrush = Brush.radialGradient(
-                        colors = listOf(auraAccent.copy(alpha = 0.14f), Color.Transparent),
-                        center = centerOffset,
-                        radius = plasmaRadius.coerceAtLeast(1f)
+                    val topLeftGlow = Brush.radialGradient(
+                        colors = listOf(auraAccent.copy(alpha = 0.16f), Color.Transparent),
+                        center = Offset(0f, 0f),
+                        radius = (maxOf(size.width, size.height) * 0.52f).coerceAtLeast(1f)
                     )
-                    val railW = 3.2.dp.toPx()
-                    val railTop = size.height * 0.12f
-                    val railHeight = size.height * 0.76f
+                    val bottomRightGlow = Brush.radialGradient(
+                        colors = listOf(ElectricCyan.copy(alpha = 0.11f), Color.Transparent),
+                        center = Offset(size.width, size.height),
+                        radius = (maxOf(size.width, size.height) * 0.48f).coerceAtLeast(1f)
+                    )
+                    val railW = 3.dp.toPx()
+                    val railTop = size.height * 0.16f
+                    val railHeight = size.height * 0.68f
                     val railBrush = Brush.verticalGradient(
-                        colors = listOf(Color.Transparent, auraAccent.copy(alpha = 0.72f), Color.Transparent),
+                        colors = listOf(Color.Transparent, auraAccent.copy(alpha = 0.78f), Color.Transparent),
                         startY = railTop,
                         endY = railTop + railHeight
                     )
                     onDrawBehind {
-                        drawCircle(
-                            brush = plasmaBrush,
-                            radius = plasmaRadius,
-                            center = centerOffset
-                        )
+                        drawRect(brush = topLeftGlow)
+                        drawRect(brush = bottomRightGlow)
                         drawRect(
                             brush = railBrush,
                             topLeft = Offset(0f, railTop),
