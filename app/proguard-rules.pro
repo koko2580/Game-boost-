@@ -80,3 +80,21 @@
 
 # Prevent stripping of security guard constants & reflection targets
 -keepclassmembers class com.example.security.AppSecurityGuard { *; }
+
+# Keep Firebase Firestore data models & annotations used by CustomClassMapper in release builds
+-keepattributes *Annotation*
+-keep class com.example.firebase.** { *; }
+-keepclassmembers class * {
+    @com.google.firebase.firestore.DocumentId <fields>;
+    @com.google.firebase.firestore.ServerTimestamp <fields>;
+    @com.google.firebase.firestore.PropertyName <fields>;
+    @com.google.firebase.firestore.PropertyName <methods>;
+}
+-keep @androidx.annotation.Keep class * { *; }
+-keep @com.google.firebase.firestore.IgnoreExtraProperties class * { *; }
+
+# Keep Credential Manager & Google Identity Services entrypoints
+-keep class androidx.credentials.** { *; }
+-keep class com.google.android.libraries.identity.googleid.** { *; }
+-dontwarn com.google.errorprone.annotations.**
+-dontwarn javax.annotation.**

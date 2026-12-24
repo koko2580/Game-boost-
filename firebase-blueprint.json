@@ -1,0 +1,283 @@
+{
+  "entities": {
+    "AppConfig": {
+      "title": "AppConfig",
+      "description": "Remote configuration for Turbo X Game Space controlled by the verified admin.",
+      "type": "object",
+      "properties": {
+        "configVersion": {
+          "type": "integer",
+          "description": "Monotonic configuration version number (>= 1)."
+        },
+        "maintenanceMode": {
+          "type": "boolean",
+          "description": "When true, Turbo X shows a maintenance screen and blocks normal app usage."
+        },
+        "maintenanceTitle": {
+          "type": "string",
+          "description": "Short heading shown during maintenance mode (<= 80 chars)."
+        },
+        "maintenanceMessage": {
+          "type": "string",
+          "description": "Explanation shown to users during maintenance mode (<= 400 chars)."
+        },
+        "latestVersionCode": {
+          "type": "integer",
+          "description": "Latest released Android versionCode."
+        },
+        "latestVersionName": {
+          "type": "string",
+          "description": "Latest released Android versionName (<= 30 chars)."
+        },
+        "minSupportedVersionCode": {
+          "type": "integer",
+          "description": "Minimum supported Android versionCode before update is mandatory."
+        },
+        "updateUrl": {
+          "type": "string",
+          "description": "HTTPS download or store link for the latest update (empty or https://, <= 300 chars)."
+        },
+        "updateMessage": {
+          "type": "string",
+          "description": "Release notes or prompt shown for the update (<= 400 chars)."
+        },
+        "forceUpdate": {
+          "type": "boolean",
+          "description": "Whether users below latestVersionCode must update before continuing."
+        },
+        "announcementEnabled": {
+          "type": "boolean",
+          "description": "Whether the remote notice banner is currently visible."
+        },
+        "announcementTitle": {
+          "type": "string",
+          "description": "Notice headline (<= 100 chars)."
+        },
+        "announcementBody": {
+          "type": "string",
+          "description": "Notice body text (<= 600 chars)."
+        },
+        "announcementType": {
+          "type": "string",
+          "enum": ["INFO", "UPDATE", "EVENT", "WARNING"],
+          "description": "Visual severity category for the notice banner."
+        },
+        "announcementVersion": {
+          "type": "integer",
+          "description": "Incremented when a new notice is published so dismissed banners reappear."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp written via FieldValue.serverTimestamp()."
+        },
+        "updatedBy": {
+          "type": "string",
+          "description": "UID of the admin who last updated this configuration."
+        }
+      },
+      "required": [
+        "configVersion",
+        "maintenanceMode",
+        "maintenanceTitle",
+        "maintenanceMessage",
+        "latestVersionCode",
+        "latestVersionName",
+        "minSupportedVersionCode",
+        "updateUrl",
+        "updateMessage",
+        "forceUpdate",
+        "announcementEnabled",
+        "announcementTitle",
+        "announcementBody",
+        "announcementType",
+        "announcementVersion",
+        "updatedAt",
+        "updatedBy"
+      ]
+    },
+    "UserDevice": {
+      "title": "UserDevice",
+      "description": "Signed-in Turbo X user device summary (basic non-PII diagnostics plus owner/admin-only email).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the device owner."
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Optional Google account display name (<= 80 chars)."
+        },
+        "email": {
+          "type": "string",
+          "description": "Optional Google account email, visible only to owner and admin (<= 120 chars)."
+        },
+        "appVersionCode": {
+          "type": "integer",
+          "description": "Installed Turbo X versionCode."
+        },
+        "appVersionName": {
+          "type": "string",
+          "description": "Installed Turbo X versionName (<= 30 chars)."
+        },
+        "androidApi": {
+          "type": "integer",
+          "description": "Device Android SDK API level."
+        },
+        "deviceModel": {
+          "type": "string",
+          "description": "Non-identifying manufacturer and model label (<= 100 chars)."
+        },
+        "ramUsedPercent": {
+          "type": "integer",
+          "description": "Reported RAM usage percentage (0..100)."
+        },
+        "batteryTempC": {
+          "type": "number",
+          "description": "Reported battery temperature in Celsius (0..100)."
+        },
+        "adminNote": {
+          "type": "string",
+          "description": "Optional note editable only by the admin (<= 240 chars)."
+        },
+        "lastSeenAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp of the last heartbeat written via FieldValue.serverTimestamp()."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable creation timestamp written via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last modification timestamp written via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "uid",
+        "appVersionCode",
+        "appVersionName",
+        "androidApi",
+        "deviceModel",
+        "ramUsedPercent",
+        "batteryTempC",
+        "lastSeenAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "TurboTimeGrant": {
+      "title": "TurboTimeGrant",
+      "description": "Admin-issued bonus Turbo Time grant claimable once by the specified target user.",
+      "type": "object",
+      "properties": {
+        "targetUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the recipient user."
+        },
+        "minutes": {
+          "type": "integer",
+          "description": "Bonus Turbo Time in minutes (1..1440)."
+        },
+        "reason": {
+          "type": "string",
+          "description": "Short reason shown to the user (<= 160 chars)."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["PENDING", "CLAIMED", "REVOKED"],
+          "description": "Lifecycle status of the grant; terminal states CLAIMED and REVOKED are locked."
+        },
+        "grantedBy": {
+          "type": "string",
+          "description": "UID of the admin who issued the grant."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable creation timestamp written via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Last modification timestamp written via FieldValue.serverTimestamp()."
+        },
+        "claimedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Optional timestamp when the target user claimed the grant via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "targetUid",
+        "minutes",
+        "reason",
+        "status",
+        "grantedBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable admin action log for updates, maintenance toggles, notices, and time grants.",
+      "type": "object",
+      "properties": {
+        "actorUid": {
+          "type": "string",
+          "description": "UID of the admin performing the action."
+        },
+        "actorEmail": {
+          "type": "string",
+          "description": "Verified email of the admin performing the action."
+        },
+        "action": {
+          "type": "string",
+          "description": "Short action code (<= 60 chars)."
+        },
+        "summary": {
+          "type": "string",
+          "description": "Human-readable description of the change (<= 300 chars)."
+        },
+        "targetUid": {
+          "type": "string",
+          "description": "Optional UID of the affected user (<= 128 chars)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable timestamp written via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "actorUid",
+        "actorEmail",
+        "action",
+        "summary",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/app_config/{configId}": {
+      "schema": { "$ref": "#/entities/AppConfig" },
+      "description": "Global remote configuration document (active document ID: current)."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserDevice" },
+      "description": "Per-user device diagnostics profile isolated to owner and admin."
+    },
+    "/turbo_time_grants/{grantId}": {
+      "schema": { "$ref": "#/entities/TurboTimeGrant" },
+      "description": "Admin-issued bonus Turbo Time grants claimable once by the target user."
+    },
+    "/audit_logs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Append-only admin audit log."
+    }
+  }
+}

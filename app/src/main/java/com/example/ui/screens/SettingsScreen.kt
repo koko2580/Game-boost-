@@ -89,6 +89,8 @@ import com.example.data.PermissionStatus
 import com.example.data.StorageRamHealthSnapshot
 import com.example.data.WallpaperTheme
 import com.example.security.SecurityAuditReport
+import com.example.firebase.CloudSyncUiState
+import com.example.ui.components.CloudAccountSettingsCard
 import com.example.ui.components.ContextualHelpIconButton
 import com.example.ui.components.ContextualTipDialog
 import com.example.ui.components.CrosshairAndMistouchCard
@@ -162,7 +164,12 @@ fun SettingsScreen(
     onOpenPlugins: () -> Unit = {},
     remainingTurboSeconds: Long = 0L,
     onSelectCpuMode: (CpuMode) -> Unit = { mode -> onUpdateSettings { it.copy(cpuMode = mode) } },
-    perfSuiteState: com.example.data.PerfSuiteRuntimeState = com.example.data.PerfSuiteRuntimeState()
+    perfSuiteState: com.example.data.PerfSuiteRuntimeState = com.example.data.PerfSuiteRuntimeState(),
+    cloudState: CloudSyncUiState = CloudSyncUiState(),
+    onCloudSignIn: () -> Unit = {},
+    onCloudSignOut: () -> Unit = {},
+    onCloudSyncNow: () -> Unit = {},
+    onCloudCopiedUid: () -> Unit = {}
 ) {
     val accent = LocalTurboAccent.current.accent
     val turboFling = rememberTurboFlingBehavior()
@@ -358,7 +365,12 @@ fun SettingsScreen(
                                     onOpenPlugins = onOpenPlugins,
                                     remainingTurboSeconds = remainingTurboSeconds,
                                     onSelectCpuMode = onSelectCpuMode,
-                                    perfSuiteState = perfSuiteState
+                                    perfSuiteState = perfSuiteState,
+                                    cloudState = cloudState,
+                                    onCloudSignIn = onCloudSignIn,
+                                    onCloudSignOut = onCloudSignOut,
+                                    onCloudSyncNow = onCloudSyncNow,
+                                    onCloudCopiedUid = onCloudCopiedUid
                                 )
                             }
                         }
@@ -454,7 +466,12 @@ fun SettingsScreen(
                                 onOpenPlugins = onOpenPlugins,
                                 remainingTurboSeconds = remainingTurboSeconds,
                                 onSelectCpuMode = onSelectCpuMode,
-                                perfSuiteState = perfSuiteState
+                                perfSuiteState = perfSuiteState,
+                                cloudState = cloudState,
+                                onCloudSignIn = onCloudSignIn,
+                                onCloudSignOut = onCloudSignOut,
+                                onCloudSyncNow = onCloudSyncNow,
+                                onCloudCopiedUid = onCloudCopiedUid
                             )
                         }
                     }
@@ -494,7 +511,12 @@ private fun SettingsCategoryDetail(
     onOpenPlugins: () -> Unit = {},
     remainingTurboSeconds: Long = 0L,
     onSelectCpuMode: (CpuMode) -> Unit = { mode -> onUpdateSettings { it.copy(cpuMode = mode) } },
-    perfSuiteState: com.example.data.PerfSuiteRuntimeState = com.example.data.PerfSuiteRuntimeState()
+    perfSuiteState: com.example.data.PerfSuiteRuntimeState = com.example.data.PerfSuiteRuntimeState(),
+    cloudState: CloudSyncUiState = CloudSyncUiState(),
+    onCloudSignIn: () -> Unit = {},
+    onCloudSignOut: () -> Unit = {},
+    onCloudSyncNow: () -> Unit = {},
+    onCloudCopiedUid: () -> Unit = {}
 ) {
     var activeTipId by remember { mutableStateOf<String?>(null) }
 
@@ -879,7 +901,12 @@ private fun SettingsCategoryDetail(
             AboutAppSection(
                 telemetry = telemetry,
                 securityAudit = securityAudit,
-                onOpenPermissions = onOpenPermissions
+                onOpenPermissions = onOpenPermissions,
+                cloudState = cloudState,
+                onCloudSignIn = onCloudSignIn,
+                onCloudSignOut = onCloudSignOut,
+                onCloudSyncNow = onCloudSyncNow,
+                onCloudCopiedUid = onCloudCopiedUid
             )
         }
     }
@@ -1232,7 +1259,12 @@ private fun WallpaperSettingsSection(
 private fun AboutAppSection(
     telemetry: HardwareTelemetry,
     securityAudit: SecurityAuditReport,
-    onOpenPermissions: () -> Unit
+    onOpenPermissions: () -> Unit,
+    cloudState: CloudSyncUiState = CloudSyncUiState(),
+    onCloudSignIn: () -> Unit = {},
+    onCloudSignOut: () -> Unit = {},
+    onCloudSyncNow: () -> Unit = {},
+    onCloudCopiedUid: () -> Unit = {}
 ) {
     val accent = LocalTurboAccent.current.accent
     val uriHandler = LocalUriHandler.current
@@ -1240,6 +1272,14 @@ private fun AboutAppSection(
     val privacyPolicyLabel = stringResource(R.string.action_privacy_policy)
     val shortSig = securityAudit.signatureSha256.take(12).ifBlank { "Verified" }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        CloudAccountSettingsCard(
+            cloudState = cloudState,
+            onSignInClick = onCloudSignIn,
+            onSignOutClick = onCloudSignOut,
+            onSyncNowClick = onCloudSyncNow,
+            onCopiedUid = onCloudCopiedUid
+        )
+        HorizontalDivider(color = CyberBorder.copy(alpha = 0.5f))
         Text(
             text = "Turbo X",
             style = MaterialTheme.typography.headlineMedium.copy(fontFamily = RajdhaniFontFamily),

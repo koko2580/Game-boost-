@@ -128,6 +128,28 @@ import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.TurboGameXTheme
 import com.example.viewmodel.GameTurboViewModel
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.key
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.credentials.CredentialManager
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.firebase.CloudConfigStreamState
+import com.example.firebase.CloudSyncUiState
+import com.example.firebase.TurboCloudRepository
+import com.example.firebase.TurboCloudSessionViewModel
+import com.example.firebase.attemptAutoSignIn
+import com.example.firebase.currentFirebaseUserOrNull
+import com.example.firebase.isFirebaseInitialized
+import com.example.firebase.onGoogleSignInClicked
+import com.example.firebase.signOutGoogleAccount
+import com.example.firebase.toCloudUserSummary
+import com.example.ui.components.CloudMaintenanceOverlay
+import com.example.ui.components.CloudUpdateDialog
+import com.google.firebase.Firebase
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.auth
+import com.google.firebase.firestore.FirebaseFirestore
 import kotlin.coroutines.resume
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -226,6 +248,175 @@ class MainActivity : ComponentActivity() {
             val liveNetSnapshot by viewModel.liveNetSnapshot.collectAsStateWithLifecycle()
             val perfSuiteState by viewModel.perfSuiteState.collectAsStateWithLifecycle()
             val activeTutorialModal by viewModel.activeTutorialModal.collectAsStateWithLifecycle()
+            val lifecycleOwner = LocalLifecycleOwner.current
+            var isResumed by remember {
+                mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
+            }
+            val cloudScope = rememberCoroutineScope()
+            val credentialManager = remember { CredentialManager.create(this@MainActivity) }
+            val firebaseAvailable = remember { isFirebaseInitialized(this@MainActivity) }
+            var currentFirebaseUser by remember {
+                mutableStateOf(currentFirebaseUserOrNull(this@MainActivity))
+            }
+            var cloudAuthBusy by remember { mutableStateOf(false) }
+            var cloudAuthError by remember { mutableStateOf<String?>(null) }
+            var cloudSignInPromptDismissed by remember { mutableStateOf(false) }
+            var cloudAutoAttempted by remember { mutableStateOf(false) }
+
+            DisposableEffect(firebaseAvailable) {
+                if (!firebaseAvailable) {
+                    onDispose { }
+                } else {
+                    val listener = FirebaseAuth.AuthStateListener { auth ->
+                        currentFirebaseUser = auth.currentUser
+                    }
+                    Firebase.auth.addAuthStateListener(listener)
+                    onDispose {
+                        Firebase.auth.removeAuthStateListener(listener)
+                    }
+                }
+            }
+
+            LaunchedEffect(firebaseAvailable, showSplash, isNetworkConnected, isResumed) {
+                if (!firebaseAvailable || cloudAutoAttempted || showSplash || !isNetworkConnected || !isResumed) {
+                    return@LaunchedEffect
+                }
+                cloudAutoAttempted = true
+                if (currentFirebaseUser == null) {
+                    attemptAutoSignIn(
+                        context = this@MainActivity,
+                        credentialManager = credentialManager,
+                        onAuthSuccess = { user -> currentFirebaseUser = user },
+                        onUnauthenticated = { },
+                        scope = cloudScope
+                    )
+                }
+            }
+
+            val signedInUid = currentFirebaseUser?.uid?.takeIf { it.isNotBlank() }
+            var activeCloudState by remember {
+                mutableStateOf(
+                    CloudSyncUiState(
+                        firebaseAvailable = firebaseAvailable
+                    )
+                )
+            }
+            var activeCloudSignOut by remember { mutableStateOf<() -> Unit>({}) }
+            var activeCloudSyncNow by remember { mutableStateOf<() -> Unit>({}) }
+            var activeDismissAnnouncement by remember { mutableStateOf<(Long) -> Unit>({}) }
+            var activeDismissUpdate by remember { mutableStateOf<(Long) -> Unit>({}) }
+
+            if (firebaseAvailable && signedInUid != null && currentFirebaseUser != null) {
+                key(signedInUid) {
+                    val summary = remember(currentFirebaseUser) {
+                        currentFirebaseUser!!.toCloudUserSummary()
+                    }
+                    val cloudSessionVm: TurboCloudSessionViewModel = viewModel(
+                        key = signedInUid,
+                        factory = viewModelFactory {
+                            initializer {
+                                val db = FirebaseFirestore.getInstance(
+                                    applicationContext.getString(R.string.firestore_database_id)
+                                )
+                                TurboCloudSessionViewModel(
+                                    repository = TurboCloudRepository(db),
+                                    user = summary
+                                )
+                            }
+                        }
+                    )
+                    val sessionMeta by cloudSessionVm.sessionMeta.collectAsStateWithLifecycle()
+                    val configStream by cloudSessionVm.configState.collectAsStateWithLifecycle()
+
+                    LaunchedEffect(cloudSessionVm) {
+                        cloudSessionVm.startGrantObserver { minutes, reason ->
+                            viewModel.grantAdminBonusTurboTime(minutes, reason)
+                        }
+                    }
+
+                    LaunchedEffect(cloudSessionVm, isNetworkConnected, isResumed) {
+                        if (isNetworkConnected && isResumed) {
+                            cloudSessionVm.syncDeviceProfile(telemetry, force = false)
+                        }
+                    }
+
+                    val resolvedConfig = (configStream as? CloudConfigStreamState.Success)?.config
+                    val streamError = (configStream as? CloudConfigStreamState.Error)?.message
+                    val combinedCloudState = sessionMeta.copy(
+                        firebaseAvailable = true,
+                        user = summary,
+                        authBusy = cloudAuthBusy,
+                        config = resolvedConfig,
+                        errorMessage = cloudAuthError ?: sessionMeta.errorMessage ?: streamError,
+                        dismissedSignInPrompt = cloudSignInPromptDismissed
+                    )
+
+                    SideEffect {
+                        activeCloudState = combinedCloudState
+                        activeCloudSyncNow = {
+                            cloudSessionVm.syncDeviceProfile(telemetry, force = true)
+                        }
+                        activeDismissAnnouncement = { version ->
+                            cloudSessionVm.dismissAnnouncement(version)
+                        }
+                        activeDismissUpdate = { versionCode ->
+                            cloudSessionVm.dismissUpdate(versionCode)
+                        }
+                        activeCloudSignOut = {
+                            cloudAuthBusy = true
+                            cloudAuthError = null
+                            signOutGoogleAccount(
+                                credentialManager = credentialManager,
+                                scope = cloudScope,
+                                onBeforeSignOut = { cloudSessionVm.cancelActiveListeners() },
+                                onSignOutComplete = {
+                                    cloudAuthBusy = false
+                                    currentFirebaseUser = null
+                                }
+                            )
+                        }
+                    }
+                }
+            } else {
+                SideEffect {
+                    activeCloudState = CloudSyncUiState(
+                        firebaseAvailable = firebaseAvailable,
+                        user = null,
+                        authBusy = cloudAuthBusy,
+                        errorMessage = cloudAuthError,
+                        dismissedSignInPrompt = cloudSignInPromptDismissed
+                    )
+                    activeCloudSyncNow = {}
+                    activeCloudSignOut = {}
+                    activeDismissAnnouncement = {}
+                    activeDismissUpdate = {}
+                }
+            }
+
+            val triggerCloudSignIn: () -> Unit = {
+                cloudAuthBusy = true
+                cloudAuthError = null
+                onGoogleSignInClicked(
+                    context = this@MainActivity,
+                    credentialManager = credentialManager,
+                    onAuthSuccess = { user ->
+                        cloudAuthBusy = false
+                        cloudAuthError = null
+                        currentFirebaseUser = user
+                        viewModel.showStatus("Google account connected for Cloud Sync")
+                    },
+                    onAuthError = { msg ->
+                        cloudAuthBusy = false
+                        cloudAuthError = msg
+                        viewModel.showStatus("Cloud sign-in failed: $msg")
+                    },
+                    scope = cloudScope,
+                    onAuthCancelled = {
+                        cloudAuthBusy = false
+                    }
+                )
+            }
+
             var activeProStudioTab by remember { mutableStateOf<ProToolkitStudioTab?>(null) }
             var autoWelcomeShownThisSession by remember { mutableStateOf(false) }
             var autoSpotlightShownThisSession by remember { mutableStateOf(false) }
@@ -233,10 +424,6 @@ class MainActivity : ComponentActivity() {
             var lastSystemBarsChangeElapsedMs by remember { mutableLongStateOf(0L) }
             var splashSettledElapsedMs by remember { mutableLongStateOf(0L) }
 
-            val lifecycleOwner = LocalLifecycleOwner.current
-            var isResumed by remember {
-                mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
-            }
             val isRobolectricEnv = Build.FINGERPRINT.equals("robolectric", ignoreCase = true)
             val isSplashVisibleState = rememberUpdatedState(showSplash && pendingRoute == null)
             DisposableEffect(lifecycleOwner) {
@@ -754,7 +941,11 @@ class MainActivity : ComponentActivity() {
                                     isNetworkConnected &&
                                     !isOverlayOpen &&
                                     launchingGameName == null &&
-                                    currentRoute == ROUTE_LAUNCHER
+                                    currentRoute == ROUTE_LAUNCHER,
+                                cloudState = activeCloudState,
+                                onCloudSignIn = triggerCloudSignIn,
+                                onDismissCloudAnnouncement = activeDismissAnnouncement,
+                                onDismissCloudSignInPrompt = { cloudSignInPromptDismissed = true }
                             )
                         }
 
@@ -986,7 +1177,12 @@ class MainActivity : ComponentActivity() {
                                 onOpenPlugins = {
                                     navController.navigate(ROUTE_PLUGINS) { launchSingleTop = true }
                                 },
-                                perfSuiteState = perfSuiteState
+                                perfSuiteState = perfSuiteState,
+                                cloudState = activeCloudState,
+                                onCloudSignIn = triggerCloudSignIn,
+                                onCloudSignOut = activeCloudSignOut,
+                                onCloudSyncNow = activeCloudSyncNow,
+                                onCloudCopiedUid = { viewModel.showStatus("User ID copied") }
                             )
                         }
 
@@ -1578,6 +1774,27 @@ class MainActivity : ComponentActivity() {
                                     )
                                 }
                             )
+
+                            val remoteCfg = activeCloudState.config
+                            if (!showSplash && remoteCfg != null) {
+                                if (remoteCfg.maintenanceMode) {
+                                    CloudMaintenanceOverlay(
+                                        config = remoteCfg,
+                                        onRetrySync = activeCloudSyncNow
+                                    )
+                                } else if (remoteCfg.hasUpdateFor(BuildConfig.VERSION_CODE)) {
+                                    val isForced = remoteCfg.requiresForceUpdateFor(BuildConfig.VERSION_CODE)
+                                    val dismissedThisVersion =
+                                        activeCloudState.dismissedUpdateVersionCode == remoteCfg.latestVersionCode
+                                    if (isForced || !dismissedThisVersion) {
+                                        CloudUpdateDialog(
+                                            config = remoteCfg,
+                                            isForced = isForced,
+                                            onDismiss = { activeDismissUpdate(remoteCfg.latestVersionCode) }
+                                        )
+                                    }
+                                }
+                            }
                 }
             }
         }

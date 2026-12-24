@@ -1,0 +1,301 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // Verified single-owner admin check (requires Google email_verified == true to prevent spoofing)
+    function isAdmin() {
+      return isSignedIn() &&
+             request.auth.token.email == 'chink9646@gmail.com' &&
+             request.auth.token.email_verified == true;
+    }
+
+    function isTimestampValid(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isValidHttpsOrEmpty(url, maxLen) {
+      return url is string &&
+             url.size() <= maxLen &&
+             (url == '' || url.matches('^https://.*'));
+    }
+
+    function isValidAppConfig(data) {
+      return data.keys().hasAll([
+               'configVersion',
+               'maintenanceMode',
+               'maintenanceTitle',
+               'maintenanceMessage',
+               'latestVersionCode',
+               'latestVersionName',
+               'minSupportedVersionCode',
+               'updateUrl',
+               'updateMessage',
+               'forceUpdate',
+               'announcementEnabled',
+               'announcementTitle',
+               'announcementBody',
+               'announcementType',
+               'announcementVersion',
+               'updatedAt',
+               'updatedBy'
+             ]) &&
+             data.keys().hasOnly([
+               'configVersion',
+               'maintenanceMode',
+               'maintenanceTitle',
+               'maintenanceMessage',
+               'latestVersionCode',
+               'latestVersionName',
+               'minSupportedVersionCode',
+               'updateUrl',
+               'updateMessage',
+               'forceUpdate',
+               'announcementEnabled',
+               'announcementTitle',
+               'announcementBody',
+               'announcementType',
+               'announcementVersion',
+               'updatedAt',
+               'updatedBy'
+             ]) &&
+             data.configVersion is int && data.configVersion >= 1 && data.configVersion <= 1000000 &&
+             data.maintenanceMode is bool &&
+             data.maintenanceTitle is string && data.maintenanceTitle.size() <= 80 &&
+             data.maintenanceMessage is string && data.maintenanceMessage.size() <= 400 &&
+             data.latestVersionCode is int && data.latestVersionCode >= 1 && data.latestVersionCode <= 100000 &&
+             data.latestVersionName is string && data.latestVersionName.size() >= 1 && data.latestVersionName.size() <= 30 &&
+             data.minSupportedVersionCode is int && data.minSupportedVersionCode >= 1 && data.minSupportedVersionCode <= 100000 &&
+             isValidHttpsOrEmpty(data.updateUrl, 300) &&
+             data.updateMessage is string && data.updateMessage.size() <= 400 &&
+             data.forceUpdate is bool &&
+             data.announcementEnabled is bool &&
+             data.announcementTitle is string && data.announcementTitle.size() <= 100 &&
+             data.announcementBody is string && data.announcementBody.size() <= 600 &&
+             data.announcementType in ['INFO', 'UPDATE', 'EVENT', 'WARNING'] &&
+             data.announcementVersion is int && data.announcementVersion >= 0 && data.announcementVersion <= 1000000 &&
+             isTimestampValid(data.updatedAt) &&
+             data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128;
+    }
+
+    function isValidUserDevice(data) {
+      return data.keys().hasAll([
+               'uid',
+               'appVersionCode',
+               'appVersionName',
+               'androidApi',
+               'deviceModel',
+               'ramUsedPercent',
+               'batteryTempC',
+               'lastSeenAt',
+               'createdAt',
+               'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'uid',
+               'displayName',
+               'email',
+               'appVersionCode',
+               'appVersionName',
+               'androidApi',
+               'deviceModel',
+               'ramUsedPercent',
+               'batteryTempC',
+               'adminNote',
+               'lastSeenAt',
+               'createdAt',
+               'updatedAt'
+             ]) &&
+             data.uid is string && isValidId(data.uid) &&
+             (!('displayName' in data) || data.displayName == null || (data.displayName is string && data.displayName.size() <= 80)) &&
+             (!('email' in data) || data.email == null || (data.email is string && data.email.size() <= 120)) &&
+             data.appVersionCode is int && data.appVersionCode >= 1 && data.appVersionCode <= 100000 &&
+             data.appVersionName is string && data.appVersionName.size() >= 1 && data.appVersionName.size() <= 30 &&
+             data.androidApi is int && data.androidApi >= 21 && data.androidApi <= 50 &&
+             data.deviceModel is string && data.deviceModel.size() >= 1 && data.deviceModel.size() <= 100 &&
+             data.ramUsedPercent is int && data.ramUsedPercent >= 0 && data.ramUsedPercent <= 100 &&
+             data.batteryTempC is number && data.batteryTempC >= 0 && data.batteryTempC <= 100 &&
+             (!('adminNote' in data) || data.adminNote == null || (data.adminNote is string && data.adminNote.size() <= 240)) &&
+             isTimestampValid(data.lastSeenAt) &&
+             isTimestampValid(data.createdAt) &&
+             isTimestampValid(data.updatedAt);
+    }
+
+    function isValidTurboTimeGrant(data) {
+      return data.keys().hasAll([
+               'targetUid',
+               'minutes',
+               'reason',
+               'status',
+               'grantedBy',
+               'createdAt',
+               'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'targetUid',
+               'minutes',
+               'reason',
+               'status',
+               'grantedBy',
+               'createdAt',
+               'updatedAt',
+               'claimedAt'
+             ]) &&
+             data.targetUid is string && isValidId(data.targetUid) &&
+             data.minutes is int && data.minutes >= 1 && data.minutes <= 1440 &&
+             data.reason is string && data.reason.size() <= 160 &&
+             data.status in ['PENDING', 'CLAIMED', 'REVOKED'] &&
+             data.grantedBy is string && isValidId(data.grantedBy) &&
+             isTimestampValid(data.createdAt) &&
+             isTimestampValid(data.updatedAt) &&
+             (!('claimedAt' in data) || data.claimedAt == null || isTimestampValid(data.claimedAt));
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll([
+               'actorUid',
+               'actorEmail',
+               'action',
+               'summary',
+               'createdAt'
+             ]) &&
+             data.keys().hasOnly([
+               'actorUid',
+               'actorEmail',
+               'action',
+               'summary',
+               'targetUid',
+               'createdAt'
+             ]) &&
+             data.actorUid is string && isValidId(data.actorUid) &&
+             data.actorEmail is string && data.actorEmail.size() >= 3 && data.actorEmail.size() <= 120 &&
+             data.action is string && data.action.size() >= 1 && data.action.size() <= 60 &&
+             data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 300 &&
+             (!('targetUid' in data) || data.targetUid == null || (data.targetUid is string && isValidId(data.targetUid))) &&
+             isTimestampValid(data.createdAt);
+    }
+
+    // Remote app configuration (updates, maintenance mode, announcements)
+    match /app_config/{configId} {
+      allow get: if isSignedIn() && isValidId(configId);
+      allow list: if isAdmin();
+      allow create: if isAdmin() &&
+                       isValidId(configId) &&
+                       isValidAppConfig(incoming()) &&
+                       incoming().updatedBy == request.auth.uid;
+      allow update: if isAdmin() &&
+                       isValidId(configId) &&
+                       isValidAppConfig(incoming()) &&
+                       incoming().updatedBy == request.auth.uid;
+      allow delete: if false;
+    }
+
+    // User device diagnostics (strictly owner or admin; zero cross-user PII exposure)
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().uid == request.auth.uid &&
+                       !('adminNote' in incoming()) &&
+                       isValidUserDevice(incoming());
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isValidUserDevice(incoming()) &&
+                       incoming().uid == existing().uid &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         (request.auth.uid == userId &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'displayName',
+                            'email',
+                            'appVersionCode',
+                            'appVersionName',
+                            'androidApi',
+                            'deviceModel',
+                            'ramUsedPercent',
+                            'batteryTempC',
+                            'lastSeenAt',
+                            'updatedAt'
+                          ])) ||
+                         (isAdmin() &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'adminNote',
+                            'updatedAt'
+                          ]))
+                       );
+      allow delete: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+    }
+
+    // Admin-issued bonus Turbo Time grants (users can only claim their own PENDING grants once)
+    match /turbo_time_grants/{grantId} {
+      allow get: if isSignedIn() && isValidId(grantId) && (existing().targetUid == request.auth.uid || isAdmin());
+      allow list: if isAdmin() || (isSignedIn() && existing().targetUid == request.auth.uid);
+      allow create: if isAdmin() &&
+                       isValidId(grantId) &&
+                       isValidTurboTimeGrant(incoming()) &&
+                       incoming().status == 'PENDING' &&
+                       incoming().grantedBy == request.auth.uid &&
+                       !('claimedAt' in incoming());
+      allow update: if isSignedIn() &&
+                       isValidId(grantId) &&
+                       isValidTurboTimeGrant(incoming()) &&
+                       incoming().targetUid == existing().targetUid &&
+                       incoming().minutes == existing().minutes &&
+                       incoming().reason == existing().reason &&
+                       incoming().grantedBy == existing().grantedBy &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         (existing().status == 'PENDING' &&
+                          request.auth.uid == existing().targetUid &&
+                          incoming().status == 'CLAIMED' &&
+                          ('claimedAt' in incoming()) &&
+                          isTimestampValid(incoming().claimedAt) &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'status',
+                            'claimedAt',
+                            'updatedAt'
+                          ])) ||
+                         (isAdmin() &&
+                          existing().status == 'PENDING' &&
+                          incoming().status == 'REVOKED' &&
+                          incoming().diff(existing()).affectedKeys().hasOnly([
+                            'status',
+                            'updatedAt'
+                          ]))
+                       );
+      allow delete: if isAdmin() && isValidId(grantId);
+    }
+
+    // Append-only admin audit log
+    match /audit_logs/{logId} {
+      allow get, list: if isAdmin();
+      allow create: if isAdmin() &&
+                       isValidId(logId) &&
+                       isValidAuditLog(incoming()) &&
+                       incoming().actorUid == request.auth.uid;
+      allow update, delete: if false;
+    }
+  }
+}

@@ -1012,6 +1012,23 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
+    fun grantAdminBonusTurboTime(minutes: Long, reason: String) {
+        val clampedMinutes = minutes.coerceIn(1L, 1440L)
+        val bonusMs = clampedMinutes * 60_000L
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            var newExpiresAt = now + bonusMs
+            repo.updateSettings { current ->
+                val base = maxOf(now, current.turboTimeExpiresAtMs)
+                newExpiresAt = base + bonusMs
+                current.copy(turboTimeExpiresAtMs = newExpiresAt)
+            }
+            _remainingTurboSeconds.value = computeRemainingSeconds(newExpiresAt)
+            val label = if (reason.isNotBlank()) " ($reason)" else ""
+            showStatus("+${clampedMinutes}m Turbo Time added by Admin$label")
+        }
+    }
+
     fun maybeShowInterstitial(activity: Activity?, onComplete: () -> Unit = {}) {
         if (activity == null || unityAdsManager == null) {
             onComplete()

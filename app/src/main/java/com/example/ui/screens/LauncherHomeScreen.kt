@@ -144,6 +144,9 @@ import com.example.data.PerGameCustomMeta
 import com.example.data.ThermalPredictionSnapshot
 import com.example.data.WallpaperTheme
 import com.example.data.XSpacePreset
+import com.example.firebase.CloudSyncUiState
+import com.example.ui.components.CloudAnnouncementBanner
+import com.example.ui.components.CloudSyncPromptChip
 import androidx.compose.material.icons.rounded.AutoAwesome
 import com.example.ui.components.GameCustomMetaDialog
 import com.example.ui.components.Update13CommandBannerCard
@@ -236,7 +239,11 @@ fun LauncherHomeScreen(
     onNavigateUpdate13Hub: () -> Unit = {},
     onNavigateUpdate14Studio: () -> Unit = {},
     lowRamMode: Boolean = settings.lowRamOverlayMode || settings.v13UltraLiteUi,
-    allowAdBanner: Boolean = true
+    allowAdBanner: Boolean = true,
+    cloudState: CloudSyncUiState = CloudSyncUiState(),
+    onCloudSignIn: () -> Unit = {},
+    onDismissCloudAnnouncement: (Long) -> Unit = {},
+    onDismissCloudSignInPrompt: () -> Unit = {}
 ) {
     val palette = LocalTurboAccent.current
     var selectedBottomTab by remember { mutableIntStateOf(0) } // 0 = Cockpit, 1 = Telemetry
@@ -579,6 +586,27 @@ fun LauncherHomeScreen(
                             onAddTimeClick = onAddTurboTimeClick
                         )
                     }
+                }
+
+                // Remote Admin Notice Banner (only when signed in & enabled) or optional Cloud Sync prompt
+                val activeAnnouncement = cloudState.config?.takeIf { cfg ->
+                    cfg.announcementEnabled &&
+                        (cfg.announcementTitle.isNotBlank() || cfg.announcementBody.isNotBlank()) &&
+                        cfg.announcementVersion != cloudState.dismissedAnnouncementVersion
+                }
+                if (activeAnnouncement != null) {
+                    CloudAnnouncementBanner(
+                        config = activeAnnouncement,
+                        onDismiss = { onDismissCloudAnnouncement(activeAnnouncement.announcementVersion) },
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                    )
+                } else if (cloudState.firebaseAvailable && !cloudState.signedIn && !cloudState.dismissedSignInPrompt) {
+                    CloudSyncPromptChip(
+                        authBusy = cloudState.authBusy,
+                        onSignInClick = onCloudSignIn,
+                        onDismiss = onDismissCloudSignInPrompt,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                    )
                 }
 
                 // MAIN ANIMATED BODY AREA
