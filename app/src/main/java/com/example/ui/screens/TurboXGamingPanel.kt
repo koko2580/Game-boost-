@@ -2,51 +2,45 @@ package com.example.ui.screens
 
 import android.app.ActivityManager
 import android.content.Context
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CutCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -61,28 +55,32 @@ import com.example.data.PermissionStatus
 import com.example.data.TelemetryHistorySample
 import com.example.data.TutorialLanguage
 import com.example.data.XSpacePreset
+import com.example.ui.components.CockpitFlame
+import com.example.ui.components.CockpitSurfaceElevated
+import com.example.ui.components.CockpitText
+import com.example.ui.components.CockpitVoid
+import com.example.ui.components.ControlCenterCategory
 import com.example.ui.components.ProToolkitStudioTab
+import com.example.ui.components.XSpaceBatteryThermalTabPanel
+import com.example.ui.components.XSpaceBottomTelemetryDeck
+import com.example.ui.components.XSpaceCockpitTab
+import com.example.ui.components.XSpaceControlCenterOverlay
+import com.example.ui.components.XSpaceControlsTabPanel
+import com.example.ui.components.XSpaceGameCarousel
+import com.example.ui.components.XSpaceHexEmberBackdrop
+import com.example.ui.components.XSpaceTopRail
 import com.example.ui.components.XSpaceTourDialog
-import com.example.ui.components.XGameBottomCommandBar
-import com.example.ui.components.XGameCenterGameplayFrame
-import com.example.ui.components.XGameControlsRightPanel
-import com.example.ui.components.XGameCyberBackdropEnhanced
-import com.example.ui.components.XGameDeepBlack
-import com.example.ui.components.XGameGraphiteElevated
-import com.example.ui.components.XGamePerformanceLeftPanel
-import com.example.ui.components.XGameTopStatusBar
-import com.example.ui.components.rememberXGameAdaptiveAura
 import com.example.ui.theme.RajdhaniFontFamily
-import com.example.ui.theme.TextPrimary
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
 /**
- * TURBO X — X-GAME SPACE
- * Independent REDMAGIC Gaming Space-inspired three-column landscape dashboard
- * wired strictly to existing Turbo X telemetry, game library, and controls.
+ * TURBO X — X GAME SPACE
+ * Tactical landscape gaming cockpit featuring carbon hex-grid backdrop with drifting
+ * embers, slanted parallelogram navigation tabs, horizontal hero game carousel, live
+ * telemetry deck (Ping / Temperature / CPU Speed), and a categorized Control Center drawer.
  */
 @Composable
 fun TurboXGamingPanel(
@@ -150,8 +148,18 @@ fun TurboXGamingPanel(
         cores <= 4 || am?.isLowRamDevice == true
     }
     val effectiveLowRamUi = settings.lowRamOverlayMode || isLowRamDevice || autoConstrainedDevice
+    val animateVisuals = settings.homeAnimation && !effectiveLowRamUi
 
+    var activeTab by remember { mutableStateOf(XSpaceCockpitTab.PERFORMANCE) }
+    var isControlCenterOpen by remember { mutableStateOf(false) }
+    var selectedCategory by remember { mutableStateOf(ControlCenterCategory.ALL) }
     var showTourDialog by remember { mutableStateOf(false) }
+    var entered by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        entered = true
+    }
+
     LaunchedEffect(autoShowXSpaceTour) {
         if (autoShowXSpaceTour) {
             delay(850L)
@@ -160,12 +168,13 @@ fun TurboXGamingPanel(
             showTourDialog = false
         }
     }
+
     var clockText by remember {
-        mutableStateOf(SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date()))
+        mutableStateOf(SimpleDateFormat("hh:mm a", Locale.US).format(Date()))
     }
     LaunchedEffect(Unit) {
         while (true) {
-            clockText = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
+            clockText = SimpleDateFormat("hh:mm a", Locale.US).format(Date())
             delay(15_000L)
         }
     }
@@ -181,305 +190,372 @@ fun TurboXGamingPanel(
         addedGames.find { it.packageName == settings.selectedGamePackage }
             ?: addedGames.firstOrNull()
     }
-    val selectedGameIcon by produceState<ImageBitmap?>(
-        initialValue = selectedGame?.let { peekAppIcon(it.packageName) },
-        key1 = selectedGame?.packageName
+
+    // Real dynamic boost level (0..3) and performance score (0..100%)
+    val boostLevel = remember(
+        remainingTurboSeconds,
+        settings.turboXMode,
+        settings.increaseGpuPerformance,
+        settings.cpuMode
     ) {
-        val pkg = selectedGame?.packageName
-        value = if (pkg != null) peekAppIcon(pkg) ?: loadAppIconAsync(pkg) else null
+        var lvl = 0
+        if (remainingTurboSeconds > 0L) lvl++
+        if (settings.turboXMode || settings.increaseGpuPerformance) lvl++
+        if (settings.cpuMode == CpuMode.ACCELERATION || settings.cpuMode == CpuMode.MAX_PERFORMANCE) lvl++
+        lvl.coerceIn(0, 3)
     }
 
-    val animateVisuals = settings.homeAnimation && !effectiveLowRamUi
-    val auraAccent = rememberXGameAdaptiveAura(
-        selectedGameIcon = selectedGameIcon,
-        cpuMode = settings.cpuMode
+    val performPercent = remember(
+        telemetry.ramUsedPercent,
+        telemetry.batteryTempCelsius,
+        settings.cpuMode,
+        settings.turboXMode,
+        settings.increaseGpuPerformance,
+        remainingTurboSeconds
+    ) {
+        val ramHeadroom = (100 - telemetry.ramUsedPercent).coerceIn(10, 95)
+        val tempBonus = when {
+            telemetry.batteryTempCelsius <= 35f -> 15
+            telemetry.batteryTempCelsius <= 39f -> 8
+            telemetry.batteryTempCelsius <= 42f -> 2
+            else -> -8
+        }
+        val modeBonus = when (settings.cpuMode) {
+            CpuMode.MAX_PERFORMANCE -> 26
+            CpuMode.ACCELERATION -> 18
+            CpuMode.BALANCED -> 10
+            CpuMode.ENERGY_SAVING -> 0
+        }
+        val turboBonus = (if (settings.turboXMode) 10 else 0) +
+            (if (settings.increaseGpuPerformance) 8 else 0) +
+            (if (remainingTurboSeconds > 0L) 6 else 0)
+        (ramHeadroom * 0.45f + tempBonus + modeBonus + turboBonus).toInt().coerceIn(12, 100)
+    }
+
+    val entranceAlpha by animateFloatAsState(
+        targetValue = if (entered) 1f else 0f,
+        animationSpec = tween(durationMillis = 480, easing = FastOutSlowInEasing),
+        label = "cockpit_entrance_alpha"
+    )
+    val entranceOffsetY by animateFloatAsState(
+        targetValue = if (entered) 0f else 22f,
+        animationSpec = spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow),
+        label = "cockpit_entrance_y"
     )
 
-    // Keep State<Float> without delegating `by` in composition scope so pulsing animations NEVER recompose the 3-panel tree.
-    val pulseState: State<Float>? = if (animateVisuals) {
-        val infinite = rememberInfiniteTransition(label = "xgame_space_pulse")
-        infinite.animateFloat(
-            initialValue = 0.60f,
-            targetValue = 1.0f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 1500, easing = FastOutSlowInEasing),
-                repeatMode = RepeatMode.Reverse
-            ),
-            label = "xgame_pulse_alpha"
-        )
-    } else {
-        null
-    }
-    val pulseAlphaProvider: () -> Float = remember(pulseState) {
-        { pulseState?.value ?: 0.86f }
+    BackHandler {
+        when {
+            isControlCenterOpen -> {
+                onPlayUiSfx(false)
+                isControlCenterOpen = false
+            }
+            activeTab != XSpaceCockpitTab.PERFORMANCE && activeTab != XSpaceCockpitTab.GAMES -> {
+                onPlayUiSfx(false)
+                activeTab = XSpaceCockpitTab.PERFORMANCE
+            }
+            else -> {
+                onPlayUiSfx(false)
+                onBack()
+            }
+        }
     }
 
     Box(
         modifier = Modifier
             .testTag("turbo_x_gaming_panel_root")
             .fillMaxSize()
-            .background(XGameDeepBlack)
+            .background(CockpitVoid)
     ) {
-        XGameCyberBackdropEnhanced(
-            auraAccent = auraAccent,
-            pulseAlphaProvider = pulseAlphaProvider,
-            enableScanlines = animateVisuals
-        )
+        // GPU Carbon Hex-Grid + Ember Particle Backdrop
+        XSpaceHexEmberBackdrop(animateVisuals = animateVisuals)
 
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(horizontal = 10.dp, vertical = 4.dp)
+                .padding(horizontal = 16.dp, vertical = 6.dp)
+                .graphicsLayer {
+                    alpha = entranceAlpha
+                    translationY = entranceOffsetY
+                }
         ) {
-            val isLandscape = maxWidth >= 560.dp
-            val compactHeight = maxHeight < 430.dp
+            val compactHeight = maxHeight < 395.dp
 
             Column(
                 modifier = Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.spacedBy(if (compactHeight) 6.dp else 8.dp)
+                verticalArrangement = Arrangement.SpaceBetween
             ) {
-                XGameTopStatusBar(
-                    clock = clockText,
+                // Top Rail: X Game Space Logo + LVL | 4 Skewed Tabs | Energy + Battery + Clock + Power
+                XSpaceTopRail(
+                    activeTab = activeTab,
+                    boostLevel = boostLevel,
+                    clockText = clockText,
                     telemetry = telemetry,
                     remainingTurboSeconds = remainingTurboSeconds,
-                    permissions = permissions,
-                    compact = !isLandscape,
-                    compactHeight = compactHeight,
-                    auraAccent = auraAccent,
-                    uiSoundEnabled = settings.xSpaceUiSoundEnabled,
-                    onToggleUiSound = {
+                    onSelectTab = { tab ->
                         onPlayUiSfx(false)
-                        onToggleXSpaceUiSound()
-                    },
-                    onBack = {
-                        onPlayUiSfx(false)
-                        onBack()
+                        activeTab = tab
                     },
                     onAddTurboTime = {
                         onPlayUiSfx(false)
                         onAddTurboTime()
                     },
-                    onNavigateAddApps = {
+                    onExit = {
                         onPlayUiSfx(false)
-                        onNavigateAddApps()
-                    },
-                    onNavigatePermissions = {
-                        onPlayUiSfx(false)
-                        onNavigatePermissions()
-                    },
-                    onNavigateSettings = {
-                        onPlayUiSfx(false)
-                        onNavigateSettings()
-                    },
-                    onOpenTour = {
-                        onPlayUiSfx(false)
-                        showTourDialog = true
+                        onBack()
                     }
                 )
 
-                if (isLandscape) {
-                    Row(
-                        modifier = Modifier.weight(1f).fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        XGamePerformanceLeftPanel(
-                            settings = settings,
-                            telemetry = telemetry,
-                            performanceStatus = performanceStatus,
-                            pulseAlphaProvider = pulseAlphaProvider,
-                            compactHeight = compactHeight,
-                            auraAccent = auraAccent,
-                            telemetryHistory = telemetryHistory,
-                            animateVisuals = animateVisuals,
-                            remainingTurboSeconds = remainingTurboSeconds,
-                            onUiSfx = onPlayUiSfx,
-                            onSelectCpuMode = onSelectCpuMode,
-                            onRunPingTest = onRunPingTest,
-                            modifier = Modifier.weight(0.28f).fillMaxHeight()
-                        )
+                // Center Adaptive Zone: Smooth animated switch across cockpit tabs
+                AnimatedContent(
+                    targetState = activeTab,
+                    transitionSpec = {
+                        (fadeIn(tween(260)) + slideInVertically(tween(260)) { it / 16 }) togetherWith
+                            (fadeOut(tween(180)) + slideOutVertically(tween(180)) { -it / 16 })
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    label = "xspace_center_tab_content"
+                ) { tab ->
+                    when (tab) {
+                        XSpaceCockpitTab.GAMES, XSpaceCockpitTab.PERFORMANCE -> {
+                            Box(
+                                modifier = Modifier.fillMaxSize(),
+                                contentAlignment = Alignment.CenterStart
+                            ) {
+                                XSpaceGameCarousel(
+                                    addedGames = addedGames,
+                                    selectedGamePackage = selectedGame?.packageName,
+                                    totalUsageMinutes = settings.totalUsageMinutes,
+                                    compactHeight = compactHeight,
+                                    peekAppIcon = peekAppIcon,
+                                    loadAppIconAsync = loadAppIconAsync,
+                                    onSelectGame = { pkg ->
+                                        onPlayUiSfx(false)
+                                        onSelectGame(pkg)
+                                    },
+                                    onOpenGameTools = {
+                                        onPlayUiSfx(true)
+                                        selectedCategory = ControlCenterCategory.ALL
+                                        isControlCenterOpen = true
+                                    },
+                                    onNavigateAddApps = {
+                                        onPlayUiSfx(false)
+                                        onNavigateAddApps()
+                                    }
+                                )
+                            }
+                        }
 
-                        XGameCenterGameplayFrame(
-                            selectedGame = selectedGame,
-                            selectedGameIcon = selectedGameIcon,
-                            addedGames = addedGames,
-                            settings = settings,
-                            telemetry = telemetry,
-                            pulseAlphaProvider = pulseAlphaProvider,
-                            compactHeight = compactHeight,
-                            peekAppIcon = peekAppIcon,
-                            loadAppIconAsync = loadAppIconAsync,
-                            onSelectGame = onSelectGame,
-                            onStartPlay = onStartPlay,
-                            onNavigateAddApps = onNavigateAddApps,
-                            auraAccent = auraAccent,
-                            hyperPerfState = hyperPerfState,
-                            animateVisuals = animateVisuals,
-                            onBoostAndLaunch = onBoostAndLaunch,
-                            onToggleSystemRefreshLock = onToggleSystemRefreshLock,
-                            onNavigateHyperLab = onNavigateHyperLab,
-                            onUiSfx = onPlayUiSfx,
-                            modifier = Modifier.weight(0.44f).fillMaxHeight()
-                        )
+                        XSpaceCockpitTab.BATTERY -> {
+                            XSpaceBatteryThermalTabPanel(
+                                settings = settings,
+                                telemetry = telemetry,
+                                onSelectCpuMode = { mode ->
+                                    onPlayUiSfx(true)
+                                    onSelectCpuMode(mode)
+                                },
+                                onApplyPreset = { preset ->
+                                    onPlayUiSfx(true)
+                                    onApplyXSpacePreset(preset)
+                                }
+                            )
+                        }
 
-                        XGameControlsRightPanel(
-                            settings = settings,
-                            autoBrightness = autoBrightness,
-                            autoRotate = autoRotate,
-                            pulseAlphaProvider = pulseAlphaProvider,
-                            onCycleFrameRate = onCycleFrameRate,
-                            onToggleTurboX = onToggleTurboX,
-                            onToggleGpuBoost = onToggleGpuBoost,
-                            onCycleCrosshair = onCycleCrosshair,
-                            onToggleDnd = onToggleDnd,
-                            onToggleNoNotif = onToggleNoNotif,
-                            onCycleEqPreset = onCycleEqPreset,
-                            onCycleScreenColor = onCycleScreenColor,
-                            onToggleAutoRotate = onToggleAutoRotate,
-                            onToggleAutoBrightness = onToggleAutoBrightness,
-                            onToggleActiveInfo = onToggleActiveInfo,
-                            onClearCache = onClearCache,
-                            scrollableGrid = true,
-                            auraAccent = auraAccent,
-                            onApplyPreset = onApplyXSpacePreset,
-                            onUiSfx = onPlayUiSfx,
-                            modifier = Modifier.weight(0.28f).fillMaxHeight()
-                        )
-                    }
-                } else {
-                    Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
-                            .verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        XGameCenterGameplayFrame(
-                            selectedGame = selectedGame,
-                            selectedGameIcon = selectedGameIcon,
-                            addedGames = addedGames,
-                            settings = settings,
-                            telemetry = telemetry,
-                            pulseAlphaProvider = pulseAlphaProvider,
-                            compactHeight = false,
-                            peekAppIcon = peekAppIcon,
-                            loadAppIconAsync = loadAppIconAsync,
-                            onSelectGame = onSelectGame,
-                            onStartPlay = onStartPlay,
-                            onNavigateAddApps = onNavigateAddApps,
-                            auraAccent = auraAccent,
-                            hyperPerfState = hyperPerfState,
-                            animateVisuals = animateVisuals,
-                            onBoostAndLaunch = onBoostAndLaunch,
-                            onToggleSystemRefreshLock = onToggleSystemRefreshLock,
-                            onNavigateHyperLab = onNavigateHyperLab,
-                            onUiSfx = onPlayUiSfx,
-                            modifier = Modifier.fillMaxWidth().height(320.dp)
-                        )
-                        XGamePerformanceLeftPanel(
-                            settings = settings,
-                            telemetry = telemetry,
-                            performanceStatus = performanceStatus,
-                            pulseAlphaProvider = pulseAlphaProvider,
-                            compactHeight = false,
-                            auraAccent = auraAccent,
-                            telemetryHistory = telemetryHistory,
-                            animateVisuals = animateVisuals,
-                            remainingTurboSeconds = remainingTurboSeconds,
-                            onUiSfx = onPlayUiSfx,
-                            onSelectCpuMode = onSelectCpuMode,
-                            onRunPingTest = onRunPingTest,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        XGameControlsRightPanel(
-                            settings = settings,
-                            autoBrightness = autoBrightness,
-                            autoRotate = autoRotate,
-                            pulseAlphaProvider = pulseAlphaProvider,
-                            onCycleFrameRate = onCycleFrameRate,
-                            onToggleTurboX = onToggleTurboX,
-                            onToggleGpuBoost = onToggleGpuBoost,
-                            onCycleCrosshair = onCycleCrosshair,
-                            onToggleDnd = onToggleDnd,
-                            onToggleNoNotif = onToggleNoNotif,
-                            onCycleEqPreset = onCycleEqPreset,
-                            onCycleScreenColor = onCycleScreenColor,
-                            onToggleAutoRotate = onToggleAutoRotate,
-                            onToggleAutoBrightness = onToggleAutoBrightness,
-                            onToggleActiveInfo = onToggleActiveInfo,
-                            onClearCache = onClearCache,
-                            scrollableGrid = false,
-                            auraAccent = auraAccent,
-                            onApplyPreset = onApplyXSpacePreset,
-                            onUiSfx = onPlayUiSfx,
-                            modifier = Modifier.fillMaxWidth()
-                        )
+                        XSpaceCockpitTab.CONTROLS -> {
+                            XSpaceControlsTabPanel(
+                                brightnessFraction = brightnessFraction,
+                                volumeFraction = volumeFraction,
+                                onBrightnessChange = onBrightnessChange,
+                                onVolumeChange = onVolumeChange,
+                                onNavigateAddApps = {
+                                    onPlayUiSfx(false)
+                                    onNavigateAddApps()
+                                },
+                                onNavigatePermissions = {
+                                    onPlayUiSfx(false)
+                                    onNavigatePermissions()
+                                },
+                                onNavigateSettings = {
+                                    onPlayUiSfx(false)
+                                    onNavigateSettings()
+                                },
+                                onOpenTour = {
+                                    onPlayUiSfx(false)
+                                    showTourDialog = true
+                                },
+                                onOpenControlCenter = {
+                                    onPlayUiSfx(true)
+                                    selectedCategory = ControlCenterCategory.ALL
+                                    isControlCenterOpen = true
+                                }
+                            )
+                        }
                     }
                 }
 
-                XGameBottomCommandBar(
-                    totalBoostCount = settings.totalBoostCount,
-                    brightnessFraction = brightnessFraction,
-                    volumeFraction = volumeFraction,
-                    isOverlayServiceRunning = isOverlayServiceRunning,
-                    compact = !isLandscape,
-                    compactHeight = compactHeight,
-                    onBrightnessChange = onBrightnessChange,
-                    onVolumeChange = onVolumeChange,
-                    onBoostRam = onBoostRam,
-                    onToggleOverlayService = onToggleOverlayService,
-                    onOpenInAppOverlay = onOpenInAppOverlay,
-                    onOpenProStudio = onOpenProStudio,
-                    auraAccent = auraAccent,
-                    pingMs = telemetry.pingMs,
-                    networkType = telemetry.networkType,
-                    onRunPingTest = onRunPingTest,
-                    onNavigateHyperLab = onNavigateHyperLab,
-                    onUiSfx = onPlayUiSfx
+                // Bottom Deck: Game Title + Skewed LAUNCH + Control Center + PERFORM | 3 Telemetry Cards
+                XSpaceBottomTelemetryDeck(
+                    selectedGame = selectedGame,
+                    performPercent = performPercent,
+                    remainingTurboSeconds = remainingTurboSeconds,
+                    telemetry = telemetry,
+                    telemetryHistory = telemetryHistory,
+                    onLaunchClick = {
+                        onPlayUiSfx(true)
+                        onBoostAndLaunch()
+                    },
+                    onOpenControlCenter = {
+                        onPlayUiSfx(true)
+                        selectedCategory = ControlCenterCategory.ALL
+                        isControlCenterOpen = true
+                    },
+                    onRunPingTest = {
+                        onPlayUiSfx(false)
+                        onRunPingTest()
+                    }
                 )
             }
+        }
 
-            AnimatedVisibility(
-                visible = statusMessage != null,
-                enter = slideInVertically(
-                    initialOffsetY = { -it },
-                    animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow)
-                ) + fadeIn(tween(180)),
-                exit = slideOutVertically(targetOffsetY = { -it }, animationSpec = tween(160)) + fadeOut(tween(150)),
-                modifier = Modifier.align(Alignment.TopCenter).padding(top = 46.dp)
-            ) {
-                if (statusMessage != null) {
-                    val toastShape = CutCornerShape(topStart = 8.dp, bottomEnd = 8.dp)
-                    Surface(
-                        color = XGameGraphiteElevated.copy(alpha = 0.96f),
-                        shape = toastShape,
-                        shadowElevation = 8.dp,
-                        modifier = Modifier.border(1.dp, auraAccent, toastShape)
-                    ) {
-                        Text(
-                            text = statusMessage,
-                            style = MaterialTheme.typography.bodySmall.copy(
-                                fontFamily = RajdhaniFontFamily,
-                                fontWeight = FontWeight.Bold
-                            ),
-                            color = TextPrimary,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
-                        )
-                    }
+        // Slide-up Categorized Control Center Sheet (Screenshot 2!)
+        XSpaceControlCenterOverlay(
+            visible = isControlCenterOpen,
+            selectedCategory = selectedCategory,
+            onSelectCategory = { cat ->
+                onPlayUiSfx(false)
+                selectedCategory = cat
+            },
+            settings = settings,
+            telemetry = telemetry,
+            hyperPerfState = hyperPerfState,
+            autoBrightness = autoBrightness,
+            autoRotate = autoRotate,
+            isOverlayServiceRunning = isOverlayServiceRunning,
+            onDismiss = {
+                onPlayUiSfx(false)
+                isControlCenterOpen = false
+            },
+            onToggleTurboX = {
+                onPlayUiSfx(true)
+                onToggleTurboX()
+            },
+            onToggleGpuBoost = {
+                onPlayUiSfx(true)
+                onToggleGpuBoost()
+            },
+            onCycleFrameRate = {
+                onPlayUiSfx(false)
+                onCycleFrameRate()
+            },
+            onToggleSystemRefreshLock = { enabled ->
+                onPlayUiSfx(true)
+                onToggleSystemRefreshLock(enabled)
+            },
+            onBoostRam = {
+                onPlayUiSfx(true)
+                onBoostRam()
+            },
+            onClearCache = {
+                onPlayUiSfx(false)
+                onClearCache()
+            },
+            onToggleOverlayService = {
+                onPlayUiSfx(true)
+                onToggleOverlayService()
+            },
+            onOpenInAppOverlay = {
+                onPlayUiSfx(false)
+                onOpenInAppOverlay()
+            },
+            onCycleCrosshair = {
+                onPlayUiSfx(false)
+                onCycleCrosshair()
+            },
+            onCycleScreenColor = {
+                onPlayUiSfx(false)
+                onCycleScreenColor()
+            },
+            onToggleActiveInfo = {
+                onPlayUiSfx(false)
+                onToggleActiveInfo()
+            },
+            onRunPingTest = {
+                onPlayUiSfx(false)
+                onRunPingTest()
+            },
+            onOpenProStudio = onOpenProStudio,
+            onNavigateHyperLab = onNavigateHyperLab,
+            onCycleEqPreset = {
+                onPlayUiSfx(false)
+                onCycleEqPreset()
+            },
+            onToggleXSpaceUiSound = {
+                onPlayUiSfx(false)
+                onToggleXSpaceUiSound()
+            },
+            onToggleDnd = {
+                onPlayUiSfx(false)
+                onToggleDnd()
+            },
+            onToggleNoNotif = {
+                onPlayUiSfx(false)
+                onToggleNoNotif()
+            },
+            onToggleAutoBrightness = {
+                onPlayUiSfx(false)
+                onToggleAutoBrightness()
+            },
+            onToggleAutoRotate = {
+                onPlayUiSfx(false)
+                onToggleAutoRotate()
+            }
+        )
+
+        // Status toast matching cockpit flame styling
+        AnimatedVisibility(
+            visible = statusMessage != null,
+            enter = slideInVertically(
+                initialOffsetY = { -it },
+                animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow)
+            ) + fadeIn(tween(180)),
+            exit = slideOutVertically(targetOffsetY = { -it }, animationSpec = tween(160)) + fadeOut(tween(150)),
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(top = 56.dp)
+        ) {
+            if (statusMessage != null) {
+                val toastShape = CutCornerShape(topStart = 8.dp, bottomEnd = 8.dp)
+                Surface(
+                    color = CockpitSurfaceElevated.copy(alpha = 0.96f),
+                    shape = toastShape,
+                    shadowElevation = 10.dp,
+                    modifier = Modifier.border(1.dp, CockpitFlame, toastShape)
+                ) {
+                    Text(
+                        text = statusMessage,
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontFamily = RajdhaniFontFamily,
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = CockpitText,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                    )
                 }
             }
+        }
 
-            if (showTourDialog) {
-                XSpaceTourDialog(
-                    language = settings.tutorialLanguage,
-                    onSelectLanguage = onSelectTutorialLanguage,
-                    onComplete = {
-                        showTourDialog = false
-                        onCompleteXSpaceTour()
-                    }
-                )
-            }
+        if (showTourDialog) {
+            XSpaceTourDialog(
+                language = settings.tutorialLanguage,
+                onSelectLanguage = onSelectTutorialLanguage,
+                onComplete = {
+                    showTourDialog = false
+                    onCompleteXSpaceTour()
+                }
+            )
         }
     }
 }

@@ -2,18 +2,24 @@ package com.example.ui.screens
 
 import android.app.ActivityManager
 import android.content.Context
+import android.graphics.Matrix
+import android.graphics.SurfaceTexture
+import android.media.AudioAttributes
+import android.media.MediaPlayer
+import android.net.Uri
 import android.os.Build
+import android.view.Surface
+import android.view.TextureView
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -25,7 +31,6 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
@@ -38,24 +43,21 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
@@ -64,30 +66,31 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.example.R
+import com.example.ads.isRobolectricEnvironment
 import com.example.data.GameTurboSettings
-import com.example.data.XSpaceIntroAudioEngine
-import com.example.ui.components.TurboXLogoMark
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.RajdhaniFontFamily
 import com.example.ui.theme.TextMuted
-import com.example.ui.theme.TextSecondary
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 
 private val GlassObsidian = Color(0xFF040509)
-private val GlassSurfaceTop = Color(0x36FFFFFF)
-private val GlassSurfaceBottom = Color(0x0DFFFFFF)
 private val GlassCrimsonGlow = Color(0xFFFF1744)
-private val GlassBorderBright = Color(0x47FFFFFF)
-private val GlassBorderDim = Color(0x14FFFFFF)
 
 internal const val FLAGSHIP_INTRO_DURATION_MS = 1500
 internal const val FLAGSHIP_INTRO_LITE_DURATION_MS = 340
+private const val VIDEO_FADE_IN_MS = 220
+private const val VIDEO_OUTRO_DISSOLVE_WINDOW_MS = 720L
+private const val VIDEO_SKIP_DISSOLVE_MS = 260
 
 internal data class XSpacePerformanceProfile(
     val particleCount: Int,
@@ -128,10 +131,36 @@ internal fun resolveXSpacePerformanceProfile(
 }
 
 /**
- * A3: Minimal Flagship Glass X-Space Intro (~1.5s).
- * Clean dark frosted-glass emblem, soft ambient aura glow, smooth scale-zoom entry,
- * ultra-lightweight GPU rendering (zero shaders / zero heavy particle loops).
+ * Computes a CENTER_CROP matrix so the 16:9 intro video fills any landscape or
+ * mid-rotation viewport edge-to-edge without black letterbox bars or distortion.
  */
+private fun applyCenterCropTransform(
+    textureView: TextureView,
+    videoWidth: Int,
+    videoHeight: Int
+) {
+    val viewWidth = textureView.width.toFloat()
+    val viewHeight = textureView.height.toFloat()
+    if (viewWidth <= 0f || viewHeight <= 0f || videoWidth <= 0 || videoHeight <= 0) return
+
+    val videoAspect = videoWidth.toFloat() / videoHeight.toFloat()
+    val viewAspect = viewWidth / viewHeight
+
+    val scaleX: Float
+    val scaleY: Float
+    if (videoAspect > viewAspect) {
+        scaleX = videoAspect / viewAspect
+        scaleY = 1f
+    } else {
+        scaleX = 1f
+        scaleY = viewAspect / videoAspect
+    }
+
+    val matrix = Matrix()
+    matrix.setScale(scaleX, scaleY, viewWidth * 0.5f, viewHeight * 0.5f)
+    textureView.setTransform(matrix)
+}
+
 @Composable
 fun XSpaceBlackHoleIntroScreen(
     settings: GameTurboSettings,
@@ -143,64 +172,184 @@ fun XSpaceBlackHoleIntroScreen(
     val scope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
     val haptics = LocalHapticFeedback.current
+    val currentOnFinished by rememberUpdatedState(onFinished)
 
-    val profile = remember(settings.lowRamOverlayMode, settings.openingAnimation) {
-        resolveXSpacePerformanceProfile(context, settings)
-    }
-    val audioEngine = remember(context) { XSpaceIntroAudioEngine(context) }
+    val useFallbackMode = remember { isRobolectricEnvironment() }
 
-    var savedProgress by rememberSaveable { mutableFloatStateOf(0f) }
-    val introProgress = remember { Animatable(savedProgress.coerceIn(0f, 1f)) }
+    var localMuted by rememberSaveable { mutableStateOf(!settings.xSpaceIntroSoundEnabled) }
     var transitionDispatched by rememberSaveable { mutableStateOf(false) }
-    var readyHapticSent by remember { mutableStateOf(false) }
+    var isExiting by remember { mutableStateOf(false) }
+    var savedPositionMs by rememberSaveable { mutableIntStateOf(0) }
+    var playbackProgress by remember { mutableFloatStateOf(0f) }
     var isLifecycleResumed by remember {
         mutableStateOf(lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED))
     }
-    var localMuted by rememberSaveable { mutableStateOf(!settings.xSpaceIntroSoundEnabled) }
+    var mediaErrorOccurred by remember { mutableStateOf(false) }
+    var isPrepared by remember { mutableStateOf(false) }
+    var firstFrameRendered by remember { mutableStateOf(false) }
+    var videoWidth by remember { mutableIntStateOf(1280) }
+    var videoHeight by remember { mutableIntStateOf(720) }
 
-    val statusText by remember {
-        derivedStateOf {
-            val p = introProgress.value
-            when {
-                p < 0.48f -> "INITIALIZING X-SPACE"
-                p < 0.84f -> "CALIBRATING ENGINE"
-                else -> "READY TO LAUNCH"
+    val videoAlpha = remember { Animatable(0f) }
+    val exitOverlayAlpha = remember { Animatable(0f) }
+    val videoZoomScale = remember { Animatable(1f) }
+
+    var mediaPlayerRef by remember { mutableStateOf<MediaPlayer?>(null) }
+    var surfaceRef by remember { mutableStateOf<Surface?>(null) }
+    var textureViewRef by remember { mutableStateOf<TextureView?>(null) }
+
+    fun releasePlayerSafely() {
+        val player = mediaPlayerRef
+        mediaPlayerRef = null
+        isPrepared = false
+        if (player != null) {
+            runCatching {
+                if (player.isPlaying) player.stop()
+            }
+            runCatching { player.reset() }
+            runCatching { player.release() }
+        }
+        val surface = surfaceRef
+        surfaceRef = null
+        runCatching { surface?.release() }
+    }
+
+    fun applyVolume(volume: Float) {
+        val player = mediaPlayerRef ?: return
+        val v = if (localMuted) 0f else volume.coerceIn(0f, 1f)
+        runCatching { player.setVolume(v, v) }
+    }
+
+    fun triggerSmoothExit(durationMs: Int) {
+        if (transitionDispatched || isExiting) return
+        isExiting = true
+        scope.launch {
+            runCatching { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
+            val startVol = if (localMuted) 0f else 1f
+            launch {
+                exitOverlayAlpha.animateTo(
+                    targetValue = 1f,
+                    animationSpec = tween(durationMillis = durationMs, easing = FastOutSlowInEasing)
+                )
+            }
+            launch {
+                videoZoomScale.animateTo(
+                    targetValue = 1.06f,
+                    animationSpec = tween(durationMillis = durationMs, easing = FastOutSlowInEasing)
+                )
+            }
+            if (startVol > 0f && mediaPlayerRef != null) {
+                val steps = 8
+                val stepDelay = (durationMs / steps).coerceAtLeast(16).toLong()
+                for (i in 1..steps) {
+                    applyVolume(1f - (i.toFloat() / steps.toFloat()))
+                    delay(stepDelay)
+                }
+            } else {
+                delay(durationMs.toLong())
+            }
+            if (!transitionDispatched) {
+                transitionDispatched = true
+                releasePlayerSafely()
+                currentOnFinished()
             }
         }
     }
 
-    fun completeIntro() {
-        if (transitionDispatched) return
-        transitionDispatched = true
-        savedProgress = 1f
-        audioEngine.release()
-        onFinished()
-    }
-
     BackHandler(enabled = !transitionDispatched) {
-        completeIntro()
+        triggerSmoothExit(VIDEO_SKIP_DISSOLVE_MS)
     }
 
+    // Sync external mute setting changes live.
     LaunchedEffect(settings.xSpaceIntroSoundEnabled) {
         val nextMuted = !settings.xSpaceIntroSoundEnabled
         localMuted = nextMuted
-        audioEngine.setMuted(nextMuted, scope, introProgress.value)
+        val player = mediaPlayerRef
+        if (player != null && isPrepared) {
+            runCatching {
+                val v = if (nextMuted) 0f else 1f
+                player.setVolume(v, v)
+            }
+        }
     }
 
+    // Fallback when running under Robolectric or if MediaPlayer encounters a codec error.
+    LaunchedEffect(useFallbackMode, mediaErrorOccurred, transitionDispatched) {
+        if ((!useFallbackMode && !mediaErrorOccurred) || transitionDispatched) return@LaunchedEffect
+        delay(FLAGSHIP_INTRO_LITE_DURATION_MS.toLong())
+        triggerSmoothExit(VIDEO_SKIP_DISSOLVE_MS)
+    }
+
+    // Safety guard so a stalled hardware decoder can never trap the user.
+    LaunchedEffect(isPrepared, mediaErrorOccurred, useFallbackMode, transitionDispatched) {
+        if (useFallbackMode || mediaErrorOccurred || isPrepared || transitionDispatched) return@LaunchedEffect
+        delay(3_500L)
+        if (!isPrepared && !transitionDispatched) {
+            mediaErrorOccurred = true
+        }
+    }
+
+    // Reveal the video smoothly as soon as the first frame renders.
+    LaunchedEffect(firstFrameRendered, isPrepared) {
+        if (isPrepared && firstFrameRendered) {
+            videoAlpha.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = VIDEO_FADE_IN_MS, easing = FastOutSlowInEasing)
+            )
+        }
+    }
+
+    // Poll playback progress for the bottom hairline and start the seamless outro dissolve
+    // right as the "Turbo X Game Space" title flash concludes.
+    LaunchedEffect(isPrepared, isLifecycleResumed, isExiting, transitionDispatched) {
+        if (!isPrepared || !isLifecycleResumed || isExiting || transitionDispatched) return@LaunchedEffect
+        while (isActive && !isExiting && !transitionDispatched) {
+            val player = mediaPlayerRef ?: break
+            val duration = runCatching { player.duration }.getOrDefault(0)
+            val position = runCatching { player.currentPosition }.getOrDefault(0)
+            if (duration > 0) {
+                savedPositionMs = position
+                playbackProgress = (position.toFloat() / duration.toFloat()).coerceIn(0f, 1f)
+                val remainingMs = (duration - position).toLong()
+                if (remainingMs in 0L..VIDEO_OUTRO_DISSOLVE_WINDOW_MS) {
+                    val dissolveDuration = remainingMs.toInt().coerceIn(320, VIDEO_OUTRO_DISSOLVE_WINDOW_MS.toInt())
+                    triggerSmoothExit(dissolveDuration)
+                    break
+                }
+            }
+            delay(40L)
+        }
+    }
+
+    // Lifecycle pause/resume/release management.
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_RESUME -> {
                     isLifecycleResumed = true
-                    audioEngine.resume(scope, introProgress.value)
+                    val player = mediaPlayerRef
+                    if (player != null && isPrepared && !isExiting && !transitionDispatched) {
+                        runCatching {
+                            if (!player.isPlaying) {
+                                player.start()
+                            }
+                        }
+                    }
                 }
                 Lifecycle.Event.ON_PAUSE -> {
                     isLifecycleResumed = false
-                    savedProgress = introProgress.value
-                    audioEngine.pause()
+                    val player = mediaPlayerRef
+                    if (player != null && isPrepared) {
+                        runCatching {
+                            if (player.isPlaying) {
+                                savedPositionMs = player.currentPosition
+                                player.pause()
+                            }
+                        }
+                    }
                 }
                 Lifecycle.Event.ON_DESTROY -> {
-                    audioEngine.release()
+                    releasePlayerSafely()
                 }
                 else -> Unit
             }
@@ -208,33 +357,97 @@ fun XSpaceBlackHoleIntroScreen(
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
-            audioEngine.release()
+            releasePlayerSafely()
         }
     }
 
-    LaunchedEffect(isLifecycleResumed, profile.useSimplifiedFallback, transitionDispatched) {
-        if (!isLifecycleResumed || transitionDispatched) return@LaunchedEffect
-        val totalMs = if (profile.useSimplifiedFallback) {
-            FLAGSHIP_INTRO_LITE_DURATION_MS
-        } else {
-            FLAGSHIP_INTRO_DURATION_MS
+    // Re-apply center-crop matrix whenever video dimensions or view updates.
+    LaunchedEffect(videoWidth, videoHeight, textureViewRef) {
+        textureViewRef?.let { tv ->
+            applyCenterCropTransform(tv, videoWidth, videoHeight)
         }
-        if (!profile.useSimplifiedFallback) {
-            audioEngine.start(scope, localMuted, introProgress.value)
-        }
-        val remainingFraction = (1f - introProgress.value).coerceIn(0f, 1f)
-        val duration = (totalMs * remainingFraction).toInt().coerceAtLeast(80)
-        introProgress.animateTo(
-            targetValue = 1f,
-            animationSpec = tween(durationMillis = duration, easing = LinearEasing)
-        )
-        completeIntro()
     }
 
-    LaunchedEffect(statusText, profile.useSimplifiedFallback) {
-        if (!profile.useSimplifiedFallback && !readyHapticSent && statusText == "READY TO LAUNCH") {
-            readyHapticSent = true
-            runCatching { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
+    fun startVideoOnSurface(surfaceTexture: SurfaceTexture, width: Int, height: Int) {
+        if (transitionDispatched || mediaPlayerRef != null || useFallbackMode) return
+        val surface = Surface(surfaceTexture)
+        surfaceRef = surface
+        val player = MediaPlayer()
+        mediaPlayerRef = player
+
+        runCatching {
+            player.setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_GAME)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_MOVIE)
+                    .build()
+            )
+            val videoUri = Uri.parse("android.resource://${context.packageName}/${R.raw.xspace_intro}")
+            player.setDataSource(context, videoUri)
+            player.setSurface(surface)
+            player.isLooping = false
+            player.setVideoScalingMode(MediaPlayer.VIDEO_SCALING_MODE_SCALE_TO_FIT_WITH_CROPPING)
+            val vol = if (localMuted) 0f else 1f
+            player.setVolume(vol, vol)
+
+            player.setOnVideoSizeChangedListener { _, vw, vh ->
+                if (vw > 0 && vh > 0) {
+                    videoWidth = vw
+                    videoHeight = vh
+                    textureViewRef?.post {
+                        textureViewRef?.let { tv -> applyCenterCropTransform(tv, vw, vh) }
+                    }
+                }
+            }
+
+            player.setOnInfoListener { _, what, _ ->
+                if (what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) {
+                    firstFrameRendered = true
+                }
+                false
+            }
+
+            player.setOnPreparedListener { mp ->
+                if (transitionDispatched) {
+                    releasePlayerSafely()
+                    return@setOnPreparedListener
+                }
+                isPrepared = true
+                if (mp.videoWidth > 0 && mp.videoHeight > 0) {
+                    videoWidth = mp.videoWidth
+                    videoHeight = mp.videoHeight
+                    textureViewRef?.let { tv -> applyCenterCropTransform(tv, mp.videoWidth, mp.videoHeight) }
+                }
+                val v = if (localMuted) 0f else 1f
+                runCatching { mp.setVolume(v, v) }
+                if (savedPositionMs in 1 until (mp.duration - 400).coerceAtLeast(1)) {
+                    runCatching { mp.seekTo(savedPositionMs) }
+                }
+                if (isLifecycleResumed) {
+                    runCatching { mp.start() }
+                }
+                // Ensure reveal triggers even on decoders that skip MEDIA_INFO_VIDEO_RENDERING_START.
+                scope.launch {
+                    delay(120L)
+                    if (!firstFrameRendered) firstFrameRendered = true
+                }
+            }
+
+            player.setOnCompletionListener {
+                playbackProgress = 1f
+                triggerSmoothExit(380)
+            }
+
+            player.setOnErrorListener { _, _, _ ->
+                mediaErrorOccurred = true
+                releasePlayerSafely()
+                true
+            }
+
+            player.prepareAsync()
+        }.onFailure {
+            mediaErrorOccurred = true
+            releasePlayerSafely()
         }
     }
 
@@ -242,174 +455,97 @@ fun XSpaceBlackHoleIntroScreen(
         modifier = modifier
             .testTag("xspace_black_hole_intro_root")
             .fillMaxSize()
-            .background(GlassObsidian)
-            .drawWithCache {
-                val center = Offset(size.width * 0.5f, size.height * 0.48f)
-                val maxR = maxOf(size.width, size.height) * 0.62f
-                val bgBrush = Brush.verticalGradient(
-                    colors = listOf(Color(0xFF060912), GlassObsidian, Color(0xFF05060C))
-                )
-                val crimsonAura = Brush.radialGradient(
-                    colors = listOf(GlassCrimsonGlow.copy(alpha = 0.22f), Color.Transparent),
-                    center = Offset(center.x - size.width * 0.08f, center.y - size.height * 0.04f),
-                    radius = (maxR * 0.72f).coerceAtLeast(1f)
-                )
-                val cyanAura = Brush.radialGradient(
-                    colors = listOf(ElectricCyan.copy(alpha = 0.16f), Color.Transparent),
-                    center = Offset(center.x + size.width * 0.10f, center.y + size.height * 0.06f),
-                    radius = (maxR * 0.68f).coerceAtLeast(1f)
-                )
-                onDrawBehind {
-                    drawRect(brush = bgBrush)
-                    drawRect(brush = crimsonAura)
-                    drawRect(brush = cyanAura)
-                }
-            }
-            .windowInsetsPadding(WindowInsets.safeDrawing)
+            .background(Color.Black)
     ) {
-        // Minimal frosted-glass emblem pedestal with precision sweep ring
-        Box(
-            modifier = Modifier
-                .align(Alignment.Center)
-                .graphicsLayer {
-                    val p = introProgress.value
-                    val enterAlpha = (p / 0.24f).coerceIn(0f, 1f)
-                    val exitFade = if (p > 0.86f) ((1f - p) / 0.14f).coerceIn(0f, 1f) else 1f
-                    alpha = enterAlpha * exitFade
-                    val scale = when {
-                        p < 0.35f -> 0.88f + (p / 0.35f) * 0.12f
-                        p > 0.82f -> 1f + ((p - 0.82f) / 0.18f) * 0.08f
-                        else -> 1f
+        if (!useFallbackMode && !mediaErrorOccurred) {
+            AndroidView(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        alpha = videoAlpha.value
+                        scaleX = videoZoomScale.value
+                        scaleY = videoZoomScale.value
+                    },
+                factory = { ctx ->
+                    TextureView(ctx).apply {
+                        isOpaque = true
+                        textureViewRef = this
+                        surfaceTextureListener = object : TextureView.SurfaceTextureListener {
+                            override fun onSurfaceTextureAvailable(
+                                surfaceTexture: SurfaceTexture,
+                                width: Int,
+                                height: Int
+                            ) {
+                                applyCenterCropTransform(this@apply, videoWidth, videoHeight)
+                                startVideoOnSurface(surfaceTexture, width, height)
+                            }
+
+                            override fun onSurfaceTextureSizeChanged(
+                                surfaceTexture: SurfaceTexture,
+                                width: Int,
+                                height: Int
+                            ) {
+                                applyCenterCropTransform(this@apply, videoWidth, videoHeight)
+                            }
+
+                            override fun onSurfaceTextureDestroyed(surfaceTexture: SurfaceTexture): Boolean {
+                                releasePlayerSafely()
+                                return true
+                            }
+
+                            override fun onSurfaceTextureUpdated(surfaceTexture: SurfaceTexture) {
+                                if (!firstFrameRendered) {
+                                    firstFrameRendered = true
+                                }
+                            }
+                        }
                     }
-                    scaleX = scale
-                    scaleY = scale
                 },
-            contentAlignment = Alignment.Center
-        ) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(18.dp)
-            ) {
-                Box(
-                    modifier = Modifier.size(164.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    // Outer precision progress sweep ring (GPU redraw only — zero recomposition)
-                    Canvas(modifier = Modifier.fillMaxSize()) {
-                        val strokeW = 2.4.dp.toPx()
-                        val inset = strokeW * 2f
-                        val arcSize = Size(size.width - inset * 2f, size.height - inset * 2f)
-                        val topLeft = Offset(inset, inset)
-                        val p = introProgress.value.coerceIn(0f, 1f)
-
-                        drawCircle(
-                            color = Color.White.copy(alpha = 0.08f),
-                            radius = arcSize.minDimension * 0.5f,
-                            center = center,
-                            style = Stroke(width = 1.dp.toPx())
-                        )
-                        drawArc(
-                            brush = Brush.sweepGradient(
-                                listOf(GlassCrimsonGlow, ElectricCyan, Color.White.copy(alpha = 0.9f), GlassCrimsonGlow)
-                            ),
-                            startAngle = -90f,
-                            sweepAngle = 360f * p,
-                            useCenter = false,
-                            topLeft = topLeft,
-                            size = arcSize,
-                            style = Stroke(width = strokeW, cap = StrokeCap.Round)
-                        )
-                    }
-
-                    // Frosted glass circular pedestal
-                    Box(
-                        modifier = Modifier
-                            .size(124.dp)
-                            .clip(CircleShape)
-                            .background(
-                                Brush.linearGradient(
-                                    colors = listOf(GlassSurfaceTop, GlassSurfaceBottom)
-                                )
-                            )
-                            .border(
-                                width = 1.dp,
-                                brush = Brush.linearGradient(
-                                    colors = listOf(
-                                        GlassBorderBright,
-                                        GlassBorderDim,
-                                        ElectricCyan.copy(alpha = 0.38f)
-                                    )
-                                ),
-                                shape = CircleShape
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        TurboXLogoMark(
-                            accentColor = GlassCrimsonGlow,
-                            modifier = Modifier.size(62.dp)
-                        )
-                    }
+                update = { view ->
+                    textureViewRef = view
+                    applyCenterCropTransform(view, videoWidth, videoHeight)
                 }
-
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Text(
-                        text = "TURBO X",
-                        style = MaterialTheme.typography.headlineLarge.copy(
-                            fontFamily = RajdhaniFontFamily,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 36.sp,
-                            letterSpacing = 6.sp
-                        ),
-                        color = Color.White,
-                        textAlign = TextAlign.Center
-                    )
-                    Text(
-                        text = "X-SPACE PORTAL",
-                        style = MaterialTheme.typography.labelLarge.copy(
-                            fontFamily = RajdhaniFontFamily,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 13.sp,
-                            letterSpacing = 4.sp
-                        ),
-                        color = ElectricCyan.copy(alpha = 0.92f),
-                        textAlign = TextAlign.Center
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = statusText,
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontFamily = RajdhaniFontFamily,
-                            fontWeight = FontWeight.Medium,
-                            fontSize = 11.sp,
-                            letterSpacing = 2.2.sp
-                        ),
-                        color = TextSecondary,
-                        textAlign = TextAlign.Center
-                    )
-                }
-            }
+            )
         }
 
-        // Minimal progress hairline at bottom
+        // Smooth dissolve veil transitioning seamlessly out of the video into X Space.
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    alpha = exitOverlayAlpha.value
+                }
+                .background(
+                    Brush.radialGradient(
+                        colors = listOf(
+                            Color(0xFF0A1424),
+                            GlassObsidian,
+                            GlassObsidian
+                        )
+                    )
+                )
+        )
+
+        // Sleek bottom progress hairline synced directly to video playback.
         Box(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(horizontal = 48.dp, vertical = 28.dp)
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(horizontal = 48.dp, vertical = 14.dp)
                 .fillMaxWidth()
-                .height(2.dp)
-                .clip(RoundedCornerShape(1.dp))
-                .background(Color.White.copy(alpha = 0.10f))
+                .height(2.5.dp)
+                .graphicsLayer {
+                    alpha = (1f - exitOverlayAlpha.value * 1.4f).coerceIn(0f, 1f)
+                }
+                .clip(RoundedCornerShape(2.dp))
+                .background(Color.White.copy(alpha = 0.14f))
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
-                        val p = introProgress.value.coerceIn(0f, 1f)
-                        transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f)
-                        scaleX = p
+                        transformOrigin = TransformOrigin(0f, 0.5f)
+                        scaleX = playbackProgress.coerceIn(0f, 1f)
                     }
                     .background(
                         Brush.horizontalGradient(listOf(GlassCrimsonGlow, ElectricCyan))
@@ -421,7 +557,11 @@ fun XSpaceBlackHoleIntroScreen(
         Row(
             modifier = Modifier
                 .align(Alignment.TopEnd)
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(horizontal = 16.dp, vertical = 10.dp)
+                .graphicsLayer {
+                    alpha = (1f - exitOverlayAlpha.value * 1.8f).coerceIn(0f, 1f)
+                },
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -431,13 +571,13 @@ fun XSpaceBlackHoleIntroScreen(
                     .testTag("xspace_intro_mute_btn")
                     .minimumInteractiveComponentSize()
                     .clip(pillShape)
-                    .background(Color.White.copy(alpha = 0.08f))
-                    .border(1.dp, Color.White.copy(alpha = 0.18f), pillShape)
-                    .clickable {
+                    .background(Color.Black.copy(alpha = 0.45f))
+                    .border(1.dp, Color.White.copy(alpha = 0.24f), pillShape)
+                    .clickable(enabled = !isExiting && !transitionDispatched) {
                         runCatching { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
                         val nextMuted = !localMuted
                         localMuted = nextMuted
-                        audioEngine.setMuted(nextMuted, scope, introProgress.value)
+                        applyVolume(1f)
                         onToggleMute(!nextMuted)
                     }
                     .padding(horizontal = 14.dp, vertical = 10.dp),
@@ -456,11 +596,10 @@ fun XSpaceBlackHoleIntroScreen(
                     .testTag("xspace_intro_skip_btn")
                     .minimumInteractiveComponentSize()
                     .clip(pillShape)
-                    .background(Color.White.copy(alpha = 0.08f))
-                    .border(1.dp, Color.White.copy(alpha = 0.20f), pillShape)
-                    .clickable {
-                        runCatching { haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove) }
-                        completeIntro()
+                    .background(Color.Black.copy(alpha = 0.45f))
+                    .border(1.dp, Color.White.copy(alpha = 0.28f), pillShape)
+                    .clickable(enabled = !isExiting && !transitionDispatched) {
+                        triggerSmoothExit(VIDEO_SKIP_DISSOLVE_MS)
                     }
                     .padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,

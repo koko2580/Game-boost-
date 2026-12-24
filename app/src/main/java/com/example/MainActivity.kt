@@ -146,6 +146,7 @@ import com.example.firebase.signOutGoogleAccount
 import com.example.firebase.toCloudUserSummary
 import com.example.ui.components.CloudMaintenanceOverlay
 import com.example.ui.components.CloudUpdateDialog
+import com.example.ui.screens.AccountOnboardingScreen
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.auth
@@ -327,6 +328,7 @@ class MainActivity : ComponentActivity() {
                     )
                     val sessionMeta by cloudSessionVm.sessionMeta.collectAsStateWithLifecycle()
                     val configStream by cloudSessionVm.configState.collectAsStateWithLifecycle()
+                    val latestTelemetry by rememberUpdatedState(telemetry)
 
                     LaunchedEffect(cloudSessionVm) {
                         cloudSessionVm.startGrantObserver { minutes, reason ->
@@ -336,7 +338,7 @@ class MainActivity : ComponentActivity() {
 
                     LaunchedEffect(cloudSessionVm, isNetworkConnected, isResumed) {
                         if (isNetworkConnected && isResumed) {
-                            cloudSessionVm.syncDeviceProfile(telemetry, force = false)
+                            cloudSessionVm.syncDeviceProfile(latestTelemetry, force = false)
                         }
                     }
 
@@ -354,7 +356,7 @@ class MainActivity : ComponentActivity() {
                     SideEffect {
                         activeCloudState = combinedCloudState
                         activeCloudSyncNow = {
-                            cloudSessionVm.syncDeviceProfile(telemetry, force = true)
+                            cloudSessionVm.syncDeviceProfile(latestTelemetry, force = true)
                         }
                         activeDismissAnnouncement = { version ->
                             cloudSessionVm.dismissAnnouncement(version)
@@ -530,16 +532,21 @@ class MainActivity : ComponentActivity() {
                 pendingRoute
             ) {
                 if (!isResumed || !prefsLoaded || (showSplash && pendingRoute == null)) return@LaunchedEffect
+                val isXSpaceRoute = isOverlayOpen ||
+                    currentRoute == ROUTE_X_SPACE_INTRO ||
+                    currentRoute == ROUTE_X_GAME_SPACE
                 val targetOrientation = when {
+                    isXSpaceRoute -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
                     settings.rotationLock -> ActivityInfo.SCREEN_ORIENTATION_LOCKED
-                    isOverlayOpen || currentRoute == ROUTE_X_GAME_SPACE -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
                     else -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
                 }
                 if (requestedOrientation != targetOrientation) {
-                    delay(180L)
-                    withFrameNanos { }
-                    if (!isRobolectricEnv) {
-                        awaitMainLooperIdle()
+                    if (!isXSpaceRoute) {
+                        delay(180L)
+                        withFrameNanos { }
+                        if (!isRobolectricEnv) {
+                            awaitMainLooperIdle()
+                        }
                     }
                     if (isFinishing || isDestroyed || !isResumed || !window.decorView.isAttachedToWindow) return@LaunchedEffect
                     if (requestedOrientation != targetOrientation) {
@@ -839,6 +846,8 @@ class MainActivity : ComponentActivity() {
                                         viewModel.runOneTapBooster()
                                     }
                                     "mission_xspace" -> {
+                                        lastOrientationChangeElapsedMs = SystemClock.elapsedRealtime()
+                                        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
                                         if (viewModel.shouldPlayXSpaceIntro()) {
                                             navController.navigate(ROUTE_X_SPACE_INTRO) { launchSingleTop = true }
                                         } else {
@@ -855,6 +864,7 @@ class MainActivity : ComponentActivity() {
                                 showSplash = showSplash,
                                 prefsLoaded = prefsLoaded,
                                 hasCompletedPermissionSetup = settings.hasCompletedPermissionSetup,
+                                hasCompletedAccountOnboarding = settings.hasCompletedAccountOnboarding || activeCloudState.signedIn,
                                 isNetworkConnected = isNetworkConnected,
                                 launchingGameName = launchingGameName,
                                 pendingRoute = pendingRoute,
@@ -896,6 +906,8 @@ class MainActivity : ComponentActivity() {
                                 onDismissStatus = viewModel::clearStatus,
                                 onNavigateXGameSpace = {
                                     if (currentRoute == ROUTE_LAUNCHER) {
+                                        lastOrientationChangeElapsedMs = SystemClock.elapsedRealtime()
+                                        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
                                         if (viewModel.shouldPlayXSpaceIntro()) {
                                             navController.navigate(ROUTE_X_SPACE_INTRO) { launchSingleTop = true }
                                         } else {
@@ -951,8 +963,8 @@ class MainActivity : ComponentActivity() {
 
                         composable(
                             route = ROUTE_X_SPACE_INTRO,
-                            enterTransition = { fadeIn(tween(200)) },
-                            exitTransition = { ExitTransition.None }
+                            enterTransition = { fadeIn(tween(240)) },
+                            exitTransition = { fadeOut(tween(520)) }
                         ) {
                             XSpaceBlackHoleIntroScreen(
                                 settings = settings,
@@ -988,9 +1000,13 @@ class MainActivity : ComponentActivity() {
                                 onActivate = {
                                     viewModel.activateSuperHighPerformance(this@MainActivity)
                                 },
+                                onActivateAndLaunch = {
+                                    viewModel.activateAndLaunchSuperPerfGame(this@MainActivity)
+                                },
                                 onDeactivate = {
                                     viewModel.deactivateSuperHighPerformance(activity = this@MainActivity)
                                 },
+                                onSelectPreset = viewModel::selectSuperPerfPreset,
                                 onToggleAutoStart = viewModel::toggleSuperPerfAutoStart,
                                 onViewWarningInfo = {
                                     viewModel.openSuperPerfWarningDialog(activateOnConfirm = false)
@@ -1007,8 +1023,13 @@ class MainActivity : ComponentActivity() {
 
                         composable(
                             route = ROUTE_X_GAME_SPACE,
-                            enterTransition = { fadeIn(tween(180)) },
-                            exitTransition = { fadeOut(tween(160)) }
+                            enterTransition = {
+                                fadeIn(tween(620)) + scaleIn(
+                                    initialScale = 0.96f,
+                                    animationSpec = tween(620)
+                                )
+                            },
+                            exitTransition = { fadeOut(tween(220)) }
                         ) {
                             val hyperPerfState by viewModel.hyperPerfState.collectAsStateWithLifecycle()
                             LaunchedEffect(Unit) {
@@ -1760,6 +1781,17 @@ class MainActivity : ComponentActivity() {
                                         onCompleteOnboarding = viewModel::completePermissionSetup
                                     )
                                 },
+                                accountOnboardingContent = {
+                                    BackHandler(enabled = true) {
+                                        viewModel.completeAccountOnboarding()
+                                    }
+                                    AccountOnboardingScreen(
+                                        cloudState = activeCloudState,
+                                        onSignInClick = triggerCloudSignIn,
+                                        onContinueClick = viewModel::completeAccountOnboarding,
+                                        onSkipClick = viewModel::completeAccountOnboarding
+                                    )
+                                },
                                 networkGateContent = {
                                     NetworkGateOverlay(
                                         onOpenNetworkSettings = viewModel::openNetworkSettings,
@@ -1825,28 +1857,41 @@ internal fun TurboXRootFrame(
     showSplash: Boolean,
     prefsLoaded: Boolean,
     hasCompletedPermissionSetup: Boolean,
+    hasCompletedAccountOnboarding: Boolean = true,
     isNetworkConnected: Boolean,
     launchingGameName: String?,
     pendingRoute: String?,
     navHostContent: @Composable () -> Unit,
     onboardingContent: @Composable () -> Unit,
+    accountOnboardingContent: @Composable () -> Unit = {},
     networkGateContent: @Composable () -> Unit,
     splashContent: @Composable () -> Unit
 ) {
     Box(modifier = Modifier.fillMaxSize()) {
         val needsPermissionOnboarding = prefsLoaded && !hasCompletedPermissionSetup && pendingRoute == null
-        val canRenderNavHost = (!showSplash && !needsPermissionOnboarding) || launchingGameName != null || pendingRoute != null
+        val needsAccountOnboarding = prefsLoaded && hasCompletedPermissionSetup && !hasCompletedAccountOnboarding && pendingRoute == null
+        val canRenderNavHost = (!showSplash && !needsPermissionOnboarding && !needsAccountOnboarding) ||
+            launchingGameName != null || pendingRoute != null
         if (canRenderNavHost) {
             navHostContent()
         }
 
         // First-Launch Required Permissions Onboarding Screen
         AnimatedVisibility(
-            visible = prefsLoaded && !hasCompletedPermissionSetup && pendingRoute == null,
+            visible = needsPermissionOnboarding,
             enter = fadeIn(tween(220)),
             exit = fadeOut(tween(220))
         ) {
             onboardingContent()
+        }
+
+        // Step 2: Account Sign-In Onboarding Screen (immediately after Permissions)
+        AnimatedVisibility(
+            visible = needsAccountOnboarding,
+            enter = fadeIn(tween(220)),
+            exit = fadeOut(tween(220))
+        ) {
+            accountOnboardingContent()
         }
 
         // Mandatory Online Gate (blocks app usage completely when offline)

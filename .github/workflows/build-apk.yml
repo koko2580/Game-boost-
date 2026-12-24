@@ -99,20 +99,75 @@ jobs:
       - name: Prepare & Verify Firebase Config
         env:
           SECRET_GOOGLE_SERVICES_B64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+          SECRET_GOOGLE_SERVICES_RAW: ${{ secrets.GOOGLE_SERVICES_JSON }}
         run: |
-          if [ ! -f app/google-services.json ] && [ -n "$SECRET_GOOGLE_SERVICES_B64" ]; then
-            printf '%s' "$SECRET_GOOGLE_SERVICES_B64" | tr -d '\r\n ' | base64 -d > app/google-services.json
-          fi
           python3 - <<'PY'
-          import json, os, sys, xml.etree.ElementTree as ET
+          import base64, json, os, re, sys, xml.etree.ElementTree as ET
 
           gs_path = "app/google-services.json"
-          if not os.path.isfile(gs_path):
-              print("::error::Missing app/google-services.json (commit it or add GOOGLE_SERVICES_JSON_BASE64 secret).")
+          xml_path = "app/src/main/res/values/firebase_applet_config.xml"
+          default_db_id = "ai-studio-android-turbogam-f7584a26-37d4-4cb3-89c7-56ad1b991db4"
+
+          has_file = os.path.isfile(gs_path) and os.path.getsize(gs_path) > 0
+          raw_secret = (os.environ.get("SECRET_GOOGLE_SERVICES_RAW") or "").strip()
+          b64_secret = (os.environ.get("SECRET_GOOGLE_SERVICES_B64") or "").strip()
+
+          def decode_secret(value: str) -> str:
+              cleaned = value.strip()
+              if cleaned.startswith("{"):
+                  return cleaned
+              compact = re.sub(r"\s+", "", cleaned)
+              compact += "=" * (-len(compact) % 4)
+              return base64.b64decode(compact).decode("utf-8")
+
+          if not has_file:
+              decoded = None
+              source = None
+              if b64_secret:
+                  try:
+                      decoded = decode_secret(b64_secret)
+                      source = "GOOGLE_SERVICES_JSON_BASE64"
+                  except Exception as exc:
+                      print(f"::error::Failed to decode GOOGLE_SERVICES_JSON_BASE64: {exc}")
+                      sys.exit(1)
+              elif raw_secret:
+                  try:
+                      decoded = decode_secret(raw_secret)
+                      source = "GOOGLE_SERVICES_JSON"
+                  except Exception as exc:
+                      print(f"::error::Failed to parse GOOGLE_SERVICES_JSON: {exc}")
+                      sys.exit(1)
+
+              if decoded:
+                  os.makedirs(os.path.dirname(gs_path), exist_ok=True)
+                  with open(gs_path, "w", encoding="utf-8") as f:
+                      f.write(decoded)
+                  print(f"Restored {gs_path} from GitHub Secret {source}.")
+                  has_file = True
+
+          if not has_file:
+              msg = (
+                  "Missing app/google-services.json in repo and no valid secret set. "
+                  "Either commit/upload app/google-services.json to GitHub, or add "
+                  "GitHub Secret GOOGLE_SERVICES_JSON_BASE64 (or GOOGLE_SERVICES_JSON)."
+              )
+              print(f"::error::{msg}")
+              step_summary = os.environ.get("GITHUB_STEP_SUMMARY")
+              if step_summary:
+                  with open(step_summary, "a", encoding="utf-8") as out:
+                      out.write("### Missing Firebase Config\n\n")
+                      out.write(f"- `app/google-services.json` present: `{os.path.isfile(gs_path)}`\n")
+                      out.write(f"- `GOOGLE_SERVICES_JSON_BASE64` set: `{bool(b64_secret)}`\n")
+                      out.write(f"- `GOOGLE_SERVICES_JSON` set: `{bool(raw_secret)}`\n\n")
+                      out.write("Upload `app/google-services.json` to your GitHub repo or add the `GOOGLE_SERVICES_JSON_BASE64` secret under **Settings → Secrets and variables → Actions**.\n")
               sys.exit(1)
 
-          with open(gs_path, "r", encoding="utf-8") as f:
-              data = json.load(f)
+          try:
+              with open(gs_path, "r", encoding="utf-8") as f:
+                  data = json.load(f)
+          except Exception as exc:
+              print(f"::error::app/google-services.json is not valid JSON: {exc}")
+              sys.exit(1)
 
           clients = data.get("client", [])
           turbo_client = next(
@@ -127,10 +182,16 @@ jobs:
           if not has_web_oauth:
               print("::warning::No client_type=3 Web OAuth client found for com.turbo.x; Google Sign-In may fail.")
 
-          xml_path = "app/src/main/res/values/firebase_applet_config.xml"
           if not os.path.isfile(xml_path):
-              print("::error::Missing app/src/main/res/values/firebase_applet_config.xml.")
-              sys.exit(1)
+              os.makedirs(os.path.dirname(xml_path), exist_ok=True)
+              with open(xml_path, "w", encoding="utf-8") as f:
+                  f.write(
+                      '<?xml version="1.0" encoding="utf-8" standalone="no"?>\n'
+                      '<resources>\n'
+                      f'    <string name="firestore_database_id" translatable="false">{default_db_id}</string>\n'
+                      '</resources>\n'
+                  )
+              print(f"Created {xml_path} with provisioned firestore_database_id.")
 
           root = ET.parse(xml_path).getroot()
           db_id = ""
@@ -147,6 +208,7 @@ jobs:
           PY
 
       - name: Run Unit Tests
+        id: unit_tests
         timeout-minutes: 15
         run: >
           gradle :app:testDebugUnitTest --no-daemon --max-workers=1 --console=plain
@@ -155,7 +217,7 @@ jobs:
           -Drobolectric.dependency.repo.id=google-maven-central-mirror
 
       - name: Summarize Failed Unit Tests
-        if: failure()
+        if: failure() && steps.unit_tests.outcome == 'failure'
         run: |
           python3 - <<'PY'
           import glob, os, xml.etree.ElementTree as ET

@@ -84,7 +84,9 @@ import com.example.extreme.DeviceCapabilityReport
 import com.example.extreme.ExtremeModeState
 import com.example.extreme.ExtremeUiState
 import com.example.extreme.LiveExtremeMetrics
+import com.example.extreme.PipelineStepStatus
 import com.example.extreme.SelectedGameInfo
+import com.example.extreme.SuperPerfPreset
 import com.example.extreme.ThermalProtectionLevel
 import com.example.ui.theme.CrimsonTurbo
 import com.example.ui.theme.CyberAmber
@@ -115,7 +117,9 @@ fun SuperHighPerformanceScreen(
     onSelectGame: (String?) -> Unit,
     onWatchUnlockAd: () -> Unit,
     onActivate: () -> Unit,
+    onActivateAndLaunch: () -> Unit = onActivate,
     onDeactivate: () -> Unit,
+    onSelectPreset: (SuperPerfPreset) -> Unit = {},
     onToggleAutoStart: (Boolean) -> Unit,
     onViewWarningInfo: () -> Unit,
     onRequestUsageAccess: () -> Unit,
@@ -278,7 +282,9 @@ fun SuperHighPerformanceScreen(
                                         adCooldownSeconds = adCooldownSeconds,
                                         onWatchUnlockAd = onWatchUnlockAd,
                                         onActivate = onActivate,
+                                        onActivateAndLaunch = onActivateAndLaunch,
                                         onDeactivate = onDeactivate,
+                                        onSelectPreset = onSelectPreset,
                                         onToggleAutoStart = onToggleAutoStart,
                                         onViewWarningInfo = onViewWarningInfo,
                                         onRequestUsageAccess = onRequestUsageAccess
@@ -299,6 +305,11 @@ fun SuperHighPerformanceScreen(
                                     modifier = Modifier.weight(1f),
                                     verticalArrangement = Arrangement.spacedBy(12.dp)
                                 ) {
+                                    OptimizationPipelineCard(
+                                        steps = uiState.metrics.pipelineSteps,
+                                        metrics = uiState.metrics,
+                                        accentColor = palette.accent
+                                    )
                                     LiveOptimizationMonitoringCard(
                                         metrics = uiState.metrics,
                                         onRunPingTest = onRunPingTest
@@ -324,10 +335,17 @@ fun SuperHighPerformanceScreen(
                                     adCooldownSeconds = adCooldownSeconds,
                                     onWatchUnlockAd = onWatchUnlockAd,
                                     onActivate = onActivate,
+                                    onActivateAndLaunch = onActivateAndLaunch,
                                     onDeactivate = onDeactivate,
+                                    onSelectPreset = onSelectPreset,
                                     onToggleAutoStart = onToggleAutoStart,
                                     onViewWarningInfo = onViewWarningInfo,
                                     onRequestUsageAccess = onRequestUsageAccess
+                                )
+                                OptimizationPipelineCard(
+                                    steps = uiState.metrics.pipelineSteps,
+                                    metrics = uiState.metrics,
+                                    accentColor = palette.accent
                                 )
                                 SelectedGameOnlyCard(
                                     games = uiState.availableGames,
@@ -368,7 +386,9 @@ private fun EngineStatusAndControlsCard(
     adCooldownSeconds: Int,
     onWatchUnlockAd: () -> Unit,
     onActivate: () -> Unit,
+    onActivateAndLaunch: () -> Unit,
     onDeactivate: () -> Unit,
+    onSelectPreset: (SuperPerfPreset) -> Unit,
     onToggleAutoStart: (Boolean) -> Unit,
     onViewWarningInfo: () -> Unit,
     onRequestUsageAccess: () -> Unit
@@ -565,19 +585,95 @@ private fun EngineStatusAndControlsCard(
             }
         }
 
+        // Tuning Preset Selector (Balanced / Competitive / Pro Max)
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .background(CyberElevated.copy(alpha = 0.72f))
+                .border(1.dp, CyberBorder.copy(alpha = 0.7f), RoundedCornerShape(12.dp))
+                .padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "TUNING PRESET",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontFamily = RajdhaniFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.sp
+                    ),
+                    color = ElectricCyan
+                )
+                Text(
+                    text = uiState.activePreset.tagline,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextMuted,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                SuperPerfPreset.entries.forEach { preset ->
+                    val selected = uiState.activePreset == preset
+                    val chipAccent = when (preset) {
+                        SuperPerfPreset.BALANCED -> EmeraldBright
+                        SuperPerfPreset.COMPETITIVE -> ElectricCyan
+                        SuperPerfPreset.PRO_MAX -> CrimsonTurbo
+                    }
+                    Surface(
+                        onClick = { onSelectPreset(preset) },
+                        shape = RoundedCornerShape(10.dp),
+                        color = if (selected) chipAccent.copy(alpha = 0.2f) else CyberSlate.copy(alpha = 0.7f),
+                        modifier = Modifier
+                            .weight(1f)
+                            .minimumInteractiveComponentSize()
+                            .border(
+                                width = if (selected) 1.3.dp else 1.dp,
+                                color = if (selected) chipAccent else CyberBorder,
+                                shape = RoundedCornerShape(10.dp)
+                            )
+                            .testTag("super_perf_preset_${preset.name.lowercase(Locale.US)}")
+                    ) {
+                        Box(
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 10.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = preset.label,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontFamily = RajdhaniFontFamily,
+                                    fontWeight = FontWeight.Bold
+                                ),
+                                color = if (selected) chipAccent else TextSecondary,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
         // Activation / Deactivation Buttons
-        Row(
+        Column(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             if (!uiState.isActiveOrProtecting) {
                 Button(
-                    onClick = onActivate,
+                    onClick = onActivateAndLaunch,
                     enabled = uiState.canActivate,
                     modifier = Modifier
-                        .weight(1f)
+                        .fillMaxWidth()
                         .minimumInteractiveComponentSize()
-                        .testTag("super_perf_activate_btn"),
+                        .testTag("super_perf_activate_launch_btn"),
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(
                         containerColor = CrimsonTurbo,
@@ -587,13 +683,38 @@ private fun EngineStatusAndControlsCard(
                     )
                 ) {
                     Icon(
+                        imageVector = Icons.Rounded.Bolt,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = "BOOST & LAUNCH GAME",
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontFamily = RajdhaniFontFamily,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.8.sp
+                        ),
+                        maxLines = 1
+                    )
+                }
+                OutlinedButton(
+                    onClick = onActivate,
+                    enabled = uiState.canActivate,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .minimumInteractiveComponentSize()
+                        .testTag("super_perf_activate_btn"),
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Icon(
                         imageVector = Icons.Rounded.PlayArrow,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = "ACTIVATE FOR SELECTED GAME",
+                        text = "ARM ENGINE ONLY",
                         style = MaterialTheme.typography.labelLarge.copy(
                             fontFamily = RajdhaniFontFamily,
                             fontWeight = FontWeight.Bold
@@ -606,7 +727,7 @@ private fun EngineStatusAndControlsCard(
                 Button(
                     onClick = onDeactivate,
                     modifier = Modifier
-                        .weight(1f)
+                        .fillMaxWidth()
                         .minimumInteractiveComponentSize()
                         .testTag("super_perf_deactivate_btn"),
                     shape = RoundedCornerShape(12.dp),
@@ -1251,3 +1372,114 @@ private fun DeviceCapabilitiesCard(
         }
     }
 }
+
+@Composable
+private fun OptimizationPipelineCard(
+    steps: List<PipelineStepStatus>,
+    metrics: LiveExtremeMetrics,
+    accentColor: Color
+) {
+    val gradeColor = when (metrics.stabilityGrade) {
+        "ULTRA" -> EmeraldBright
+        "PRO" -> ElectricCyan
+        "SOLID" -> CyberAmber
+        else -> CrimsonTurbo
+    }
+    val mins = metrics.sessionElapsedSeconds / 60L
+    val secs = metrics.sessionElapsedSeconds % 60L
+    val elapsedLabel = String.format(Locale.US, "%02d:%02d", mins, secs)
+
+    Column(
+        modifier = Modifier
+            .testTag("super_perf_pipeline_card")
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(16.dp))
+            .background(MidnightSurface.copy(alpha = 0.94f))
+            .border(1.dp, accentColor.copy(alpha = 0.45f), RoundedCornerShape(16.dp))
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "UPGRADED TURBO PIPELINE",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontFamily = RajdhaniFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.sp
+                    ),
+                    color = accentColor
+                )
+                Text(
+                    text = if (metrics.sessionElapsedSeconds > 0L) {
+                        "Session $elapsedLabel • Peak ${String.format(Locale.US, "%.1f", metrics.peakTempCelsius)}°C • Steps: ${metrics.thermalStepdownCount}"
+                    } else {
+                        "Real Android APIs • Auto-restores on exit"
+                    },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextSecondary
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(gradeColor.copy(alpha = 0.16f))
+                    .border(1.dp, gradeColor.copy(alpha = 0.65f), RoundedCornerShape(10.dp))
+                    .padding(horizontal = 10.dp, vertical = 5.dp)
+            ) {
+                Text(
+                    text = "${metrics.stabilityScore}/100 ${metrics.stabilityGrade}",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontFamily = RajdhaniFontFamily,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    color = gradeColor
+                )
+            }
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            steps.forEach { step ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(CyberElevated.copy(alpha = 0.78f))
+                        .border(
+                            1.dp,
+                            if (step.active) EmeraldBright.copy(alpha = 0.45f) else CyberBorder.copy(alpha = 0.6f),
+                            RoundedCornerShape(10.dp)
+                        )
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = if (step.active) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+                        contentDescription = null,
+                        tint = if (step.active) EmeraldBright else TextMuted,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = step.label,
+                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = TextPrimary,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        text = step.detail,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (step.active) EmeraldBright else TextMuted,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+    }
+}
+

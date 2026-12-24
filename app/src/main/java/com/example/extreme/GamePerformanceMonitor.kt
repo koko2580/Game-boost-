@@ -51,6 +51,38 @@ class GamePerformanceMonitor(
         }
     }
 
+    fun computeStabilityScore(
+        fps: Int,
+        refreshRateHz: Int,
+        ramUsedPercent: Int,
+        thermal: ThermalSnapshot,
+        pingMs: Int?
+    ): Pair<Int, String> {
+        val target = refreshRateHz.coerceAtLeast(60)
+        val fpsRatio = (fps.toFloat() / target.toFloat()).coerceIn(0f, 1.0f)
+        val fpsPoints = (fpsRatio * 40f).toInt()
+        val ramPoints = (((100 - ramUsedPercent).coerceIn(0, 100)) * 0.25f).toInt()
+        val thermalPoints = when (thermal.protectionLevel) {
+            ThermalProtectionLevel.NORMAL -> 25
+            ThermalProtectionLevel.REDUCED -> 14
+            ThermalProtectionLevel.PROTECTED -> 4
+        }
+        val netPoints = when {
+            pingMs == null -> 7
+            pingMs <= 55 -> 10
+            pingMs <= 110 -> 7
+            else -> 3
+        }
+        val score = (fpsPoints + ramPoints + thermalPoints + netPoints).coerceIn(0, 100)
+        val grade = when {
+            score >= 88 -> "ULTRA"
+            score >= 74 -> "PRO"
+            score >= 58 -> "SOLID"
+            else -> "LIMITED"
+        }
+        return score to grade
+    }
+
     fun buildLiveMetrics(
         selectedGame: SelectedGameInfo?,
         telemetry: HardwareTelemetry,
@@ -59,7 +91,18 @@ class GamePerformanceMonitor(
         aggressiveness: OptimizationAggressiveness,
         clearedCacheKb: Long,
         wakeLockHeld: Boolean,
-        serviceRunning: Boolean
+        serviceRunning: Boolean,
+        ramFreedMb: Int = 0,
+        trimmedAppsCount: Int = 0,
+        wifiLockActive: Boolean = false,
+        wifiLockModeLabel: String = "Released",
+        shaderWarmedUp: Boolean = false,
+        vulkanReady: Boolean = false,
+        shaderReportSummary: String = "Standby",
+        sessionElapsedSeconds: Long = 0L,
+        peakTempCelsius: Float = 0f,
+        thermalStepdownCount: Int = 0,
+        pipelineSteps: List<PipelineStepStatus> = emptyList()
     ): LiveExtremeMetrics {
         val (usedPct, availMb, totalMb) = backgroundOptimizer.readMemorySnapshot()
         val memPressure = backgroundOptimizer.classifyMemoryPressure(usedPct)
@@ -71,6 +114,14 @@ class GamePerformanceMonitor(
             val freqMax = telemetry.cpuCoreFreqsMHz.maxOrNull() ?: telemetry.cpuFreqMHz
             ((freqMax / 30f).toInt()).coerceIn(8, 95)
         }
+        val resolvedHz = engineStatus.appliedDisplayModeHz.takeIf { it > 0 } ?: telemetry.displayRefreshRateHz
+        val (stabilityScore, stabilityGrade) = computeStabilityScore(
+            fps = telemetry.actualFps,
+            refreshRateHz = resolvedHz,
+            ramUsedPercent = usedPct,
+            thermal = thermalSnapshot,
+            pingMs = telemetry.pingMs
+        )
 
         return LiveExtremeMetrics(
             targetPackage = selectedGame?.packageName,
@@ -82,7 +133,7 @@ class GamePerformanceMonitor(
             adpfSessionActive = engineStatus.adpfHintActive,
             gameStateActive = engineStatus.gameStateActive,
             gpuPipelineLabel = engineStatus.activeGpuPipelineLabel,
-            refreshRateHz = engineStatus.appliedDisplayModeHz.takeIf { it > 0 } ?: telemetry.displayRefreshRateHz,
+            refreshRateHz = resolvedHz,
             supportedRefreshRates = telemetry.supportedRefreshRates,
             ramUsedPercent = usedPct,
             ramAvailableMb = availMb,
@@ -90,6 +141,18 @@ class GamePerformanceMonitor(
             memoryPressure = memPressure,
             turboWorkloadsThrottled = backgroundOptimizer.turboWorkloadsThrottled.value,
             clearedCacheKb = clearedCacheKb,
+            ramFreedMb = ramFreedMb,
+            trimmedAppsCount = trimmedAppsCount,
+            wifiLockActive = wifiLockActive,
+            wifiLockModeLabel = wifiLockModeLabel,
+            shaderWarmedUp = shaderWarmedUp,
+            vulkanReady = vulkanReady,
+            shaderReportSummary = shaderReportSummary,
+            sessionElapsedSeconds = sessionElapsedSeconds,
+            peakTempCelsius = if (peakTempCelsius > 0f) peakTempCelsius else thermalSnapshot.batteryTempCelsius,
+            thermalStepdownCount = thermalStepdownCount,
+            stabilityScore = stabilityScore,
+            stabilityGrade = stabilityGrade,
             networkType = telemetry.networkType,
             pingMs = telemetry.pingMs,
             jitterMs = telemetry.pingJitterMs,
@@ -101,7 +164,8 @@ class GamePerformanceMonitor(
             thermalSnapshot = thermalSnapshot,
             wakeLockHeld = wakeLockHeld,
             foregroundServiceRunning = serviceRunning,
-            aggressiveness = aggressiveness
+            aggressiveness = aggressiveness,
+            pipelineSteps = pipelineSteps
         )
     }
 

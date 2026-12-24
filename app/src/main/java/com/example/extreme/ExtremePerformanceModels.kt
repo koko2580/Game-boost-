@@ -104,6 +104,52 @@ data class DeviceCapabilityReport(
     val items: List<DeviceCapabilityItem> = emptyList()
 )
 
+enum class SuperPerfPreset(
+    val label: String,
+    val tagline: String,
+    val enableWifiLock: Boolean,
+    val enableShaderWarmup: Boolean,
+    val enableSelfThrottle: Boolean,
+    val aggressiveTrim: Boolean
+) {
+    BALANCED(
+        label = "BALANCED",
+        tagline = "Cool sustained FPS • Low drain",
+        enableWifiLock = false,
+        enableShaderWarmup = true,
+        enableSelfThrottle = false,
+        aggressiveTrim = false
+    ),
+    COMPETITIVE(
+        label = "COMPETITIVE",
+        tagline = "Wi-Fi lock + shader warm + trim",
+        enableWifiLock = true,
+        enableShaderWarmup = true,
+        enableSelfThrottle = true,
+        aggressiveTrim = true
+    ),
+    PRO_MAX(
+        label = "PRO MAX",
+        tagline = "Peak Hz + ADPF + full pipeline",
+        enableWifiLock = true,
+        enableShaderWarmup = true,
+        enableSelfThrottle = true,
+        aggressiveTrim = true
+    );
+
+    companion object {
+        fun fromName(raw: String?): SuperPerfPreset {
+            return entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: COMPETITIVE
+        }
+    }
+}
+
+data class PipelineStepStatus(
+    val label: String,
+    val detail: String,
+    val active: Boolean
+)
+
 data class LiveExtremeMetrics(
     val targetPackage: String? = null,
     val targetGameName: String? = null,
@@ -122,6 +168,18 @@ data class LiveExtremeMetrics(
     val memoryPressure: MemoryPressureLevel = MemoryPressureLevel.LOW,
     val turboWorkloadsThrottled: Boolean = false,
     val clearedCacheKb: Long = 0L,
+    val ramFreedMb: Int = 0,
+    val trimmedAppsCount: Int = 0,
+    val wifiLockActive: Boolean = false,
+    val wifiLockModeLabel: String = "Released",
+    val shaderWarmedUp: Boolean = false,
+    val vulkanReady: Boolean = false,
+    val shaderReportSummary: String = "Standby",
+    val sessionElapsedSeconds: Long = 0L,
+    val peakTempCelsius: Float = 0f,
+    val thermalStepdownCount: Int = 0,
+    val stabilityScore: Int = 0,
+    val stabilityGrade: String = "READY",
     val networkType: String = "Offline",
     val pingMs: Int? = null,
     val jitterMs: Int? = null,
@@ -129,7 +187,8 @@ data class LiveExtremeMetrics(
     val thermalSnapshot: ThermalSnapshot = ThermalSnapshot(),
     val wakeLockHeld: Boolean = false,
     val foregroundServiceRunning: Boolean = false,
-    val aggressiveness: OptimizationAggressiveness = OptimizationAggressiveness.STOPPED
+    val aggressiveness: OptimizationAggressiveness = OptimizationAggressiveness.STOPPED,
+    val pipelineSteps: List<PipelineStepStatus> = emptyList()
 )
 
 data class ExtremeUiState(
@@ -137,6 +196,7 @@ data class ExtremeUiState(
     val unlockState: RewardedUnlockState = RewardedUnlockState(),
     val selectedGame: SelectedGameInfo? = null,
     val availableGames: List<SelectedGameInfo> = emptyList(),
+    val activePreset: SuperPerfPreset = SuperPerfPreset.COMPETITIVE,
     val warningAccepted: Boolean = false,
     val autoStartOnLaunch: Boolean = true,
     val usageAccessGranted: Boolean = false,

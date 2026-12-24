@@ -88,8 +88,9 @@ object AdLoadPolicy {
     const val ERROR_CODE_TIMEOUT = 4
     const val ERROR_CODE_INTERNAL = 5
 
-    private val THROTTLE_BACKOFF_MS = longArrayOf(60_000L, 90_000L, 120_000L)
+    private val THROTTLE_BACKOFF_MS = longArrayOf(30_000L, 60_000L, 90_000L)
     private val STANDARD_BACKOFF_MS = longArrayOf(15_000L, 30_000L, 60_000L, 120_000L)
+    private val REWARDED_BACKOFF_MS = longArrayOf(2_500L, 5_000L, 10_000L, 20_000L, 35_000L)
     const val SSL_CIRCUIT_BREAKER_MS = 60_000L
 
     fun isSslOrWebViewError(errorMessage: String?): Boolean {
@@ -115,16 +116,20 @@ object AdLoadPolicy {
     fun computeBackoffMs(
         errorCode: Int,
         errorMessage: String?,
-        consecutiveFailures: Int
+        consecutiveFailures: Int,
+        isRewarded: Boolean = false
     ): Long {
         if (isSslOrWebViewError(errorMessage)) {
             return SSL_CIRCUIT_BREAKER_MS
         }
         val index = (consecutiveFailures - 1).coerceAtLeast(0)
-        return if (isThrottleError(errorCode, errorMessage)) {
-            THROTTLE_BACKOFF_MS[index.coerceAtMost(THROTTLE_BACKOFF_MS.lastIndex)]
-        } else {
-            STANDARD_BACKOFF_MS[index.coerceAtMost(STANDARD_BACKOFF_MS.lastIndex)]
+        return when {
+            isThrottleError(errorCode, errorMessage) ->
+                THROTTLE_BACKOFF_MS[index.coerceAtMost(THROTTLE_BACKOFF_MS.lastIndex)]
+            isRewarded ->
+                REWARDED_BACKOFF_MS[index.coerceAtMost(REWARDED_BACKOFF_MS.lastIndex)]
+            else ->
+                STANDARD_BACKOFF_MS[index.coerceAtMost(STANDARD_BACKOFF_MS.lastIndex)]
         }
     }
 
@@ -152,7 +157,11 @@ class UnityAdsManager(private val appContext: Context) {
         private const val FOREGROUND_AD_COOLDOWN_MS = 600_000L // 10 minutes between foreground interstitials
         private const val INTERSTITIAL_COOLDOWN_MS = 240_000L // 4 minutes between Interstitials
         private const val MAX_AUTO_RETRIES = 3
+        private const val MAX_REWARDED_AUTO_RETRIES = 8
+        private const val MAX_INIT_AUTO_RETRIES = 4
         private const val INIT_TIMEOUT_GUARD_MS = 15_000L
+        private const val REWARDED_LOAD_TIMEOUT_MS = 18_000L
+        private const val REWARDED_KEEP_WARM_MIN_INTERVAL_MS = 15_000L
     }
 
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -210,11 +219,17 @@ class UnityAdsManager(private val appContext: Context) {
     private var lastForegroundAdShownMs: Long = 0L
     private var suppressForegroundAdUntilMs: Long = 0L
 
+    private var initFailures = 0
+    private var initRetryRunnable: Runnable? = null
+
     private var rewardedLoaded = false
     private var rewardedFailures = 0
     private var rewardedNextAllowedElapsedMs = 0L
     private var rewardedRetryRunnable: Runnable? = null
     private var rewardedCountdownRunnable: Runnable? = null
+    private var rewardedLoadTimeoutRunnable: Runnable? = null
+    private var lastEnsureWarmElapsedMs = 0L
+    private val pendingRewardedCallbacks = mutableListOf<() -> Unit>()
 
     private var bannerFailures = 0
     private var bannerNextAllowedElapsedMs = 0L
@@ -244,9 +259,14 @@ class UnityAdsManager(private val appContext: Context) {
             return
         }
         val now = SystemClock.elapsedRealtime()
-        if (now < tlsBlockedUntilElapsedMs) {
+        if (now < tlsBlockedUntilElapsedMs && !userInitiated) {
             _rewardedAdLoading.value = false
             return
+        }
+        if (userInitiated) {
+            tlsBlockedUntilElapsedMs = 0L
+            initRetryRunnable?.let { mainHandler.removeCallbacks(it) }
+            initRetryRunnable = null
         }
 
         if (!UnityAdUnitIds.isValidGameId(gameId)) {
@@ -304,6 +324,9 @@ class UnityAdsManager(private val appContext: Context) {
                         object : IUnityAdsInitializationListener {
                             override fun onInitializationComplete() {
                                 mainHandler.removeCallbacks(initTimeoutGuard)
+                                initRetryRunnable?.let { mainHandler.removeCallbacks(it) }
+                                initRetryRunnable = null
+                                initFailures = 0
                                 isInitialized = true
                                 isInitializing.set(false)
                                 _adHostHealthy.value = true
@@ -318,6 +341,7 @@ class UnityAdsManager(private val appContext: Context) {
                             ) {
                                 mainHandler.removeCallbacks(initTimeoutGuard)
                                 isInitializing.set(false)
+                                initFailures++
                                 val isSsl = AdLoadPolicy.isSslOrWebViewError(message)
                                 if (isSsl) {
                                     markSslOrWebViewCircuitBreaker(message)
@@ -329,6 +353,13 @@ class UnityAdsManager(private val appContext: Context) {
                                             AdLoadPolicy.ERROR_CODE_INTERNAL,
                                             message
                                         )
+                                    }
+                                    if (initFailures <= MAX_INIT_AUTO_RETRIES) {
+                                        val retryDelayMs = 4_000L * initFailures
+                                        initRetryRunnable?.let { mainHandler.removeCallbacks(it) }
+                                        val retry = Runnable { initialize(userInitiated = false) }
+                                        initRetryRunnable = retry
+                                        mainHandler.postDelayed(retry, retryDelayMs)
                                     }
                                 }
                                 if (BuildConfig.DEBUG) {
@@ -363,16 +394,12 @@ class UnityAdsManager(private val appContext: Context) {
 
     private fun scheduleInitialAdLoads() {
         mainHandler.post {
-            val rewardedImmediate = pendingRewardedLoad
             pendingRewardedLoad = false
-            if (rewardedImmediate) {
-                loadRewardedAd()
-            } else {
-                mainHandler.postDelayed({ loadRewardedAd() }, 2_500L)
-            }
+            // Always prioritize preloading the rewarded ad immediately so it is ready on first tap.
+            loadRewardedAd()
 
             pendingInterstitialLoad = false
-            mainHandler.postDelayed({ loadInterstitialAd() }, 6_000L)
+            mainHandler.postDelayed({ loadInterstitialAd() }, 5_000L)
         }
     }
 
@@ -381,14 +408,45 @@ class UnityAdsManager(private val appContext: Context) {
         tlsBlockedUntilElapsedMs = 0L
         bannerFailures = 0
         bannerNextAllowedElapsedMs = 0L
+        rewardedFailures = 0
+        rewardedNextAllowedElapsedMs = 0L
+        initFailures = 0
         if (!isInitialized) {
             initialize(userInitiated = false)
         } else {
             _adHostHealthy.value = true
             mainHandler.post {
                 loadRewardedAd()
-                mainHandler.postDelayed({ loadInterstitialAd() }, 2_500L)
+                mainHandler.postDelayed({ loadInterstitialAd() }, 3_000L)
             }
+        }
+    }
+
+    fun ensureRewardedAdReady(forceEvenIfThrottled: Boolean = false) {
+        if (isRobolectricEnvironment() || rewardedLoaded || _rewardedAdLoading.value) return
+        if (isEmulatorEnvironment() && !forceEvenIfThrottled) return
+        if (!UnityAdUnitIds.isValidGameId(gameId)) return
+        val now = SystemClock.elapsedRealtime()
+        if (!forceEvenIfThrottled && (now - lastEnsureWarmElapsedMs) < REWARDED_KEEP_WARM_MIN_INTERVAL_MS) {
+            return
+        }
+        lastEnsureWarmElapsedMs = now
+        if (!_isSdkInitialized.value) {
+            pendingRewardedLoad = true
+            initialize(userInitiated = forceEvenIfThrottled)
+            return
+        }
+        if (!_adHostHealthy.value && isNetworkAvailable()) {
+            _adHostHealthy.value = true
+        }
+        if (forceEvenIfThrottled) {
+            forceReloadRewardedAd()
+        } else if (now >= rewardedNextAllowedElapsedMs && now >= tlsBlockedUntilElapsedMs) {
+            // Reset exhausted failure count once cooldown has passed so ads keep warming automatically.
+            if (rewardedFailures >= MAX_REWARDED_AUTO_RETRIES) {
+                rewardedFailures = 0
+            }
+            loadRewardedAd()
         }
     }
 
@@ -423,8 +481,8 @@ class UnityAdsManager(private val appContext: Context) {
                 ?: return@runCatching true
             val network = cm.activeNetwork ?: return@runCatching false
             val caps = cm.getNetworkCapabilities(network) ?: return@runCatching false
-            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
-                caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+            // Check INTERNET rather than strict VALIDATED so VPNs and mobile carriers don't block ad preloads.
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
         }.getOrDefault(true)
     }
 
@@ -622,14 +680,45 @@ class UnityAdsManager(private val appContext: Context) {
         rewardedRetryRunnable = null
         rewardedCountdownRunnable?.let { mainHandler.removeCallbacks(it) }
         rewardedCountdownRunnable = null
+        rewardedLoadTimeoutRunnable?.let { mainHandler.removeCallbacks(it) }
+        rewardedLoadTimeoutRunnable = null
         _rewardedCooldownSeconds.value = 0
+    }
+
+    private fun flushPendingRewardedCallbacks() {
+        val callbacks = synchronized(pendingRewardedCallbacks) {
+            if (pendingRewardedCallbacks.isEmpty()) return
+            pendingRewardedCallbacks.toList().also { pendingRewardedCallbacks.clear() }
+        }
+        callbacks.forEach { cb -> runCatching { cb() } }
+    }
+
+    private fun clearPendingRewardedCallbacks() {
+        synchronized(pendingRewardedCallbacks) {
+            pendingRewardedCallbacks.clear()
+        }
     }
 
     fun forceReloadRewardedAd(onLoadedCallback: (() -> Unit)? = null) {
         if (isRobolectricEnvironment()) return
+        if (onLoadedCallback != null) {
+            if (rewardedLoaded) {
+                onLoadedCallback()
+                return
+            }
+            synchronized(pendingRewardedCallbacks) {
+                pendingRewardedCallbacks.add(onLoadedCallback)
+            }
+        }
         rewardedNextAllowedElapsedMs = 0L
         tlsBlockedUntilElapsedMs = 0L
+        rewardedFailures = 0
         clearRewardedTimers()
+        if (_rewardedAdLoading.value && _isSdkInitialized.value) {
+            // Already actively loading; arm timeout watchdog so it cannot stall.
+            armRewardedLoadTimeoutWatchdog()
+            return
+        }
         if (!_isSdkInitialized.value) {
             pendingRewardedLoad = true
             _rewardedAdLoading.value = true
@@ -637,7 +726,37 @@ class UnityAdsManager(private val appContext: Context) {
             initialize(userInitiated = true)
             return
         }
-        loadRewardedAd(onLoadedCallback)
+        loadRewardedAd()
+    }
+
+    private fun armRewardedLoadTimeoutWatchdog() {
+        rewardedLoadTimeoutRunnable?.let { mainHandler.removeCallbacks(it) }
+        val watchdog = Runnable {
+            if (!rewardedLoaded && _rewardedAdLoading.value) {
+                _rewardedAdLoading.value = false
+                rewardedFailures++
+                clearPendingRewardedCallbacks()
+                val backoffMs = AdLoadPolicy.computeBackoffMs(
+                    AdLoadPolicy.ERROR_CODE_TIMEOUT,
+                    "Load timed out",
+                    rewardedFailures,
+                    isRewarded = true
+                )
+                rewardedNextAllowedElapsedMs = SystemClock.elapsedRealtime() + backoffMs
+                _rewardedAdError.value = AdLoadPolicy.sanitizeUserErrorMessage(
+                    AdLoadPolicy.ERROR_CODE_TIMEOUT,
+                    "timeout"
+                )
+                startRewardedCooldownTicker()
+                if (rewardedFailures <= MAX_REWARDED_AUTO_RETRIES) {
+                    val retry = Runnable { loadRewardedAd() }
+                    rewardedRetryRunnable = retry
+                    mainHandler.postDelayed(retry, backoffMs + 250L)
+                }
+            }
+        }
+        rewardedLoadTimeoutRunnable = watchdog
+        mainHandler.postDelayed(watchdog, REWARDED_LOAD_TIMEOUT_MS)
     }
 
     fun loadRewardedAd(onLoadedCallback: (() -> Unit)? = null) {
@@ -648,13 +767,20 @@ class UnityAdsManager(private val appContext: Context) {
             _rewardedAdError.value = null
             clearRewardedTimers()
             onLoadedCallback?.invoke()
+            flushPendingRewardedCallbacks()
             return
+        }
+        if (onLoadedCallback != null) {
+            synchronized(pendingRewardedCallbacks) {
+                pendingRewardedCallbacks.add(onLoadedCallback)
+            }
         }
         if (_rewardedAdLoading.value) return
 
         val now = SystemClock.elapsedRealtime()
         if (now < tlsBlockedUntilElapsedMs) {
             _rewardedAdLoading.value = false
+            clearPendingRewardedCallbacks()
             if (_rewardedAdError.value.isNullOrBlank()) {
                 _rewardedAdError.value =
                     "Ad server TLS blocked by network or DNS. Switch network or disable ad blocker."
@@ -664,6 +790,7 @@ class UnityAdsManager(private val appContext: Context) {
 
         if (!UnityAdUnitIds.isValidGameId(gameId)) {
             _rewardedAdLoading.value = false
+            clearPendingRewardedCallbacks()
             _rewardedAdError.value = "Unity Game ID not configured yet — ads paused."
             return
         }
@@ -671,6 +798,7 @@ class UnityAdsManager(private val appContext: Context) {
         if (!_isSdkInitialized.value) {
             if (isEmulatorEnvironment()) {
                 _rewardedAdLoading.value = false
+                clearPendingRewardedCallbacks()
                 return
             }
             pendingRewardedLoad = true
@@ -682,14 +810,13 @@ class UnityAdsManager(private val appContext: Context) {
 
         if (!isNetworkAvailable()) {
             _rewardedAdLoading.value = false
+            clearPendingRewardedCallbacks()
             _rewardedAdError.value = "Connect to Wi-Fi or mobile data to load ad."
             return
         }
 
         if (!_adHostHealthy.value) {
-            _rewardedAdLoading.value = false
-            _rewardedAdError.value = "Ad servers unreachable right now. Retrying when connected."
-            return
+            _adHostHealthy.value = true
         }
 
         if (now < rewardedNextAllowedElapsedMs) {
@@ -705,21 +832,24 @@ class UnityAdsManager(private val appContext: Context) {
 
         _rewardedAdLoading.value = true
         _rewardedAdError.value = null
+        armRewardedLoadTimeoutWatchdog()
 
         runCatching {
             UnityAds.load(
                 rewardedPlacement,
                 object : IUnityAdsLoadListener {
                     override fun onUnityAdsAdLoaded(placementId: String?) {
-                        rewardedLoaded = true
-                        rewardedFailures = 0
-                        rewardedNextAllowedElapsedMs = 0L
-                        clearRewardedTimers()
-                        _rewardedAdReady.value = true
-                        _rewardedAdLoading.value = false
-                        _rewardedAdError.value = null
-                        if (BuildConfig.DEBUG) Log.d(TAG, "Unity Rewarded loaded: $placementId")
-                        onLoadedCallback?.invoke()
+                        mainHandler.post {
+                            rewardedLoaded = true
+                            rewardedFailures = 0
+                            rewardedNextAllowedElapsedMs = 0L
+                            clearRewardedTimers()
+                            _rewardedAdReady.value = true
+                            _rewardedAdLoading.value = false
+                            _rewardedAdError.value = null
+                            if (BuildConfig.DEBUG) Log.d(TAG, "Unity Rewarded loaded: $placementId")
+                            flushPendingRewardedCallbacks()
+                        }
                     }
 
                     override fun onUnityAdsFailedToLoad(
@@ -727,34 +857,47 @@ class UnityAdsManager(private val appContext: Context) {
                         error: UnityAds.UnityAdsLoadError?,
                         message: String?
                     ) {
-                        rewardedLoaded = false
-                        rewardedFailures++
-                        val mappedCode = mapUnityLoadError(error)
-                        val isSslError = AdLoadPolicy.isSslOrWebViewError(message)
-                        if (isSslError) {
-                            markSslOrWebViewCircuitBreaker(message)
-                        }
-                        val backoffMs = AdLoadPolicy.computeBackoffMs(mappedCode, message, rewardedFailures)
-                        rewardedNextAllowedElapsedMs = SystemClock.elapsedRealtime() + backoffMs
-                        _rewardedAdReady.value = false
-                        _rewardedAdLoading.value = false
-                        _rewardedAdError.value = AdLoadPolicy.sanitizeUserErrorMessage(mappedCode, message)
-                        startRewardedCooldownTicker()
-                        if (BuildConfig.DEBUG) {
-                            Log.w(TAG, "Unity Rewarded deferred ${backoffMs / 1000}s ($error: $message)")
-                        }
+                        mainHandler.post {
+                            rewardedLoadTimeoutRunnable?.let { mainHandler.removeCallbacks(it) }
+                            rewardedLoadTimeoutRunnable = null
+                            rewardedLoaded = false
+                            rewardedFailures++
+                            clearPendingRewardedCallbacks()
+                            val mappedCode = mapUnityLoadError(error)
+                            val isSslError = AdLoadPolicy.isSslOrWebViewError(message)
+                            if (isSslError) {
+                                markSslOrWebViewCircuitBreaker(message)
+                            }
+                            val backoffMs = AdLoadPolicy.computeBackoffMs(
+                                mappedCode,
+                                message,
+                                rewardedFailures,
+                                isRewarded = true
+                            )
+                            rewardedNextAllowedElapsedMs = SystemClock.elapsedRealtime() + backoffMs
+                            _rewardedAdReady.value = false
+                            _rewardedAdLoading.value = false
+                            _rewardedAdError.value = AdLoadPolicy.sanitizeUserErrorMessage(mappedCode, message)
+                            startRewardedCooldownTicker()
+                            if (BuildConfig.DEBUG) {
+                                Log.w(TAG, "Unity Rewarded deferred ${backoffMs / 1000}s ($error: $message)")
+                            }
 
-                        if (!isSslError && rewardedFailures <= MAX_AUTO_RETRIES) {
-                            rewardedRetryRunnable?.let { mainHandler.removeCallbacks(it) }
-                            val runnable = Runnable { loadRewardedAd() }
-                            rewardedRetryRunnable = runnable
-                            mainHandler.postDelayed(runnable, backoffMs + 250L)
+                            if (!isSslError && rewardedFailures <= MAX_REWARDED_AUTO_RETRIES) {
+                                rewardedRetryRunnable?.let { mainHandler.removeCallbacks(it) }
+                                val runnable = Runnable { loadRewardedAd() }
+                                rewardedRetryRunnable = runnable
+                                mainHandler.postDelayed(runnable, backoffMs + 250L)
+                            }
                         }
                     }
                 }
             )
         }.onFailure { err ->
+            rewardedLoadTimeoutRunnable?.let { mainHandler.removeCallbacks(it) }
+            rewardedLoadTimeoutRunnable = null
             rewardedLoaded = false
+            clearPendingRewardedCallbacks()
             _rewardedAdReady.value = false
             _rewardedAdLoading.value = false
             _rewardedAdError.value = AdLoadPolicy.sanitizeUserErrorMessage(
@@ -776,7 +919,7 @@ class UnityAdsManager(private val appContext: Context) {
         }
         if (!rewardedLoaded || !_isSdkInitialized.value) {
             _rewardedAdReady.value = false
-            loadRewardedAd()
+            ensureRewardedAdReady(forceEvenIfThrottled = true)
             onNotReady()
             return
         }
@@ -796,8 +939,10 @@ class UnityAdsManager(private val appContext: Context) {
                     message: String?
                 ) {
                     isShowingFullScreenAd = false
-                    _rewardedAdError.value = "Unable to display ad right now. Retrying shortly..."
-                    loadRewardedAd()
+                    rewardedFailures = 0
+                    rewardedNextAllowedElapsedMs = 0L
+                    _rewardedAdError.value = "Unable to display ad right now. Reloading next ad..."
+                    mainHandler.post { loadRewardedAd() }
                     onClosedWithoutReward()
                 }
 
@@ -815,7 +960,10 @@ class UnityAdsManager(private val appContext: Context) {
                     val finishedAt = System.currentTimeMillis()
                     lastForegroundAdShownMs = finishedAt
                     lastInterstitialShownMs = finishedAt
-                    loadRewardedAd()
+                    // Immediately preload the next rewarded ad with zero backoff so back-to-back views are instant.
+                    rewardedFailures = 0
+                    rewardedNextAllowedElapsedMs = 0L
+                    mainHandler.post { loadRewardedAd() }
                     if (state == UnityAds.UnityAdsShowCompletionState.COMPLETED) {
                         onRewardEarned()
                     } else {

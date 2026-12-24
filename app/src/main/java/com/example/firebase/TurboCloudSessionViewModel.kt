@@ -106,15 +106,16 @@ class TurboCloudSessionViewModel(
             return
         }
         if (_sessionMeta.value.syncing) return
-        lastAutoHeartbeatAtMs = now
         _sessionMeta.update { it.copy(syncing = true, errorMessage = null) }
         viewModelScope.launch {
             val result = repository.upsertDeviceProfile(telemetry)
             if (result.isSuccess) {
+                val syncedAt = System.currentTimeMillis()
+                lastAutoHeartbeatAtMs = syncedAt
                 _sessionMeta.update {
                     it.copy(
                         syncing = false,
-                        lastSyncedAtMs = System.currentTimeMillis(),
+                        lastSyncedAtMs = syncedAt,
                         errorMessage = null
                     )
                 }

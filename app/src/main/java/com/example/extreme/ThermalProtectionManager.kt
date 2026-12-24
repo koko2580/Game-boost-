@@ -55,6 +55,8 @@ class ThermalProtectionManager(
 ) {
     companion object {
         const val WARM_REDUCE_TEMP_C = 39.5f
+        const val CHARGE_HEAT_REDUCE_TEMP_C = 37.5f
+        const val COOL_RECOVERY_TEMP_C = 36.8f
         const val CRITICAL_PROTECT_TEMP_C = 43.0f
     }
 
@@ -63,13 +65,22 @@ class ThermalProtectionManager(
         return classify(raw)
     }
 
+    fun canRecoverToFull(snapshot: ThermalSnapshot): Boolean {
+        return snapshot.protectionLevel == ThermalProtectionLevel.NORMAL &&
+            snapshot.batteryTempCelsius <= COOL_RECOVERY_TEMP_C &&
+            snapshot.thermalStatusCode <= PowerManager.THERMAL_STATUS_NONE &&
+            !snapshot.isCharging
+    }
+
     fun classify(raw: RawThermalReading): ThermalSnapshot {
         val thermalStatusLabel = statusCodeToLabel(raw.thermalStatusCode)
+        val chargeHeatWarm = raw.isCharging && raw.batteryTempCelsius >= CHARGE_HEAT_REDUCE_TEMP_C
         val level = when {
             raw.batteryTempCelsius >= CRITICAL_PROTECT_TEMP_C ||
                 raw.thermalStatusCode >= PowerManager.THERMAL_STATUS_SEVERE ->
                 ThermalProtectionLevel.PROTECTED
-            raw.batteryTempCelsius >= WARM_REDUCE_TEMP_C ||
+            chargeHeatWarm ||
+                raw.batteryTempCelsius >= WARM_REDUCE_TEMP_C ||
                 raw.thermalStatusCode == PowerManager.THERMAL_STATUS_MODERATE ||
                 raw.thermalStatusCode == PowerManager.THERMAL_STATUS_LIGHT ->
                 ThermalProtectionLevel.REDUCED
@@ -80,7 +91,11 @@ class ThermalProtectionManager(
             ThermalProtectionLevel.NORMAL ->
                 "Thermals normal (${raw.batteryTempCelsius}°C • $thermalStatusLabel)"
             ThermalProtectionLevel.REDUCED ->
-                "Device warm (${raw.batteryTempCelsius}°C • $thermalStatusLabel) — optimization aggressiveness reduced"
+                if (chargeHeatWarm) {
+                    "Charge-heat guard (${raw.batteryTempCelsius}°C while charging) — load balanced to prevent stutter"
+                } else {
+                    "Device warm (${raw.batteryTempCelsius}°C • $thermalStatusLabel) — optimization aggressiveness reduced"
+                }
             ThermalProtectionLevel.PROTECTED ->
                 "Critical thermal load (${raw.batteryTempCelsius}°C • $thermalStatusLabel) — aggressive optimizations stopped for safety"
         }

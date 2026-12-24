@@ -101,10 +101,12 @@ class GameTurboPreferencesRepository(private val context: Context) {
         val ADS_WATCHED_COUNT = intPreferencesKey("ads_watched_count")
         val TURBO_TIME_VAULT_TOKEN = stringPreferencesKey("turbo_time_vault_v1")
         val HAS_COMPLETED_PERMISSION_SETUP = booleanPreferencesKey("has_completed_permission_setup")
+        val HAS_COMPLETED_ACCOUNT_ONBOARDING = booleanPreferencesKey("has_completed_account_onboarding")
         val SUPER_PERF_SELECTED_GAME = stringPreferencesKey("super_perf_selected_game")
         val SUPER_PERF_UNLOCK_VAULT = stringPreferencesKey("super_perf_unlock_vault_v1")
         val SUPER_PERF_WARNING_ACCEPTED = booleanPreferencesKey("super_perf_warning_accepted")
         val SUPER_PERF_AUTO_START = booleanPreferencesKey("super_perf_auto_start")
+        val SUPER_PERF_PRESET = stringPreferencesKey("super_perf_preset")
         val ESPORTS_MODE_ENABLED = booleanPreferencesKey("overlay_esports_mode_enabled")
         val ESPORTS_RESTORE_SNAPSHOT = stringPreferencesKey("overlay_esports_restore_snapshot")
         val FPS_60_STABLE_ENABLED = booleanPreferencesKey("overlay_fps60_stable_enabled")
@@ -293,6 +295,7 @@ class GameTurboPreferencesRepository(private val context: Context) {
             prefs.remove(Keys.TURBO_TIME_EXPIRES_AT_MS)
             prefs.remove(Keys.ADS_WATCHED_COUNT)
             prefs[Keys.HAS_COMPLETED_PERMISSION_SETUP] = updated.hasCompletedPermissionSetup
+            prefs[Keys.HAS_COMPLETED_ACCOUNT_ONBOARDING] = updated.hasCompletedAccountOnboarding
 
             // Super High Performance Mode (Single Selected Game + Sealed 2-Ad Unlock + Warning)
             val resolvedSuperGame = updated.superPerfSelectedGamePackage
@@ -313,6 +316,7 @@ class GameTurboPreferencesRepository(private val context: Context) {
             }
             prefs[Keys.SUPER_PERF_WARNING_ACCEPTED] = updated.superPerfWarningAccepted
             prefs[Keys.SUPER_PERF_AUTO_START] = updated.superPerfAutoStartOnLaunch
+            prefs[Keys.SUPER_PERF_PRESET] = updated.superPerfPreset
             prefs[Keys.ESPORTS_MODE_ENABLED] = updated.esportsModeEnabled
             prefs[Keys.ESPORTS_RESTORE_SNAPSHOT] = updated.esportsRestoreSnapshot
             prefs[Keys.FPS_60_STABLE_ENABLED] = updated.fps60StableEnabled
@@ -504,6 +508,7 @@ class GameTurboPreferencesRepository(private val context: Context) {
             turboTimeExpiresAtMs = resolvedExpiresAt,
             adsWatchedCount = resolvedAdsCount,
             hasCompletedPermissionSetup = prefs[Keys.HAS_COMPLETED_PERMISSION_SETUP] ?: false,
+            hasCompletedAccountOnboarding = prefs[Keys.HAS_COMPLETED_ACCOUNT_ONBOARDING] ?: false,
             superPerfSelectedGamePackage = prefs[Keys.SUPER_PERF_SELECTED_GAME]
                 ?.takeIf { it in (prefs[Keys.ADDED_GAME_PACKAGES] ?: emptySet()) },
             superPerfAd1Watched = unsealedSuper.ad1Watched,
@@ -512,6 +517,7 @@ class GameTurboPreferencesRepository(private val context: Context) {
             superPerfUnlockedAtMs = unsealedSuper.unlockedAtWallMs,
             superPerfWarningAccepted = prefs[Keys.SUPER_PERF_WARNING_ACCEPTED] ?: false,
             superPerfAutoStartOnLaunch = prefs[Keys.SUPER_PERF_AUTO_START] ?: true,
+            superPerfPreset = prefs[Keys.SUPER_PERF_PRESET] ?: "COMPETITIVE",
             esportsModeEnabled = prefs[Keys.ESPORTS_MODE_ENABLED] ?: false,
             esportsRestoreSnapshot = prefs[Keys.ESPORTS_RESTORE_SNAPSHOT] ?: "",
             fps60StableEnabled = prefs[Keys.FPS_60_STABLE_ENABLED] ?: false,

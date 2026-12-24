@@ -57,7 +57,7 @@ class TurboGameApplication :
                         false
                     }
                 }
-            }, 6_000L)
+            }, 1_200L)
         }
     }
 
@@ -80,6 +80,7 @@ class TurboGameApplication :
         if (!wentToBackground) return
         wentToBackground = false
         val activity = currentMainActivity ?: return
+        unityAdsManager.ensureRewardedAdReady()
         unityAdsManager.showForegroundAdIfAvailable(activity)
     }
 
@@ -103,6 +104,9 @@ class TurboGameApplication :
     override fun onActivityResumed(activity: Activity) {
         if (activity is MainActivity && !unityAdsManager.isShowingFullScreenAd) {
             currentMainActivity = activity
+            if (!isRobolectricEnvironment()) {
+                unityAdsManager.ensureRewardedAdReady()
+            }
         }
         activeResumedCount += 1
         _isForegroundAppFlow.value = true

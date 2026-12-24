@@ -484,15 +484,16 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     private fun applyNetworkPostCheck(wasOnline: Boolean, online: Boolean, forceAdInit: Boolean) {
-        val pastColdLaunchWindow = (android.os.SystemClock.elapsedRealtime() - createdElapsedMs) >= 6000L
         if (!online) {
             hardware.audioEnhancer.pulseHaptic(false)
         } else if (!wasOnline) {
-            if (forceAdInit || pastColdLaunchWindow) {
-                unityAdsManager?.onNetworkConnected()
+            unityAdsManager?.onNetworkConnected()
+        } else if (unityAdsManager != null) {
+            if (forceAdInit || !unityAdsManager.isSdkInitialized.value) {
+                unityAdsManager.initialize(userInitiated = forceAdInit)
+            } else if (!unityAdsManager.rewardedAdReady.value) {
+                unityAdsManager.ensureRewardedAdReady(forceEvenIfThrottled = forceAdInit)
             }
-        } else if ((forceAdInit || pastColdLaunchWindow) && unityAdsManager?.isSdkInitialized?.value == false) {
-            unityAdsManager.initialize(userInitiated = forceAdInit)
         }
     }
 
@@ -640,6 +641,12 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
     fun completePermissionSetup() {
         viewModelScope.launch {
             repo.updateSettings { it.copy(hasCompletedPermissionSetup = true) }
+        }
+    }
+
+    fun completeAccountOnboarding() {
+        viewModelScope.launch {
+            repo.updateSettings { it.copy(hasCompletedAccountOnboarding = true) }
         }
     }
 
@@ -863,16 +870,29 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
                     _remainingTurboSeconds.value = computed
                     computed
                 }
-                if (rem <= 0L && _prefsLoaded.value && settings.value.cpuMode == CpuMode.MAX_PERFORMANCE) {
-                    hardware.performanceEngine.setClockGuardWakeLock(false)
-                    updateSettings { s ->
-                        if (s.cpuMode == CpuMode.MAX_PERFORMANCE) {
-                            s.copy(cpuMode = CpuMode.ACCELERATION)
-                        } else {
-                            s
-                        }
+                if (rem <= 0L && _prefsLoaded.value) {
+                    if (GameOverlayService.isRunning || _isOverlayServiceRunning.value) {
+                        stopFloatingOverlayService()
+                        showStatus("Turbo Time ended — watch 1 short ad for +1h boost & Overlay")
                     }
-                    showStatus("Turbo Time ended — switched to Performance mode")
+                    if (_isInAppOverlayOpen.value) {
+                        _isInAppOverlayOpen.value = false
+                    }
+                    if (settings.value.cpuMode == CpuMode.MAX_PERFORMANCE) {
+                        hardware.performanceEngine.setClockGuardWakeLock(false)
+                        updateSettings { s ->
+                            if (s.cpuMode == CpuMode.MAX_PERFORMANCE) {
+                                s.copy(cpuMode = CpuMode.ACCELERATION)
+                            } else {
+                                s
+                            }
+                        }
+                        showStatus("Turbo Time ended — switched to Performance mode")
+                    }
+                }
+                if (rem <= 300L && isNetworkConnected.value) {
+                    // Proactively keep a rewarded ad preloaded when Turbo Time is low or expired.
+                    unityAdsManager?.ensureRewardedAdReady()
                 }
                 delay(1000L)
             }
@@ -891,12 +911,7 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
         unlockMaxPerfAfterReward: Boolean = false
     ) {
         hardware.audioEnhancer.pulseHaptic(false)
-        if (unityAdsManager != null &&
-            !unityAdsManager.rewardedAdReady.value &&
-            !unityAdsManager.rewardedAdLoading.value
-        ) {
-            unityAdsManager.forceReloadRewardedAd()
-        }
+        unityAdsManager?.ensureRewardedAdReady(forceEvenIfThrottled = true)
         _adStep.value = RewardedAdStep.TimeGatePrompt(
             targetGameName = targetGameName,
             launchAfterReward = launchAfterReward,
@@ -910,32 +925,62 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
         manager.forceReloadRewardedAd()
     }
 
+    private suspend fun awaitRewardedAdReady(
+        manager: UnityAdsManager,
+        timeoutMs: Long = 14_000L
+    ): Boolean {
+        if (manager.rewardedAdReady.value) return true
+        // Give forceReloadRewardedAd a brief chance to flip loading state before observing completion.
+        var sawLoading = manager.rewardedAdLoading.value
+        val result = withTimeoutOrNull(timeoutMs) {
+            kotlinx.coroutines.flow.combine(
+                manager.rewardedAdReady,
+                manager.rewardedAdLoading
+            ) { ready, loading ->
+                if (loading) sawLoading = true
+                ready to loading
+            }.first { (ready, loading) ->
+                ready || (sawLoading && !loading)
+            }.first
+        }
+        return result == true || manager.rewardedAdReady.value
+    }
+
     fun watchRealRewardedAd(activity: Activity?) {
         val currentStep = _adStep.value as? RewardedAdStep.TimeGatePrompt ?: return
         if (activity == null || unityAdsManager == null) {
-            showStatus("Ad service unavailable — you can still launch any game directly")
+            showStatus("Ad service unavailable — please try again shortly")
             return
         }
         hardware.audioEnhancer.pulseHaptic(false)
 
         if (unityAdsManager.rewardedAdReady.value) {
-            showLoadedRewardedAd(activity, currentStep.launchAfterReward, currentStep.unlockMaxPerfAfterReward)
+            showLoadedRewardedAd(
+                activity = activity,
+                launchAfterReward = currentStep.launchAfterReward,
+                unlockMaxPerfAfterReward = currentStep.unlockMaxPerfAfterReward,
+                targetGameName = currentStep.targetGameName
+            )
         } else {
             _adStep.value = currentStep.copy(waitingForLoad = true)
             unityAdsManager.forceReloadRewardedAd()
             viewModelScope.launch {
-                withTimeoutOrNull(8_000L) {
-                    unityAdsManager.rewardedAdLoading.first { !it }
-                }
+                val ready = awaitRewardedAdReady(unityAdsManager, timeoutMs = 14_000L)
                 val activeStep = _adStep.value as? RewardedAdStep.TimeGatePrompt
                 if (activeStep != null && activeStep.waitingForLoad) {
-                    if (unityAdsManager.rewardedAdReady.value && !activity.isFinishing && !activity.isDestroyed) {
-                        showLoadedRewardedAd(activity, activeStep.launchAfterReward, activeStep.unlockMaxPerfAfterReward)
+                    if (ready && !activity.isFinishing && !activity.isDestroyed) {
+                        showLoadedRewardedAd(
+                            activity = activity,
+                            launchAfterReward = activeStep.launchAfterReward,
+                            unlockMaxPerfAfterReward = activeStep.unlockMaxPerfAfterReward,
+                            targetGameName = activeStep.targetGameName
+                        )
                     } else {
                         _adStep.value = activeStep.copy(waitingForLoad = false)
-                        if (activeStep.launchAfterReward) {
-                            showStatus("Ad unavailable right now — tap Play Now to launch immediately")
-                        }
+                        showStatus(
+                            unityAdsManager.rewardedAdError.value
+                                ?: "Ad is still preparing — tap Retry in a moment"
+                        )
                     }
                 }
             }
@@ -943,14 +988,19 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun skipAdAndLaunchSelectedGame() {
+        val hasTime = _remainingTurboSeconds.value > 0L ||
+            computeRemainingSeconds(settings.value.turboTimeExpiresAtMs) > 0L
         _adStep.value = RewardedAdStep.Hidden
-        launchSelectedGame()
+        if (hasTime) {
+            launchSelectedGame()
+        }
     }
 
     private fun showLoadedRewardedAd(
         activity: Activity,
         launchAfterReward: Boolean,
-        unlockMaxPerfAfterReward: Boolean = false
+        unlockMaxPerfAfterReward: Boolean = false,
+        targetGameName: String? = null
     ) {
         val manager = unityAdsManager ?: return
         _adStep.value = RewardedAdStep.Hidden
@@ -964,12 +1014,12 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
             },
             onNotReady = {
                 _adStep.value = RewardedAdStep.TimeGatePrompt(
-                    targetGameName = if (unlockMaxPerfAfterReward) "Max Performance" else null,
+                    targetGameName = targetGameName ?: if (unlockMaxPerfAfterReward) "Max Performance" else null,
                     launchAfterReward = launchAfterReward,
                     waitingForLoad = false,
                     unlockMaxPerfAfterReward = unlockMaxPerfAfterReward
                 )
-                showStatus("Loading Unity Rewarded Ad, please try again")
+                showStatus("Reloading Unity Rewarded Ad — tap again in a second")
             }
         )
     }
@@ -1449,6 +1499,39 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
         updateSettings { it.copy(superPerfAutoStartOnLaunch = enabled) }
     }
 
+    fun selectSuperPerfPreset(preset: com.example.extreme.SuperPerfPreset) {
+        hardware.audioEnhancer.pulseHaptic(false)
+        updateSettings { it.copy(superPerfPreset = preset.name) }
+        showStatus("Super High Performance preset set to ${preset.label}")
+    }
+
+    fun activateAndLaunchSuperPerfGame(activity: Activity? = null) {
+        hardware.audioEnhancer.pulseHaptic(true)
+        viewModelScope.launch {
+            val result = extremeManager.activateForSelectedGame(
+                settings = settings.value,
+                installedApps = _installedApps.value,
+                telemetry = _telemetry.value,
+                permissions = _permissions.value,
+                knownNonEssentialPackages = _installedApps.value.map { it.packageName },
+                activity = activity,
+                manualActivation = true
+            )
+            when (result) {
+                is ActivationAttemptResult.NeedsWarningConfirmation -> {
+                    openSuperPerfWarningDialog(activateOnConfirm = true)
+                }
+                is ActivationAttemptResult.Blocked -> {
+                    showStatus(result.reason)
+                }
+                is ActivationAttemptResult.Activated -> {
+                    hardware.audioEnhancer.playTacticalTone()
+                    launchGamePackage(result.game.packageName, settings.value)
+                }
+            }
+        }
+    }
+
     fun openSuperPerfWarningDialog(activateOnConfirm: Boolean = false) {
         hardware.audioEnhancer.pulseHaptic(false)
         _superPerfPendingActivateAfterWarning.value = activateOnConfirm
@@ -1541,10 +1624,8 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
         } else {
             unityAdsManager.forceReloadRewardedAd()
             viewModelScope.launch {
-                withTimeoutOrNull(8_000L) {
-                    unityAdsManager.rewardedAdLoading.first { !it }
-                }
-                if (unityAdsManager.rewardedAdReady.value && !activity.isFinishing && !activity.isDestroyed) {
+                val ready = awaitRewardedAdReady(unityAdsManager, timeoutMs = 14_000L)
+                if (ready && !activity.isFinishing && !activity.isDestroyed) {
                     showSuperPerfRewardedAd(activity, step, token)
                 } else {
                     val err = unityAdsManager.rewardedAdError.value ?: "Rewarded ad not ready yet. Please retry."
@@ -2444,6 +2525,10 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun openInAppOverlay() {
         hardware.audioEnhancer.pulseHaptic(false)
+        if (_remainingTurboSeconds.value <= 0L && computeRemainingSeconds(settings.value.turboTimeExpiresAtMs) <= 0L) {
+            showStatus("Watch 1 short ad to unlock +1h Turbo Time & Overlay")
+            return
+        }
         _statusMessage.value = null
         overlayPerfController.refreshDiagnostics(
             settings = settings.value,
@@ -2700,6 +2785,14 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
             showStatus("Internet connection required to use Turbo X")
             return
         }
+        val hasTime = _remainingTurboSeconds.value > 0L ||
+            computeRemainingSeconds(settings.value.turboTimeExpiresAtMs) > 0L
+        if (!hasTime) {
+            stopFloatingOverlayService()
+            _isInAppOverlayOpen.value = false
+            showStatus("Turbo Time expired — watch 1 short ad for +1h boost & Overlay")
+            return
+        }
         val ctx = getApplication<Application>()
         if (!hardware.checkPermissions().overlayGranted) {
             openInAppOverlay()
@@ -2734,9 +2827,19 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
             showStatus("Tap '+' to add a game to your Launcher first")
             return
         }
-        hardware.audioEnhancer.playTacticalTone()
-        hardware.audioEnhancer.pulseHaptic(true)
         viewModelScope.launch {
+            val remaining = runCatching { repo.getRemainingTurboSecondsChecked() }.getOrDefault(0L)
+            _remainingTurboSeconds.value = remaining
+            if (remaining <= 0L) {
+                val gameName = addedGames.value.find { it.packageName == pkg }?.appName ?: pkg
+                openWatchAdPrompt(
+                    targetGameName = gameName,
+                    launchAfterReward = true
+                )
+                return@launch
+            }
+            hardware.audioEnhancer.playTacticalTone()
+            hardware.audioEnhancer.pulseHaptic(true)
             val res = hardware.performRealMemoryBoost(
                 protectedPackages = s.addedGamePackages + pkg,
                 allKnownPackages = _installedApps.value.map { it.packageName },
@@ -2771,14 +2874,32 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
         viewModelScope.launch {
             val remaining = runCatching { repo.getRemainingTurboSecondsChecked() }.getOrDefault(0L)
             _remainingTurboSeconds.value = remaining
+            if (remaining <= 0L) {
+                val gameName = addedGames.value.find { it.packageName == pkg }?.appName ?: pkg
+                openWatchAdPrompt(
+                    targetGameName = gameName,
+                    launchAfterReward = true
+                )
+                return@launch
+            }
             launchGamePackage(pkg, s)
         }
     }
 
     private suspend fun launchGamePackage(pkg: String, s: GameTurboSettings) {
+        val hasTurboTime = computeRemainingSeconds(s.turboTimeExpiresAtMs) > 0L
+        if (!hasTurboTime) {
+            val gameName = addedGames.value.find { it.packageName == pkg }?.appName ?: pkg
+            stopFloatingOverlayService()
+            _isInAppOverlayOpen.value = false
+            openWatchAdPrompt(
+                targetGameName = gameName,
+                launchAfterReward = true
+            )
+            return
+        }
         val profile = _hyperPerfState.value.perGameProfiles[pkg]
         val autoRule = _perGameAutoRules.value[pkg]?.takeIf { it.enabled }
-        val hasTurboTime = computeRemainingSeconds(s.turboTimeExpiresAtMs) > 0L
         var effectiveSettings = if (profile != null) {
             val resolvedCpuMode = if (profile.cpuMode == CpuMode.MAX_PERFORMANCE && !hasTurboTime) {
                 CpuMode.ACCELERATION
@@ -2940,8 +3061,12 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
                 cacheLimitIndex = effectiveSettings.cacheLimitIndex
             )
         }
-        if (hardware.checkPermissions().overlayGranted) {
+        if (hasTurboTime && hardware.checkPermissions().overlayGranted) {
             startFloatingOverlayService()
+        } else if (!hasTurboTime) {
+            stopFloatingOverlayService()
+            _isInAppOverlayOpen.value = false
+            showStatus("Launching $gameName normally — Overlay requires Turbo Time")
         }
         _sessionHistory.value = listOf(
             GameSessionRecord(
@@ -2956,8 +3081,12 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
         unityAdsManager?.suppressForegroundAdTemporarily(180_000L)
         val launched = hardware.launchPackage(pkg)
         if (!launched) {
-            showStatus("Could not launch $gameName — opening Game Panel")
-            _isInAppOverlayOpen.value = true
+            if (hasTurboTime) {
+                showStatus("Could not launch $gameName — opening Game Panel")
+                _isInAppOverlayOpen.value = true
+            } else {
+                showStatus("Could not launch $gameName")
+            }
         }
     }
 

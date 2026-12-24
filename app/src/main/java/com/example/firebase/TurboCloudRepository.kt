@@ -113,9 +113,25 @@ class TurboCloudRepository(
             val safeVersionName = BuildConfig.VERSION_NAME.trim().take(30).ifBlank { "1.4" }
             val safeApi = Build.VERSION.SDK_INT.coerceIn(21, 50)
             val safeRamPct = telemetry.ramUsedPercent.coerceIn(0, 100).toLong()
-            val safeBatteryTemp = telemetry.batteryTempCelsius.toDouble().coerceIn(0.0, 100.0)
+            val rawBatteryTemp = telemetry.batteryTempCelsius.toDouble()
+            val safeBatteryTemp = if (rawBatteryTemp.isFinite()) rawBatteryTemp.coerceIn(0.0, 100.0) else 0.0
             val safeDisplayName = user?.displayName?.trim()?.take(80)?.ifBlank { null }
             val safeEmail = user?.email?.trim()?.take(120)?.ifBlank { null }
+
+            val createPayload = linkedMapOf<String, Any?>(
+                "uid" to uid,
+                "displayName" to safeDisplayName,
+                "email" to safeEmail,
+                "appVersionCode" to BuildConfig.VERSION_CODE.toLong(),
+                "appVersionName" to safeVersionName,
+                "androidApi" to safeApi.toLong(),
+                "deviceModel" to safeModel,
+                "ramUsedPercent" to safeRamPct,
+                "batteryTempC" to safeBatteryTemp,
+                "lastSeenAt" to FieldValue.serverTimestamp(),
+                "createdAt" to FieldValue.serverTimestamp(),
+                "updatedAt" to FieldValue.serverTimestamp()
+            ).filterValues { it != null }
 
             val existingSnap = docRef.get().await()
             if (existingSnap.exists()) {
@@ -131,22 +147,16 @@ class TurboCloudRepository(
                     "lastSeenAt" to FieldValue.serverTimestamp(),
                     "updatedAt" to FieldValue.serverTimestamp()
                 ).filterValues { it != null }
-                docRef.update(updatePayload).await()
+                try {
+                    docRef.update(updatePayload).await()
+                } catch (e: FirebaseFirestoreException) {
+                    if (e.code == FirebaseFirestoreException.Code.NOT_FOUND) {
+                        docRef.set(createPayload).await()
+                    } else {
+                        throw e
+                    }
+                }
             } else {
-                val createPayload = linkedMapOf<String, Any?>(
-                    "uid" to uid,
-                    "displayName" to safeDisplayName,
-                    "email" to safeEmail,
-                    "appVersionCode" to BuildConfig.VERSION_CODE.toLong(),
-                    "appVersionName" to safeVersionName,
-                    "androidApi" to safeApi.toLong(),
-                    "deviceModel" to safeModel,
-                    "ramUsedPercent" to safeRamPct,
-                    "batteryTempC" to safeBatteryTemp,
-                    "lastSeenAt" to FieldValue.serverTimestamp(),
-                    "createdAt" to FieldValue.serverTimestamp(),
-                    "updatedAt" to FieldValue.serverTimestamp()
-                ).filterValues { it != null }
                 docRef.set(createPayload).await()
             }
             Result.success(Unit)

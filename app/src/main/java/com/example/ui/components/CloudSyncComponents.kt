@@ -459,11 +459,23 @@ fun CloudAccountSettingsCard(
                     }
                 }
 
-                if (cloudState.lastSyncedAtMs > 0L) {
+                if (cloudState.syncing) {
+                    Text(
+                        text = "Syncing device profile to cloud...",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = accent
+                    )
+                } else if (cloudState.lastSyncedAtMs > 0L) {
                     val timeText = SimpleDateFormat("MMM d, HH:mm", Locale.getDefault())
                         .format(Date(cloudState.lastSyncedAtMs))
                     Text(
                         text = "Last synced: $timeText",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = EmeraldBright
+                    )
+                } else {
+                    Text(
+                        text = "Not synced yet — tap Sync Now",
                         style = MaterialTheme.typography.labelSmall,
                         color = TextMuted
                     )

@@ -329,6 +329,7 @@ data class GameTurboSettings(
     val turboTimeExpiresAtMs: Long = 0L,
     val adsWatchedCount: Int = 0,
     val hasCompletedPermissionSetup: Boolean = false,
+    val hasCompletedAccountOnboarding: Boolean = false,
     // Super High Performance Mode (Selected Game Only)
     val superPerfSelectedGamePackage: String? = null,
     val superPerfAd1Watched: Boolean = false,
@@ -337,6 +338,7 @@ data class GameTurboSettings(
     val superPerfUnlockedAtMs: Long = 0L,
     val superPerfWarningAccepted: Boolean = false,
     val superPerfAutoStartOnLaunch: Boolean = true,
+    val superPerfPreset: String = "COMPETITIVE",
     // Gaming Overlay Performance Suite (Persisted Toggles + Restore Snapshots)
     val esportsModeEnabled: Boolean = false,
     val esportsRestoreSnapshot: String = "",

@@ -109,9 +109,9 @@ fun RewardedAdDialog(
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(14.dp))
                                 .background(CyberElevated)
-                                .border(1.dp, CyberBorder, RoundedCornerShape(14.dp))
+                                .border(1.dp, EmeraldBright.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
                                 .padding(horizontal = 14.dp, vertical = 12.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -130,12 +130,12 @@ fun RewardedAdDialog(
                                     )
                                     Column {
                                         Text(
-                                            text = "Rewarded Ad",
+                                            text = "1 Short Ad  →  Full Access",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = TextMuted
                                         )
                                         Text(
-                                            text = "+1 Hour (1:00:00)",
+                                            text = "+60 Min (1:00:00) Unlocked",
                                             style = MaterialTheme.typography.titleMedium.copy(
                                                 fontFamily = RajdhaniFontFamily,
                                                 fontWeight = FontWeight.Bold
@@ -146,12 +146,14 @@ fun RewardedAdDialog(
                                 }
                                 Text(
                                     text = when {
-                                        adReady -> "Ad Ready"
+                                        adReady -> "⚡ Ready Now"
                                         isLoadingNow -> "Preparing..."
-                                        cooldownSeconds > 0 -> "Retrying (${cooldownSeconds}s)"
-                                        else -> "Optional Boost"
+                                        cooldownSeconds > 0 -> "Retry (${cooldownSeconds}s)"
+                                        else -> "Tap Retry"
                                     },
-                                    style = MaterialTheme.typography.labelMedium,
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        fontWeight = if (adReady) FontWeight.Bold else FontWeight.Medium
+                                    ),
                                     color = when {
                                         adReady -> EmeraldBright
                                         isLoadingNow -> ElectricCyan
@@ -161,8 +163,35 @@ fun RewardedAdDialog(
                                 )
                             }
 
+                            Column(
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = "• Peak FPS Boost & Smooth Frame Pacing",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = TextPrimary
+                                )
+                                Text(
+                                    text = "• Floating HUD, Crosshair & Overlay Unlocked",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = TextPrimary
+                                )
+                                Text(
+                                    text = "• Low-Ping Wi-Fi Lock & Smart Thermal Guard",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = TextPrimary
+                                )
+                                if (step.launchAfterReward && step.targetGameName != null) {
+                                    Text(
+                                        text = "• ${step.targetGameName} launches automatically right after!",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = ElectricCyan
+                                    )
+                                }
+                            }
+
                             if (!adReady && !isLoadingNow && (!adError.isNullOrBlank() || cooldownSeconds > 0)) {
-                                val statusText = adError ?: "Ad optional — launch your game anytime or tap Refresh."
+                                val statusText = adError ?: "Ad is warming up — tap Retry to unlock your 60 min session."
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     verticalAlignment = Alignment.CenterVertically,
@@ -171,7 +200,7 @@ fun RewardedAdDialog(
                                     Text(
                                         text = statusText,
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = TextSecondary,
+                                        color = CyberAmber,
                                         modifier = Modifier.weight(1f)
                                     )
                                     Spacer(modifier = Modifier.width(8.dp))
@@ -201,46 +230,42 @@ fun RewardedAdDialog(
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             OutlinedButton(
-                                onClick = {
-                                    if (step.launchAfterReward) {
-                                        (onPlayWithoutAd ?: onDismiss)()
-                                    } else {
-                                        onDismiss()
-                                    }
-                                },
+                                onClick = onDismiss,
                                 modifier = Modifier
                                     .testTag("cancel_ad_prompt_button")
-                                    .weight(1f)
+                                    .weight(0.9f)
                                     .height(48.dp),
                                 shape = RoundedCornerShape(12.dp)
                             ) {
                                 Text(
-                                    text = if (step.launchAfterReward) "Play Now" else "Later",
-                                    color = if (step.launchAfterReward) EmeraldBright else TextSecondary,
-                                    fontWeight = if (step.launchAfterReward) FontWeight.Bold else FontWeight.Medium
+                                    text = "Not Now",
+                                    color = TextSecondary,
+                                    fontWeight = FontWeight.Medium
                                 )
                             }
                             Button(
                                 onClick = onWatchAd,
                                 enabled = !step.waitingForLoad,
-                                colors = ButtonDefaults.buttonColors(containerColor = palette.accent),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = if (step.launchAfterReward) EmeraldBright else palette.accent,
+                                    contentColor = if (step.launchAfterReward) Color.Black else Color.White
+                                ),
                                 shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier
                                     .testTag("watch_ad_button")
-                                    .weight(1.6f)
+                                    .weight(1.7f)
                                     .height(48.dp)
                             ) {
                                 if (step.waitingForLoad || isLoadingNow) {
                                     CircularProgressIndicator(
-                                        color = Color.White,
+                                        color = if (step.launchAfterReward) Color.Black else Color.White,
                                         strokeWidth = 2.dp,
                                         modifier = Modifier.size(18.dp)
                                     )
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Text(
                                         text = "Loading Ad...",
-                                        fontWeight = FontWeight.Bold,
-                                        color = Color.White
+                                        fontWeight = FontWeight.Bold
                                     )
                                 } else {
                                     Icon(
@@ -250,27 +275,26 @@ fun RewardedAdDialog(
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
-                                        text = if (adReady) "Watch Ad (+1h)" else "Try Watch Ad (+1h)",
-                                        fontWeight = FontWeight.Bold,
-                                        color = Color.White
+                                        text = if (step.launchAfterReward) "Unlock +1h & Play" else "Watch Ad (+1h)",
+                                        fontWeight = FontWeight.Bold
                                     )
                                 }
                             }
                         }
                     }
 
-                    val titleString = if (step.unlockMaxPerfAfterReward) {
-                        "Unlock Max Performance (+1h)"
-                    } else {
-                        "Optional +1 Hour Boost"
+                    val titleString = when {
+                        step.unlockMaxPerfAfterReward -> "Unlock Max Performance (+1h)"
+                        step.launchAfterReward -> "Power Up & Enter Game"
+                        else -> "Add +1 Hour Turbo Time"
                     }
                     val bodyString = when {
                         step.unlockMaxPerfAfterReward ->
-                            "Max Performance requires active Turbo Time. Watch 1 short Rewarded Ad to unlock +1h (1:00:00) and engage peak non-root CPU/GPU & Thermal Anti-Drop FPS."
+                            "Max Performance အသုံးပြုဖို့ Turbo Time လိုအပ်ပါတယ်။ Ad တစ်ခုတည်း ကြည့်ပြီး မိနစ် ၆၀ လုံး အပြည့်အဝ Boost ရယူလိုက်ပါ!"
                         step.launchAfterReward && step.targetGameName != null ->
-                            "Ads are optional — tap Play Now to launch ${step.targetGameName} immediately, or watch 1 short ad for +1h Bonus Boost."
+                            "Ad တစ်ခုတည်း ကြည့်ရုံနဲ့ မိနစ် ၆၀ လုံး Lag မရှိဘဲ ဆော့နိုင်ပြီ! ကြည့်ပြီးတာနဲ့ ${step.targetGameName} ထဲ အလိုအလျောက် တန်းဝင်ပေးပါမယ် 🚀"
                         else ->
-                            "Balance: ${formatCountdownClock(remainingTurboSeconds)}. Optionally watch 1 Rewarded Ad to add +1 hour (1:00:00) bonus Turbo Boost."
+                            "လက်ကျန်အချိန်: ${formatCountdownClock(remainingTurboSeconds)}။ Ad တစ်ခုကြည့်ပြီး မိနစ် ၆၀ ထပ်တိုးလို့ Overlay နဲ့ Full Boost ဆက်သုံးနိုင်ပါတယ်။"
                     }
 
                     if (isLandscape) {

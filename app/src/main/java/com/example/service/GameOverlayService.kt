@@ -317,6 +317,10 @@ class GameOverlayService : Service() {
             launch {
                 repo.settingsFlow.collect { s ->
                     latestSettings = s
+                    if (s.turboTimeExpiresAtMs <= System.currentTimeMillis()) {
+                        stopSelf()
+                        return@collect
+                    }
                     val currentTelemetry = telemetryFlow.value
                     hardware.performanceEngine.applyProfile(
                         settings = s,
@@ -351,6 +355,10 @@ class GameOverlayService : Service() {
                 }
             }
             while (true) {
+                if (latestSettings.turboTimeExpiresAtMs <= System.currentTimeMillis()) {
+                    stopSelf()
+                    break
+                }
                 if (powerManager?.isInteractive == false) {
                     delay(2500L)
                     continue
