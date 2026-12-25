@@ -226,43 +226,45 @@ class XSpaceUiUpgradeTest {
             }
         }
 
-        composeTestRule.mainClock.advanceTimeBy(250L)
+        composeTestRule.mainClock.advanceTimeBy(550L)
+        composeTestRule.waitForIdle()
 
-        composeTestRule.onNodeWithTag("xgame_fps_sparkline").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("xgame_cooling_fan_dial").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("xgame_hangar_carousel").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("xgame_120hz_quick_pill").assertIsDisplayed().performClick()
-        composeTestRule.onNodeWithTag("xgame_profile_quick_pill").assertIsDisplayed().performClick()
-        composeTestRule.onNodeWithTag("xgame_sfx_toggle_btn").assertIsDisplayed().performClick()
-        composeTestRule.onNodeWithTag("xgame_preset_ESPORTS").assertIsDisplayed().performClick()
-        composeTestRule.onNodeWithTag("xgame_bottom_ping_pill").assertIsDisplayed().performClick()
-        composeTestRule.onNodeWithTag("xgame_hyper_lab_btn").assertIsDisplayed().performClick()
+        composeTestRule.onNodeWithText("X GAME").assertIsDisplayed()
+        composeTestRule.onNodeWithText("SPACE").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("xspace_ping_card").assertIsDisplayed().performClick()
+        composeTestRule.onNodeWithTag("xspace_temp_card").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("xspace_cpu_gauge_card").assertIsDisplayed()
+        composeTestRule.onNodeWithText("24 ms").assertIsDisplayed()
+        composeTestRule.onNodeWithText("38.5°C").assertIsDisplayed()
+
+        composeTestRule.onNodeWithTag("xspace_tab_games").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("xspace_tab_perf").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("xspace_tab_battery").assertIsDisplayed().performClick()
+        composeTestRule.mainClock.advanceTimeBy(320L)
+        composeTestRule.onNodeWithTag("xspace_tab_controls").assertIsDisplayed().performClick()
+        composeTestRule.mainClock.advanceTimeBy(320L)
         composeTestRule.onNodeWithText("72%").assertIsDisplayed()
         composeTestRule.onNodeWithText("55%").assertIsDisplayed()
-        composeTestRule.onNodeWithText("CUSTOM PROFILE").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("xspace_tab_perf").performClick()
+        composeTestRule.mainClock.advanceTimeBy(320L)
 
-        composeTestRule.onNodeWithTag("xgame_drawer_tab_0").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("xgame_tile_gpu").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("xgame_drawer_tab_1").assertIsDisplayed().performClick()
-        composeTestRule.mainClock.advanceTimeBy(250L)
-        composeTestRule.onNodeWithTag("xgame_tile_aim").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("xgame_drawer_tab_2").assertIsDisplayed().performClick()
-        composeTestRule.mainClock.advanceTimeBy(250L)
-        composeTestRule.onNodeWithTag("xgame_tile_hud").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("xgame_drawer_tab_0").performClick()
-        composeTestRule.mainClock.advanceTimeBy(250L)
+        composeTestRule.onNodeWithTag("xspace_game_card_com.tencent.ig").assertIsDisplayed().performClick()
+        composeTestRule.onNodeWithTag("xspace_launch_button").assertIsDisplayed().performClick()
 
-        composeTestRule.onNodeWithTag("xgame_carousel_item_com.tencent.ig").assertIsDisplayed().performClick()
-        composeTestRule.onNodeWithTag("xgame_launch_btn").assertIsDisplayed().performClick()
-        composeTestRule.onNodeWithTag("xgame_launch_btn").performTouchInput { longClick() }
+        // Open categorized Control Center sheet & test category filtering + card toggles
+        composeTestRule.onNodeWithTag("xspace_control_center_button").assertIsDisplayed().performClick()
+        composeTestRule.mainClock.advanceTimeBy(550L)
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("xspace_control_center_sheet").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("xspace_cc_cat_network").assertIsDisplayed().performClick()
+        composeTestRule.mainClock.advanceTimeBy(250L)
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("xspace_cc_item_session_monitor").assertIsDisplayed().performClick()
+        composeTestRule.mainClock.advanceTimeBy(250L)
 
         assertEquals("com.tencent.ig", selectedPkg)
-        assertEquals(false, toggled120Lock)
-        assertTrue(toggledSfx)
-        assertEquals(XSpacePreset.ESPORTS, appliedPreset)
         assertTrue(pingTested)
         assertTrue(openedLab)
-        assertTrue(tappedLaunch)
         assertTrue(holdBoostLaunched)
     }
 
@@ -337,14 +339,15 @@ class XSpaceUiUpgradeTest {
             }
         }
 
-        composeTestRule.mainClock.advanceTimeBy(100L)
+        composeTestRule.mainClock.advanceTimeBy(600L)
+        composeTestRule.waitForIdle()
         val baseline = topLevelCompositions
         repeat(20) {
             composeTestRule.mainClock.advanceTimeBy(16L)
         }
         assertEquals(baseline, topLevelCompositions)
-        composeTestRule.onNodeWithTag("xgame_launch_btn").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("xgame_cooling_fan_dial").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("xspace_launch_button").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("xspace_cpu_gauge_card").assertIsDisplayed()
     }
 
     @Test
@@ -406,9 +409,9 @@ class XSpaceUiUpgradeTest {
                 )
             }
         }
-        composeTestRule.mainClock.advanceTimeBy(150L)
+        composeTestRule.mainClock.advanceTimeBy(550L)
         composeTestRule.onNodeWithTag("turbo_x_gaming_panel_root").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("xgame_launch_btn").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("xgame_fps_sparkline").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("xspace_launch_button").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("xspace_ping_card").assertIsDisplayed()
     }
 }

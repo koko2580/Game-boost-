@@ -110,8 +110,8 @@ fun RewardedAdDialog(
                                 .clip(RoundedCornerShape(14.dp))
                                 .background(CyberElevated)
                                 .border(1.dp, EmeraldBright.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -300,24 +300,24 @@ fun RewardedAdDialog(
                     if (isLandscape) {
                         Row(
                             modifier = Modifier
-                                .widthIn(max = 640.dp)
+                                .widthIn(max = 660.dp)
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(20.dp))
                                 .background(MidnightSurface)
                                 .border(1.5.dp, palette.accent.copy(alpha = 0.65f), RoundedCornerShape(20.dp))
                                 .verticalScroll(rememberScrollState())
-                                .padding(18.dp),
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(18.dp)
+                            horizontalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
                             Column(
-                                modifier = Modifier.weight(0.45f),
+                                modifier = Modifier.weight(0.42f),
                                 horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(52.dp)
+                                        .size(44.dp)
                                         .clip(CircleShape)
                                         .background(palette.accent.copy(alpha = 0.16f))
                                         .border(1.dp, palette.accent, CircleShape),
@@ -327,12 +327,12 @@ fun RewardedAdDialog(
                                         imageVector = Icons.Rounded.Schedule,
                                         contentDescription = "Turbo Time",
                                         tint = palette.accent,
-                                        modifier = Modifier.size(28.dp)
+                                        modifier = Modifier.size(24.dp)
                                     )
                                 }
                                 Text(
                                     text = titleString,
-                                    style = MaterialTheme.typography.titleLarge.copy(
+                                    style = MaterialTheme.typography.titleMedium.copy(
                                         fontFamily = RajdhaniFontFamily,
                                         fontWeight = FontWeight.Bold
                                     ),
@@ -341,14 +341,14 @@ fun RewardedAdDialog(
                                 )
                                 Text(
                                     text = bodyString,
-                                    style = MaterialTheme.typography.bodySmall,
+                                    style = MaterialTheme.typography.labelSmall,
                                     color = TextSecondary,
                                     textAlign = TextAlign.Center
                                 )
                             }
                             Column(
-                                modifier = Modifier.weight(0.55f),
-                                verticalArrangement = Arrangement.spacedBy(12.dp)
+                                modifier = Modifier.weight(0.58f),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
                             ) {
                                 summaryCard()
                                 actionRow()

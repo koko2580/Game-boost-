@@ -100,10 +100,12 @@ class ExampleRobolectricTest {
   fun `ad load policy enforces cooldown backoff and sanitizes raw sdk messages`() {
     val rawThrottle = "Error building request URL: Too many recently failed requests for placement Rewarded_Android. You must wait a few seconds before making another ad request."
     assertEquals(true, com.example.ads.AdLoadPolicy.isThrottleError(com.example.ads.AdLoadPolicy.ERROR_CODE_THROTTLE, rawThrottle))
-    assertEquals(60_000L, com.example.ads.AdLoadPolicy.computeBackoffMs(com.example.ads.AdLoadPolicy.ERROR_CODE_THROTTLE, rawThrottle, 1))
-    assertEquals(90_000L, com.example.ads.AdLoadPolicy.computeBackoffMs(com.example.ads.AdLoadPolicy.ERROR_CODE_THROTTLE, rawThrottle, 2))
+    assertEquals(30_000L, com.example.ads.AdLoadPolicy.computeBackoffMs(com.example.ads.AdLoadPolicy.ERROR_CODE_THROTTLE, rawThrottle, 1))
+    assertEquals(60_000L, com.example.ads.AdLoadPolicy.computeBackoffMs(com.example.ads.AdLoadPolicy.ERROR_CODE_THROTTLE, rawThrottle, 2))
     assertEquals(15_000L, com.example.ads.AdLoadPolicy.computeBackoffMs(com.example.ads.AdLoadPolicy.ERROR_CODE_NO_FILL, "No fill.", 1))
     assertEquals(30_000L, com.example.ads.AdLoadPolicy.computeBackoffMs(com.example.ads.AdLoadPolicy.ERROR_CODE_NO_FILL, "No fill.", 2))
+    assertEquals(2_500L, com.example.ads.AdLoadPolicy.computeBackoffMs(com.example.ads.AdLoadPolicy.ERROR_CODE_NO_FILL, "No fill.", 1, isRewarded = true))
+    assertEquals(5_000L, com.example.ads.AdLoadPolicy.computeBackoffMs(com.example.ads.AdLoadPolicy.ERROR_CODE_NO_FILL, "No fill.", 2, isRewarded = true))
 
     val sanitized = com.example.ads.AdLoadPolicy.sanitizeUserErrorMessage(com.example.ads.AdLoadPolicy.ERROR_CODE_THROTTLE, rawThrottle)
     assertEquals(false, sanitized.contains("Rewarded_Android"))

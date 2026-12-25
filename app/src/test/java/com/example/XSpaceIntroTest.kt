@@ -123,11 +123,9 @@ class XSpaceIntroTest {
             }
         }
 
-        composeTestRule.mainClock.advanceTimeBy(450L)
+        composeTestRule.mainClock.advanceTimeBy(120L)
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("xspace_black_hole_intro_root").assertIsDisplayed()
-        composeTestRule.onNodeWithText("TURBO X").assertIsDisplayed()
-        composeTestRule.onNodeWithText("X-SPACE PORTAL").assertIsDisplayed()
         composeTestRule.onNodeWithTag("xspace_intro_mute_btn").assertIsDisplayed()
         composeTestRule.onNodeWithTag("xspace_intro_skip_btn").assertIsDisplayed()
 
@@ -138,9 +136,10 @@ class XSpaceIntroTest {
         composeTestRule.mainClock.advanceTimeBy(50L)
         assertEquals(listOf(false, true), muteCallbacks)
 
-        // Rapid double tap on Skip Intro should dispatch finish only once
+        // Rapid double tap on Skip Intro should dispatch finish cleanly only once after dissolve
         composeTestRule.onNodeWithTag("xspace_intro_skip_btn").performClick()
         composeTestRule.onNodeWithTag("xspace_intro_skip_btn").performClick()
+        composeTestRule.mainClock.advanceTimeBy(400L)
         composeTestRule.waitForIdle()
         assertEquals(1, finishCount)
     }
@@ -165,22 +164,14 @@ class XSpaceIntroTest {
             }
         }
 
-        composeTestRule.mainClock.advanceTimeBy(300L)
+        composeTestRule.mainClock.advanceTimeBy(150L)
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText("INITIALIZING X-SPACE").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("xspace_black_hole_intro_root").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("xspace_intro_skip_btn").assertIsDisplayed()
+        composeTestRule.onNodeWithText("SKIP").assertIsDisplayed()
 
-        // Mid-phase calibration (~950ms total)
-        composeTestRule.mainClock.advanceTimeBy(650L)
-        composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText("CALIBRATING ENGINE").assertIsDisplayed()
-
-        // Ready phase (~1300ms total)
-        composeTestRule.mainClock.advanceTimeBy(350L)
-        composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText("READY TO LAUNCH").assertIsDisplayed()
-
-        // Finish full 1500ms timeline
-        composeTestRule.mainClock.advanceTimeBy(350L)
+        // Allow fallback video timeline + smooth outro dissolve to complete once
+        composeTestRule.mainClock.advanceTimeBy(750L)
         composeTestRule.waitForIdle()
         assertEquals(1, finishCount)
     }
@@ -204,7 +195,7 @@ class XSpaceIntroTest {
             }
         }
 
-        composeTestRule.mainClock.advanceTimeBy(450L)
+        composeTestRule.mainClock.advanceTimeBy(750L)
         composeTestRule.waitForIdle()
         assertEquals(1, finishCount)
     }

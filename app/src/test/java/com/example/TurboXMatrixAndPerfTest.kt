@@ -58,6 +58,7 @@ import com.example.ui.screens.TurboSplashScreen
 import com.example.ui.screens.TurboXGamingPanel
 import com.example.ui.theme.TurboGameXTheme
 import com.example.viewmodel.RewardedAdStep
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -1171,15 +1172,19 @@ class TurboXMatrixAndPerfTest {
         assertTrue(doneClicked)
 
         composeTestRule.runOnUiThread { activeDialog.intValue = 1 }
-        composeTestRule.mainClock.advanceTimeBy(150L)
+        composeTestRule.mainClock.advanceTimeBy(300L)
+        composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("cancel_ad_prompt_button").assertIsDisplayed()
         composeTestRule.onNodeWithTag("watch_ad_button").assertIsDisplayed().performClick()
+        composeTestRule.waitForIdle()
         assertTrue(watchClicked)
 
         composeTestRule.runOnUiThread { activeDialog.intValue = 2 }
-        composeTestRule.mainClock.advanceTimeBy(150L)
+        composeTestRule.mainClock.advanceTimeBy(300L)
+        composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("open_network_settings_btn").assertIsDisplayed()
         composeTestRule.onNodeWithTag("retry_network_check_btn").assertIsDisplayed().performClick()
+        composeTestRule.waitForIdle()
         assertTrue(retryNetClicked)
     }
 
@@ -1571,30 +1576,39 @@ class TurboXMatrixAndPerfTest {
             }
         }
 
-        composeTestRule.mainClock.advanceTimeBy(250L)
+        composeTestRule.mainClock.advanceTimeBy(550L)
+        composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("turbo_x_gaming_panel_root").assertIsDisplayed()
-        composeTestRule.onNodeWithText("X-GAME SPACE", substring = true).assertIsDisplayed()
-        composeTestRule.onNodeWithText("TELEMETRY CORE").assertIsDisplayed()
-        composeTestRule.onNodeWithText("FRAME RATE").assertIsDisplayed()
-        composeTestRule.onNodeWithText("48%").assertIsDisplayed()
-        composeTestRule.onNodeWithText("QUICK DRAWER").assertIsDisplayed()
-        composeTestRule.onNodeWithText("PUBG Mobile").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("xgame_launch_btn").assertIsDisplayed().performClick()
-        composeTestRule.onNodeWithTag("xgame_onetap_btn").assertIsDisplayed().performClick()
-        composeTestRule.onNodeWithTag("xgame_hud_toggle_btn").assertIsDisplayed().performClick()
-        composeTestRule.onNodeWithTag("xgame_back_btn").assertIsDisplayed().performClick()
-        composeTestRule.onNodeWithTag("xgame_ping_tile").assertIsDisplayed().performClick()
-        composeTestRule.onNodeWithTag("xgame_mode_PERF").assertIsDisplayed().performClick()
-        composeTestRule.onNodeWithTag("xgame_drawer_tab_0").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("xgame_drawer_tab_1").assertIsDisplayed().performClick()
+        composeTestRule.onNodeWithText("X GAME").assertIsDisplayed()
+        composeTestRule.onNodeWithText("SPACE").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("xspace_ping_card").assertIsDisplayed().performClick()
+        composeTestRule.onNodeWithTag("xspace_temp_card").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("xspace_cpu_gauge_card").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("xspace_launch_button").assertIsDisplayed().performClick()
+
+        // Open Control Center sheet & trigger RAM booster, Floating Overlay, Audio EQ, Auto-Rotate
+        composeTestRule.onNodeWithTag("xspace_control_center_button").assertIsDisplayed().performClick()
+        composeTestRule.mainClock.advanceTimeBy(550L)
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("xspace_control_center_sheet").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("xspace_cc_item_boost_ram").assertIsDisplayed().performClick()
+        composeTestRule.onNodeWithTag("xspace_cc_item_overlay_service").assertIsDisplayed().performClick()
+        composeTestRule.onNodeWithTag("xspace_cc_cat_audio").assertIsDisplayed().performClick()
         composeTestRule.mainClock.advanceTimeBy(250L)
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("xgame_tile_eq").assertIsDisplayed()
         composeTestRule.onNodeWithText("FPS Footsteps").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("xgame_drawer_tab_2").assertIsDisplayed().performClick()
+        composeTestRule.onNodeWithTag("xspace_cc_cat_system").assertIsDisplayed().performClick()
         composeTestRule.mainClock.advanceTimeBy(250L)
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText("Rotate").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Auto-Rotate").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("xspace_cc_close_btn").performClick()
+        composeTestRule.mainClock.advanceTimeBy(250L)
+
+        // Switch to Battery tab & pick Performance CPU mode, then exit cockpit
+        composeTestRule.onNodeWithTag("xspace_tab_battery").assertIsDisplayed().performClick()
+        composeTestRule.mainClock.advanceTimeBy(320L)
+        composeTestRule.onNodeWithText("PERF").assertIsDisplayed().performClick()
+        composeTestRule.onNodeWithTag("xspace_exit_button").assertIsDisplayed().performClick()
 
         assertTrue(launched)
         assertTrue(boosted)
@@ -1694,10 +1708,11 @@ class TurboXMatrixAndPerfTest {
         composeTestRule.onNodeWithTag("tab_x_game_space").assertIsDisplayed().performClick()
         assertTrue(openedXGameSpace)
         composeTestRule.waitForIdle()
-        composeTestRule.mainClock.advanceTimeBy(200L)
+        composeTestRule.mainClock.advanceTimeBy(550L)
         composeTestRule.onNodeWithTag("turbo_x_gaming_panel_root").assertIsDisplayed()
-        composeTestRule.onNodeWithText("X-GAME SPACE", substring = true).assertIsDisplayed()
-        composeTestRule.onNodeWithTag("xgame_launch_btn").assertIsDisplayed()
+        composeTestRule.onNodeWithText("X GAME").assertIsDisplayed()
+        composeTestRule.onNodeWithText("SPACE").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("xspace_launch_button").assertIsDisplayed()
     }
 
     @Test
@@ -1867,11 +1882,11 @@ class TurboXMatrixAndPerfTest {
 
     @Test
     @Config(sdk = [36], qualifiers = "w411dp-h915dp")
-    fun `instant game launch never blocks behind 1 hour ad wait and dialog provides play now`() {
+    fun `strict turbo time gate prompts rewarded ad on launch when turbo time is zero`() {
         val sampleGame = InstalledAppInfo("com.test.instantplay", "Apex Strike", "2.0", false)
         var launchClicked = false
-        var playWithoutAdClicked = false
-        val showOptionalDialog = androidx.compose.runtime.mutableStateOf(false)
+        var watchAdClicked = false
+        val showGateDialog = androidx.compose.runtime.mutableStateOf(false)
 
         composeTestRule.setContent {
             TurboGameXTheme {
@@ -1903,7 +1918,7 @@ class TurboXMatrixAndPerfTest {
                     onSelectWallpaperTheme = { _, _ -> },
                     onDismissStatus = {}
                 )
-                if (showOptionalDialog.value) {
+                if (showGateDialog.value) {
                     RewardedAdDialog(
                         step = RewardedAdStep.TimeGatePrompt(
                             targetGameName = "Apex Strike",
@@ -1911,45 +1926,60 @@ class TurboXMatrixAndPerfTest {
                             waitingForLoad = false
                         ),
                         remainingTurboSeconds = 0L,
-                        adReady = false,
+                        adReady = true,
                         adLoading = false,
-                        adError = "Ad warming up",
-                        cooldownSeconds = 20,
-                        onWatchAd = {},
+                        adError = null,
+                        cooldownSeconds = 0,
+                        onWatchAd = { watchAdClicked = true },
                         onRetryLoad = {},
-                        onPlayWithoutAd = { playWithoutAdClicked = true },
                         onDismiss = {}
                     )
                 }
             }
         }
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText("LAUNCH TURBO").assertIsDisplayed()
-        composeTestRule.onNodeWithText("READY").assertIsDisplayed()
         composeTestRule.onNodeWithTag("start_play_button").performClick()
         assertTrue(launchClicked)
 
-        // Verify GameTurboViewModel.launchSelectedGame does not open TimeGatePrompt when remainingTurboSeconds == 0
+        // Verify GameTurboViewModel.launchSelectedGame opens TimeGatePrompt with launchAfterReward = true when remainingTurboSeconds == 0
         val app = ApplicationProvider.getApplicationContext<android.app.Application>()
         val vm = GameTurboViewModel(app)
-        vm.updateSettings {
-            it.copy(
-                addedGamePackages = setOf(sampleGame.packageName),
-                selectedGamePackage = sampleGame.packageName,
-                openingAnimation = false,
-                turboTimeExpiresAtMs = 0L
-            )
+        val collector = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default).launch {
+            vm.settings.collect {}
         }
-        Thread.sleep(150L)
-        vm.launchSelectedGame()
-        Thread.sleep(200L)
-        assertEquals(RewardedAdStep.Hidden, vm.adStep.value)
+        try {
+            vm.updateSettings {
+                it.copy(
+                    addedGamePackages = setOf(sampleGame.packageName),
+                    selectedGamePackage = sampleGame.packageName,
+                    openingAnimation = false,
+                    turboTimeExpiresAtMs = 0L
+                )
+            }
+            repeat(60) {
+                org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+                if (vm.settings.value.selectedGamePackage == sampleGame.packageName) return@repeat
+                Thread.sleep(25L)
+            }
+            vm.launchSelectedGame()
+            repeat(60) {
+                org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+                if (vm.adStep.value is RewardedAdStep.TimeGatePrompt) return@repeat
+                Thread.sleep(25L)
+            }
+            val prompt = vm.adStep.value as? RewardedAdStep.TimeGatePrompt
+            org.junit.Assert.assertNotNull(prompt)
+            assertTrue(prompt?.launchAfterReward == true)
+        } finally {
+            collector.cancel()
+        }
 
-        // Verify optional RewardedAdDialog always allows Play Now even when cooldownSeconds > 0
-        composeTestRule.runOnUiThread { showOptionalDialog.value = true }
+        // Verify RewardedAdDialog unlocks +1h & Play strictly via ad (no bypass Play Now button)
+        composeTestRule.runOnUiThread { showGateDialog.value = true }
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText("Play Now").assertIsDisplayed().performClick()
-        assertTrue(playWithoutAdClicked)
+        assertEquals(0, composeTestRule.onAllNodesWithText("Play Now").fetchSemanticsNodes().size)
+        composeTestRule.onNodeWithText("Unlock +1h & Play").assertIsDisplayed().performClick()
+        assertTrue(watchAdClicked)
     }
 
     @Test

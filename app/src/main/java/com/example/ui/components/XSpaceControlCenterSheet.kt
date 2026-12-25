@@ -417,7 +417,7 @@ fun XSpaceControlCenterOverlay(
                 modifier = Modifier
                     .testTag("xspace_control_center_sheet")
                     .fillMaxWidth()
-                    .heightIn(min = 190.dp, max = 285.dp)
+                    .heightIn(min = 190.dp, max = 300.dp)
                     .clip(sheetShape)
                     .background(CockpitSurfaceGlass)
                     .border(1.dp, CockpitBorderBright.copy(alpha = 0.72f), sheetShape)
@@ -426,8 +426,8 @@ fun XSpaceControlCenterOverlay(
                         indication = null,
                         onClick = {}
                     )
-                    .padding(horizontal = 20.dp, vertical = 14.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                    .padding(horizontal = 18.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 // Header: vertical orange bar + title + category chips + skewed close X
                 Row(
@@ -536,10 +536,10 @@ fun XSpaceControlCenterOverlay(
 
                 // Categorized feature card grid (exact Screenshot 2 card anatomy!)
                 LazyVerticalGrid(
-                    columns = GridCells.Adaptive(minSize = 240.dp),
+                    columns = GridCells.Adaptive(minSize = 210.dp),
                     modifier = Modifier.fillMaxWidth().weight(1f, fill = false),
                     contentPadding = PaddingValues(bottom = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     items(filtered, key = { it.id }) { item ->
@@ -584,14 +584,14 @@ private fun ControlCenterFeatureCard(item: ControlCenterFeature) {
         modifier = Modifier
             .testTag("xspace_cc_item_${item.id}")
             .fillMaxWidth()
-            .height(68.dp)
+            .height(72.dp)
             .clip(cardShape)
             .background(Color(0xFF1E1A18).copy(alpha = 0.94f))
             .border(1.dp, borderColor, cardShape)
             .clickable { item.onClick() }
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Box(
             modifier = Modifier
@@ -619,6 +619,7 @@ private fun ControlCenterFeatureCard(item: ControlCenterFeature) {
                     fontFamily = RajdhaniFontFamily,
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 9.5.sp,
+                    lineHeight = 12.sp,
                     letterSpacing = 1.4.sp
                 ),
                 color = if (item.isActive) CockpitFlameBright else CockpitMuted,
@@ -629,7 +630,8 @@ private fun ControlCenterFeatureCard(item: ControlCenterFeature) {
                 style = MaterialTheme.typography.titleSmall.copy(
                     fontFamily = RajdhaniFontFamily,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 15.sp
+                    fontSize = 15.sp,
+                    lineHeight = 18.sp
                 ),
                 color = CockpitText,
                 maxLines = 1,
@@ -638,7 +640,10 @@ private fun ControlCenterFeatureCard(item: ControlCenterFeature) {
             if (!item.subtitle.isNullOrBlank()) {
                 Text(
                     text = item.subtitle,
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontSize = 10.sp,
+                        lineHeight = 13.sp
+                    ),
                     color = CockpitSecondary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
