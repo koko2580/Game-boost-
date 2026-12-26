@@ -404,6 +404,282 @@ fun RewardedAdDialog(
                 }
             }
         }
+
+        is RewardedAdStep.ProFeatureUnlockPrompt -> {
+            val isLoadingNow = adLoading || step.waitingForLoad
+            val feature = step.featureId
+            Dialog(
+                onDismissRequest = onDismiss,
+                properties = DialogProperties(
+                    usePlatformDefaultWidth = false,
+                    decorFitsSystemWindows = false
+                )
+            ) {
+                BoxWithConstraints(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.74f))
+                        .windowInsetsPadding(
+                            WindowInsets.safeDrawing.union(
+                                WindowInsets.mandatorySystemGestures.only(WindowInsetsSides.Bottom)
+                            )
+                        )
+                        .padding(horizontal = 18.dp, vertical = 14.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    val isLandscape = maxWidth >= 520.dp && maxWidth > maxHeight
+                    val summaryCard: @Composable () -> Unit = {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(CyberElevated)
+                                .border(1.dp, EmeraldBright.copy(alpha = 0.48f), RoundedCornerShape(14.dp))
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Bolt,
+                                        contentDescription = null,
+                                        tint = EmeraldBright,
+                                        modifier = Modifier.size(22.dp)
+                                    )
+                                    Column {
+                                        Text(
+                                            text = "${feature.badge}  ·  1 Short Ad",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = TextMuted
+                                        )
+                                        Text(
+                                            text = "+24 Hours Unlocked",
+                                            style = MaterialTheme.typography.titleMedium.copy(
+                                                fontFamily = RajdhaniFontFamily,
+                                                fontWeight = FontWeight.Bold
+                                            ),
+                                            color = EmeraldBright
+                                        )
+                                    }
+                                }
+                                Text(
+                                    text = when {
+                                        adReady -> "Ready Now"
+                                        isLoadingNow -> "Preparing..."
+                                        cooldownSeconds > 0 -> "Retry (${cooldownSeconds}s)"
+                                        else -> "Tap Retry"
+                                    },
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        fontWeight = if (adReady) FontWeight.Bold else FontWeight.Medium
+                                    ),
+                                    color = when {
+                                        adReady -> EmeraldBright
+                                        isLoadingNow -> ElectricCyan
+                                        cooldownSeconds > 0 -> CyberAmber
+                                        else -> TextSecondary
+                                    }
+                                )
+                            }
+                            Text(
+                                text = feature.shortBenefit,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = TextPrimary
+                            )
+                            Text(
+                                text = "• Real Android hardware API — no fake boost\n• Auto-enables immediately after watching\n• Re-lock or toggle OFF anytime in Settings",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TextSecondary
+                            )
+
+                            if (!adReady && !isLoadingNow && (!adError.isNullOrBlank() || cooldownSeconds > 0)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = adError ?: "Ad is preparing — tap Retry to unlock.",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = CyberAmber,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    OutlinedButton(
+                                        onClick = onRetryLoad,
+                                        modifier = Modifier
+                                            .testTag("retry_ad_load_button")
+                                            .height(48.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Refresh,
+                                            contentDescription = "Refresh ad",
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text(text = "Retry")
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    val actionRow: @Composable () -> Unit = {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            OutlinedButton(
+                                onClick = onDismiss,
+                                modifier = Modifier
+                                    .testTag("cancel_ad_prompt_button")
+                                    .weight(0.9f)
+                                    .height(48.dp),
+                                shape = RoundedCornerShape(12.dp)
+                            ) {
+                                Text(text = "Not Now", color = TextSecondary, fontWeight = FontWeight.Medium)
+                            }
+                            Button(
+                                onClick = onWatchAd,
+                                enabled = !step.waitingForLoad,
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = EmeraldBright,
+                                    contentColor = Color.Black
+                                ),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier
+                                    .testTag("watch_ad_button")
+                                    .weight(1.7f)
+                                    .height(48.dp)
+                            ) {
+                                if (step.waitingForLoad || isLoadingNow) {
+                                    CircularProgressIndicator(
+                                        color = Color.Black,
+                                        strokeWidth = 2.dp,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text(text = "Loading Ad...", fontWeight = FontWeight.Bold)
+                                } else {
+                                    Icon(
+                                        imageVector = Icons.Rounded.PlayCircleFilled,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(20.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(text = "Watch Ad (24h)", fontWeight = FontWeight.Bold)
+                                }
+                            }
+                        }
+                    }
+
+                    if (isLandscape) {
+                        Row(
+                            modifier = Modifier
+                                .widthIn(max = 640.dp)
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(MidnightSurface)
+                                .border(1.5.dp, EmeraldBright.copy(alpha = 0.65f), RoundedCornerShape(20.dp))
+                                .verticalScroll(rememberScrollState())
+                                .padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp)
+                        ) {
+                            Column(
+                                modifier = Modifier.weight(0.42f),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(46.dp)
+                                        .clip(CircleShape)
+                                        .background(EmeraldBright.copy(alpha = 0.16f))
+                                        .border(1.dp, EmeraldBright, CircleShape),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Bolt,
+                                        contentDescription = feature.title,
+                                        tint = EmeraldBright,
+                                        modifier = Modifier.size(24.dp)
+                                    )
+                                }
+                                Text(
+                                    text = "Unlock ${feature.badge}",
+                                    style = MaterialTheme.typography.titleMedium.copy(
+                                        fontFamily = RajdhaniFontFamily,
+                                        fontWeight = FontWeight.Bold
+                                    ),
+                                    color = TextPrimary,
+                                    textAlign = TextAlign.Center
+                                )
+                                Text(
+                                    text = feature.title,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = EmeraldBright,
+                                    textAlign = TextAlign.Center
+                                )
+                            }
+                            Column(
+                                modifier = Modifier.weight(0.58f),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                summaryCard()
+                                actionRow()
+                            }
+                        }
+                    } else {
+                        Column(
+                            modifier = Modifier
+                                .widthIn(max = 420.dp)
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(MidnightSurface)
+                                .border(1.5.dp, EmeraldBright.copy(alpha = 0.65f), RoundedCornerShape(20.dp))
+                                .verticalScroll(rememberScrollState())
+                                .padding(20.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(58.dp)
+                                    .clip(CircleShape)
+                                    .background(EmeraldBright.copy(alpha = 0.16f))
+                                    .border(1.dp, EmeraldBright, CircleShape),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Bolt,
+                                    contentDescription = feature.title,
+                                    tint = EmeraldBright,
+                                    modifier = Modifier.size(30.dp)
+                                )
+                            }
+                            Text(
+                                text = "Unlock ${feature.title}",
+                                style = MaterialTheme.typography.headlineSmall.copy(
+                                    fontFamily = RajdhaniFontFamily,
+                                    fontWeight = FontWeight.Bold
+                                ),
+                                color = TextPrimary,
+                                textAlign = TextAlign.Center
+                            )
+                            summaryCard()
+                            actionRow()
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 

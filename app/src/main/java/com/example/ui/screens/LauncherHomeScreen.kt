@@ -40,6 +40,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -70,9 +71,11 @@ import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.NetworkCheck
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.RocketLaunch
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Speed
@@ -142,6 +145,8 @@ import com.example.data.GameLibraryLayoutMode
 import com.example.data.NetworkRadarSnapshot
 import com.example.data.PerGameCustomMeta
 import com.example.data.ThermalPredictionSnapshot
+import com.example.data.UserProfileEngine
+import com.example.data.UserProfileStatsSnapshot
 import com.example.data.WallpaperTheme
 import com.example.data.XSpacePreset
 import com.example.firebase.CloudSyncUiState
@@ -149,6 +154,7 @@ import com.example.ui.components.CloudAnnouncementBanner
 import com.example.ui.components.CloudSyncPromptChip
 import androidx.compose.material.icons.rounded.AutoAwesome
 import com.example.ui.components.GameCustomMetaDialog
+import com.example.ui.components.ProfileAvatarBadge
 import com.example.ui.components.Update13CommandBannerCard
 import com.example.ui.components.Update13InteractiveGameLibrary
 import com.example.ui.components.EsportsTurbineRotor
@@ -243,7 +249,9 @@ fun LauncherHomeScreen(
     cloudState: CloudSyncUiState = CloudSyncUiState(),
     onCloudSignIn: () -> Unit = {},
     onDismissCloudAnnouncement: (Long) -> Unit = {},
-    onDismissCloudSignInPrompt: () -> Unit = {}
+    onDismissCloudSignInPrompt: () -> Unit = {},
+    profileStats: UserProfileStatsSnapshot = UserProfileStatsSnapshot(),
+    onNavigateProfile: () -> Unit = {}
 ) {
     val palette = LocalTurboAccent.current
     var selectedBottomTab by remember { mutableIntStateOf(0) } // 0 = Cockpit, 1 = Telemetry
@@ -400,6 +408,7 @@ fun LauncherHomeScreen(
             val isCompactHeight = maxHeight < 500.dp
             val inlineHeaderTabs = isWide && isCompactHeight
             val showHeaderClock = maxWidth >= 740.dp || !inlineHeaderTabs
+            val showHeaderSecondaryShortcuts = maxWidth >= 760.dp || !inlineHeaderTabs
             LaunchedEffect(isWide) {
                 isWideLayout = isWide
             }
@@ -468,7 +477,7 @@ fun LauncherHomeScreen(
                     }
 
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(if (isCompactHeight) 6.dp else 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(if (isCompactHeight) 4.dp else 8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         if (inlineHeaderTabs) {
@@ -515,6 +524,14 @@ fun LauncherHomeScreen(
                                     }
                                 }
                             )
+                            HeaderCircleButton(
+                                icon = Icons.Rounded.Person,
+                                description = "User Profile",
+                                badgeDotColor = if (cloudState.signedIn) EmeraldActive else CyberAmber,
+                                compact = true,
+                                onClick = onNavigateProfile,
+                                testTag = "profile_header_btn"
+                            )
                         }
 
                         val allPermsOk = permissions.allGranted
@@ -533,7 +550,7 @@ fun LauncherHomeScreen(
                             onClick = { showWallpaperDialog = true },
                             testTag = "wallpaper_button"
                         )
-                        if (isWide) {
+                        if (isWide && showHeaderSecondaryShortcuts) {
                             HeaderCircleButton(
                                 icon = Icons.Rounded.AutoAwesome,
                                 description = "Turbo X 1.3 Command Hub",
@@ -1009,6 +1026,17 @@ fun LauncherHomeScreen(
                                         }
                                     }
 
+                                    GamerProfileQuickCard(
+                                        settings = settings,
+                                        cloudState = cloudState,
+                                        profileStats = profileStats,
+                                        onOpenProfile = onNavigateProfile,
+                                        testTag = "open_profile_card_btn",
+                                        modifier = Modifier
+                                            .widthIn(max = 520.dp)
+                                            .fillMaxWidth()
+                                    )
+
                                     QuickDrawGesturePill(
                                         accentColor = selectedGameAccent,
                                         onOpenQuickDock = { showQuickDrawDock = true },
@@ -1044,7 +1072,10 @@ fun LauncherHomeScreen(
                                 onRunPingTest = onRunPingTest,
                                 onToggleOverlayService = onToggleOverlayService,
                                 onOpenProStudio = onOpenProStudio,
-                                onNavigateHyperLab = onNavigateHyperLab
+                                onNavigateHyperLab = onNavigateHyperLab,
+                                cloudState = cloudState,
+                                profileStats = profileStats,
+                                onOpenProfile = onNavigateProfile
                             )
                         }
                     }
@@ -1088,20 +1119,21 @@ fun LauncherHomeScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(
-                                horizontal = 16.dp,
+                                horizontal = if (isNarrowPortrait) 10.dp else 16.dp,
                                 vertical = if (isCompactHeight) 2.dp else 4.dp
                             ),
                         contentAlignment = Alignment.Center
                     ) {
                         Row(
                             modifier = Modifier
-                                .widthIn(max = 420.dp)
+                                .widthIn(max = 500.dp)
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(24.dp))
+                                .clip(RoundedCornerShape(26.dp))
                                 .background(MidnightSurface.copy(alpha = 0.94f))
-                                .border(1.dp, CyberBorder.copy(alpha = 0.8f), RoundedCornerShape(24.dp))
-                                .padding(if (isCompactHeight) 3.dp else 4.dp),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                .border(1.dp, CyberBorder.copy(alpha = 0.8f), RoundedCornerShape(26.dp))
+                                .padding(if (isCompactHeight || isNarrowPortrait) 3.dp else 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(if (isNarrowPortrait) 3.dp else 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             CockpitNavPill(
                                 title = "Cockpit",
@@ -1109,6 +1141,7 @@ fun LauncherHomeScreen(
                                 selected = selectedBottomTab == 0,
                                 accentColor = palette.accent,
                                 compact = isCompactHeight,
+                                narrow = isNarrowPortrait,
                                 onClick = { selectedBottomTab = 0 },
                                 testTag = "tab_lobby",
                                 modifier = Modifier.weight(1f)
@@ -1119,6 +1152,7 @@ fun LauncherHomeScreen(
                                 selected = selectedBottomTab == 1,
                                 accentColor = palette.accent,
                                 compact = isCompactHeight,
+                                narrow = isNarrowPortrait,
                                 onClick = { selectedBottomTab = 1 },
                                 testTag = "tab_database",
                                 modifier = Modifier.weight(1f)
@@ -1129,6 +1163,7 @@ fun LauncherHomeScreen(
                                 selected = false,
                                 accentColor = palette.accent,
                                 compact = isCompactHeight,
+                                narrow = isNarrowPortrait,
                                 onClick = onNavigateXGameSpace,
                                 testTag = "tab_x_game_space",
                                 modifier = Modifier
@@ -1138,6 +1173,18 @@ fun LauncherHomeScreen(
                                             spotlightBounds["x_game_space"] = coords.boundsInRoot()
                                         }
                                     }
+                            )
+                            CockpitNavPill(
+                                title = "Profile",
+                                icon = Icons.Rounded.Person,
+                                selected = false,
+                                accentColor = palette.accent,
+                                badgeDotColor = if (cloudState.signedIn) EmeraldActive else CyberAmber,
+                                compact = isCompactHeight,
+                                narrow = isNarrowPortrait,
+                                onClick = onNavigateProfile,
+                                testTag = "tab_profile",
+                                modifier = Modifier.weight(1f)
                             )
                         }
                     }
@@ -2301,7 +2348,9 @@ private fun CockpitNavPill(
     icon: ImageVector,
     selected: Boolean,
     accentColor: Color,
+    badgeDotColor: Color? = null,
     compact: Boolean = false,
+    narrow: Boolean = false,
     onClick: () -> Unit,
     testTag: String,
     modifier: Modifier = Modifier
@@ -2325,31 +2374,48 @@ private fun CockpitNavPill(
     Row(
         modifier = modifier
             .testTag(testTag)
-            .height(if (compact) 32.dp else 44.dp)
-            .clip(RoundedCornerShape(20.dp))
+            .height(if (compact) 32.dp else 48.dp)
+            .clip(RoundedCornerShape(22.dp))
             .background(bgColor)
-            .border(1.dp, borderColor, RoundedCornerShape(20.dp))
+            .border(1.dp, borderColor, RoundedCornerShape(22.dp))
             .clickable { onClick() }
-            .padding(horizontal = if (compact) 10.dp else 0.dp),
+            .padding(horizontal = if (compact) 10.dp else if (narrow) 3.dp else 6.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            tint = if (selected) accentColor else TextSecondary,
-            modifier = Modifier.size(if (compact) 15.dp else 18.dp)
-        )
-        Spacer(modifier = Modifier.width(if (compact) 4.dp else 6.dp))
+        val iconSize = if (compact || narrow) 15.dp else 18.dp
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = if (selected) accentColor else TextSecondary,
+                modifier = Modifier.size(iconSize)
+            )
+            if (badgeDotColor != null) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .offset(x = 3.dp, y = (-2).dp)
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(badgeDotColor)
+                        .border(1.dp, MidnightSurface, CircleShape)
+                )
+            }
+        }
+        Spacer(modifier = Modifier.width(if (compact) 4.dp else if (narrow) 3.dp else 6.dp))
         Text(
             text = title,
             style = MaterialTheme.typography.titleMedium.copy(
                 fontFamily = RajdhaniFontFamily,
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                fontSize = if (compact) 13.sp else 15.sp
+                fontSize = if (compact) 13.sp else if (narrow) 12.sp else 14.5.sp,
+                letterSpacing = if (narrow) 0.sp else 0.2.sp
             ),
             color = contentColor,
-            maxLines = 1
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }
@@ -2371,7 +2437,10 @@ private fun TelemetryPageContent(
     onRunPingTest: () -> Unit,
     onToggleOverlayService: () -> Unit,
     onOpenProStudio: (ProToolkitStudioTab) -> Unit = {},
-    onNavigateHyperLab: () -> Unit = {}
+    onNavigateHyperLab: () -> Unit = {},
+    cloudState: CloudSyncUiState = CloudSyncUiState(),
+    profileStats: UserProfileStatsSnapshot = UserProfileStatsSnapshot(),
+    onOpenProfile: () -> Unit = {}
 ) {
     val palette = LocalTurboAccent.current
     Column(
@@ -2449,6 +2518,14 @@ private fun TelemetryPageContent(
                         hyperPerfState = hyperPerfState,
                         accentColor = palette.accent,
                         onOpenHyperLab = onNavigateHyperLab
+                    )
+                    GamerProfileQuickCard(
+                        settings = settings,
+                        cloudState = cloudState,
+                        profileStats = profileStats,
+                        onOpenProfile = onOpenProfile,
+                        testTag = "telemetry_profile_card",
+                        modifier = Modifier.fillMaxWidth()
                     )
                     TurboPlayTimeTelemetryCard(
                         settings = settings,
@@ -2532,6 +2609,14 @@ private fun TelemetryPageContent(
                 hyperPerfState = hyperPerfState,
                 accentColor = palette.accent,
                 onOpenHyperLab = onNavigateHyperLab
+            )
+            GamerProfileQuickCard(
+                settings = settings,
+                cloudState = cloudState,
+                profileStats = profileStats,
+                onOpenProfile = onOpenProfile,
+                testTag = "telemetry_profile_card",
+                modifier = Modifier.fillMaxWidth()
             )
             TurboPlayTimeTelemetryCard(
                 settings = settings,
@@ -3115,6 +3200,93 @@ private fun decodeSampledWallpaper(
         BitmapFactory.decodeStream(stream, null, decodeOpts)?.asImageBitmap()
     }
 }.getOrNull()
+
+@Composable
+private fun GamerProfileQuickCard(
+    settings: GameTurboSettings,
+    cloudState: CloudSyncUiState,
+    profileStats: UserProfileStatsSnapshot,
+    onOpenProfile: () -> Unit,
+    testTag: String,
+    modifier: Modifier = Modifier
+) {
+    val palette = LocalTurboAccent.current
+    val resolvedName = settings.profileDisplayName
+        .ifBlank { cloudState.user?.displayName.orEmpty() }
+        .ifBlank { "Turbo X Player" }
+    val subtitle = buildString {
+        val email = cloudState.user?.email.orEmpty()
+        if (email.isNotBlank()) {
+            append(email)
+        } else {
+            append("Guest")
+        }
+        append(" • 7d: ${UserProfileEngine.formatPlayDuration(profileStats.weeklyTotalMinutes)}")
+        profileStats.topGameOfWeek?.let { top ->
+            append(" • Top: ${top.appName}")
+        }
+    }
+    val shape = CutCornerShape(topStart = 10.dp, bottomEnd = 10.dp, topEnd = 4.dp, bottomStart = 4.dp)
+    Row(
+        modifier = modifier
+            .testTag(testTag)
+            .minimumInteractiveComponentSize()
+            .clip(shape)
+            .background(MidnightSurface.copy(alpha = 0.92f))
+            .border(1.dp, palette.accent.copy(alpha = 0.55f), shape)
+            .clickable { onOpenProfile() }
+            .padding(horizontal = 12.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Row(
+            modifier = Modifier.weight(1f).padding(end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            ProfileAvatarBadge(
+                avatarPreset = settings.profileAvatarPreset,
+                avatarUri = settings.profileAvatarUri,
+                size = 36.dp
+            )
+            Column {
+                Text(
+                    text = "$resolvedName • ${profileStats.gamerRank.tier.label}",
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        fontFamily = RajdhaniFontFamily,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    color = TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .background(palette.accent.copy(alpha = 0.16f))
+                .border(1.dp, palette.accent.copy(alpha = 0.7f), RoundedCornerShape(8.dp))
+                .padding(horizontal = 10.dp, vertical = 5.dp)
+        ) {
+            Text(
+                text = "PROFILE",
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontFamily = RajdhaniFontFamily,
+                    fontWeight = FontWeight.Bold
+                ),
+                color = palette.accent
+            )
+        }
+    }
+}
 
 private fun formatClock(): String = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
 

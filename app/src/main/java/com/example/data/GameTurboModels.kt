@@ -439,10 +439,38 @@ data class GameTurboSettings(
     val perfKeepScreenAwake: Boolean = false,
     val perfIdleDimEnabled: Boolean = true,
     val perfIdleDimMinutes: Int = 3,
-    val perfSessionLogJson: String = ""
+    val perfSessionLogJson: String = "",
+    // User Profile & Weekly Game Screen Time
+    val profileDisplayName: String = "",
+    val profileGamerTitle: String = "Tactical Striker",
+    val profileDailyGoalMinutes: Int = 120,
+    val profileAvatarPreset: Int = 0,
+    val profileAvatarUri: String? = null,
+    val profileWeeklyPlayJson: String = "",
+    // Rewarded Ad Pro Feature Unlocks (24h per ad)
+    val proRefreshLockUnlockUntilMs: Long = 0L,
+    val proAdpfGuardUnlockUntilMs: Long = 0L
 )
 
+enum class ProFeatureId(
+    val title: String,
+    val badge: String,
+    val shortBenefit: String
+) {
+    HIGH_REFRESH_LOCK(
+        title = "90Hz / 120Hz Refresh Rate Lock",
+        badge = "PRO #1",
+        shortBenefit = "ဂိမ်းကစားနေချိန် 90Hz / 120Hz မကျသွားအောင် ထိန်းပေးပါတယ်"
+    ),
+    ADPF_THERMAL_GUARD(
+        title = "ADPF Thermal & Frame Guard",
+        badge = "PRO #2",
+        shortBenefit = "ဖုန်းပူလာချိန် Frame Pacing တည်ငြိမ်အောင် 85ms Guard နဲ့ စောင့်ထိန်းပေးပါတယ်"
+    )
+}
+
 const val AD_REWARD_DURATION_MS: Long = 3_600_000L // 1 hour per ad
+const val PRO_FEATURE_UNLOCK_DURATION_MS: Long = 24L * 3_600_000L // 24 hours per ad
 
 val SLIDING_FRICTION_LABELS = listOf("OFF", "2.0", "1.0", "0.8", "0.5", "0.1", "0.05", "0.01")
 val SLIDING_FRICTION_FACTORS = listOf(1.0f, 1.08f, 1.15f, 1.25f, 1.38f, 1.55f, 1.75f, 2.0f)

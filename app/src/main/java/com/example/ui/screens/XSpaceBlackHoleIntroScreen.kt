@@ -52,6 +52,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -79,9 +80,38 @@ import com.example.data.GameTurboSettings
 import com.example.ui.theme.ElectricCyan
 import com.example.ui.theme.RajdhaniFontFamily
 import com.example.ui.theme.TextMuted
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.concurrent.atomic.AtomicInteger
+
+private val mediaReleaseScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+private fun releaseMediaPlayerAsync(player: MediaPlayer?, surface: Surface?) {
+    if (player == null && surface == null) return
+    mediaReleaseScope.launch {
+        if (player != null) {
+            runCatching {
+                if (player.isPlaying) player.stop()
+            }
+            runCatching { player.reset() }
+            runCatching { player.release() }
+        }
+        runCatching { surface?.release() }
+    }
+}
+
+private class TextureViewRefHolder {
+    var view: TextureView? = null
+    var lastVideoWidth: Int = 0
+    var lastVideoHeight: Int = 0
+    var lastViewWidth: Int = 0
+    var lastViewHeight: Int = 0
+}
 
 private val GlassObsidian = Color(0xFF040509)
 private val GlassCrimsonGlow = Color(0xFFFF1744)
@@ -196,22 +226,17 @@ fun XSpaceBlackHoleIntroScreen(
 
     var mediaPlayerRef by remember { mutableStateOf<MediaPlayer?>(null) }
     var surfaceRef by remember { mutableStateOf<Surface?>(null) }
-    var textureViewRef by remember { mutableStateOf<TextureView?>(null) }
+    val textureViewHolder = remember { TextureViewRefHolder() }
+    val playerGeneration = remember { AtomicInteger(0) }
 
     fun releasePlayerSafely() {
+        playerGeneration.incrementAndGet()
         val player = mediaPlayerRef
         mediaPlayerRef = null
-        isPrepared = false
-        if (player != null) {
-            runCatching {
-                if (player.isPlaying) player.stop()
-            }
-            runCatching { player.reset() }
-            runCatching { player.release() }
-        }
         val surface = surfaceRef
         surfaceRef = null
-        runCatching { surface?.release() }
+        isPrepared = false
+        releaseMediaPlayerAsync(player, surface)
     }
 
     fun applyVolume(volume: Float) {
@@ -361,93 +386,140 @@ fun XSpaceBlackHoleIntroScreen(
         }
     }
 
-    // Re-apply center-crop matrix whenever video dimensions or view updates.
-    LaunchedEffect(videoWidth, videoHeight, textureViewRef) {
-        textureViewRef?.let { tv ->
+    // Re-apply center-crop matrix whenever video dimensions change.
+    LaunchedEffect(videoWidth, videoHeight) {
+        textureViewHolder.view?.let { tv ->
+            textureViewHolder.lastVideoWidth = videoWidth
+            textureViewHolder.lastVideoHeight = videoHeight
+            textureViewHolder.lastViewWidth = tv.width
+            textureViewHolder.lastViewHeight = tv.height
             applyCenterCropTransform(tv, videoWidth, videoHeight)
         }
     }
 
     fun startVideoOnSurface(surfaceTexture: SurfaceTexture, width: Int, height: Int) {
         if (transitionDispatched || mediaPlayerRef != null || useFallbackMode) return
-        val surface = Surface(surfaceTexture)
-        surfaceRef = surface
-        val player = MediaPlayer()
-        mediaPlayerRef = player
+        val myGen = playerGeneration.incrementAndGet()
+        scope.launch {
+            // Let the window orientation SurfaceSyncGroup finish cleanly before opening the video decoder.
+            withFrameNanos { }
+            delay(120L)
+            if (transitionDispatched || !isActive || playerGeneration.get() != myGen) return@launch
 
-        runCatching {
-            player.setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_GAME)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_MOVIE)
-                    .build()
-            )
             val videoUri = Uri.parse("android.resource://${context.packageName}/${R.raw.xspace_intro}")
-            player.setDataSource(context, videoUri)
-            player.setSurface(surface)
-            player.isLooping = false
-            player.setVideoScalingMode(MediaPlayer.VIDEO_SCALING_MODE_SCALE_TO_FIT_WITH_CROPPING)
-            val vol = if (localMuted) 0f else 1f
-            player.setVolume(vol, vol)
+            val preparedTuple = withContext(Dispatchers.IO) {
+                if (playerGeneration.get() != myGen) return@withContext null
+                var surface: Surface? = null
+                var player: MediaPlayer? = null
+                runCatching {
+                    surface = Surface(surfaceTexture)
+                    player = MediaPlayer().apply {
+                        setAudioAttributes(
+                            AudioAttributes.Builder()
+                                .setUsage(AudioAttributes.USAGE_GAME)
+                                .setContentType(AudioAttributes.CONTENT_TYPE_MOVIE)
+                                .build()
+                        )
+                        setDataSource(context, videoUri)
+                        setSurface(surface)
+                        isLooping = false
+                        setVideoScalingMode(MediaPlayer.VIDEO_SCALING_MODE_SCALE_TO_FIT_WITH_CROPPING)
+                        val vol = if (localMuted) 0f else 1f
+                        setVolume(vol, vol)
+                    }
+                    player to surface
+                }.getOrElse {
+                    releaseMediaPlayerAsync(player, surface)
+                    null
+                }
+            }
 
-            player.setOnVideoSizeChangedListener { _, vw, vh ->
-                if (vw > 0 && vh > 0) {
-                    videoWidth = vw
-                    videoHeight = vh
-                    textureViewRef?.post {
-                        textureViewRef?.let { tv -> applyCenterCropTransform(tv, vw, vh) }
+            if (preparedTuple == null) {
+                if (playerGeneration.get() == myGen) {
+                    mediaErrorOccurred = true
+                }
+                return@launch
+            }
+
+            val (player, surface) = preparedTuple
+            if (transitionDispatched || !isActive || playerGeneration.get() != myGen || textureViewHolder.view == null) {
+                releaseMediaPlayerAsync(player, surface)
+                return@launch
+            }
+
+            surfaceRef = surface
+            mediaPlayerRef = player
+
+            runCatching {
+                player.setOnVideoSizeChangedListener { _, vw, vh ->
+                    if (vw > 0 && vh > 0 && playerGeneration.get() == myGen) {
+                        videoWidth = vw
+                        videoHeight = vh
+                        textureViewHolder.view?.post {
+                            textureViewHolder.view?.let { tv ->
+                                applyCenterCropTransform(tv, vw, vh)
+                            }
+                        }
                     }
                 }
-            }
 
-            player.setOnInfoListener { _, what, _ ->
-                if (what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) {
-                    firstFrameRendered = true
+                player.setOnInfoListener { _, what, _ ->
+                    if (what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START && playerGeneration.get() == myGen) {
+                        firstFrameRendered = true
+                    }
+                    false
                 }
-                false
-            }
 
-            player.setOnPreparedListener { mp ->
-                if (transitionDispatched) {
-                    releasePlayerSafely()
-                    return@setOnPreparedListener
+                player.setOnPreparedListener { mp ->
+                    if (transitionDispatched || playerGeneration.get() != myGen) {
+                        releaseMediaPlayerAsync(mp, null)
+                        return@setOnPreparedListener
+                    }
+                    isPrepared = true
+                    if (mp.videoWidth > 0 && mp.videoHeight > 0) {
+                        videoWidth = mp.videoWidth
+                        videoHeight = mp.videoHeight
+                        textureViewHolder.view?.let { tv ->
+                            applyCenterCropTransform(tv, mp.videoWidth, mp.videoHeight)
+                        }
+                    }
+                    val v = if (localMuted) 0f else 1f
+                    runCatching { mp.setVolume(v, v) }
+                    if (savedPositionMs in 1 until (mp.duration - 400).coerceAtLeast(1)) {
+                        runCatching { mp.seekTo(savedPositionMs) }
+                    }
+                    if (isLifecycleResumed) {
+                        runCatching { mp.start() }
+                    }
+                    // Ensure reveal triggers even on decoders that skip MEDIA_INFO_VIDEO_RENDERING_START.
+                    scope.launch {
+                        delay(120L)
+                        if (!firstFrameRendered && playerGeneration.get() == myGen) {
+                            firstFrameRendered = true
+                        }
+                    }
                 }
-                isPrepared = true
-                if (mp.videoWidth > 0 && mp.videoHeight > 0) {
-                    videoWidth = mp.videoWidth
-                    videoHeight = mp.videoHeight
-                    textureViewRef?.let { tv -> applyCenterCropTransform(tv, mp.videoWidth, mp.videoHeight) }
-                }
-                val v = if (localMuted) 0f else 1f
-                runCatching { mp.setVolume(v, v) }
-                if (savedPositionMs in 1 until (mp.duration - 400).coerceAtLeast(1)) {
-                    runCatching { mp.seekTo(savedPositionMs) }
-                }
-                if (isLifecycleResumed) {
-                    runCatching { mp.start() }
-                }
-                // Ensure reveal triggers even on decoders that skip MEDIA_INFO_VIDEO_RENDERING_START.
-                scope.launch {
-                    delay(120L)
-                    if (!firstFrameRendered) firstFrameRendered = true
-                }
-            }
 
-            player.setOnCompletionListener {
-                playbackProgress = 1f
-                triggerSmoothExit(380)
-            }
+                player.setOnCompletionListener {
+                    if (playerGeneration.get() == myGen) {
+                        playbackProgress = 1f
+                        triggerSmoothExit(380)
+                    }
+                }
 
-            player.setOnErrorListener { _, _, _ ->
+                player.setOnErrorListener { _, _, _ ->
+                    if (playerGeneration.get() == myGen) {
+                        mediaErrorOccurred = true
+                        releasePlayerSafely()
+                    }
+                    true
+                }
+
+                player.prepareAsync()
+            }.onFailure {
                 mediaErrorOccurred = true
                 releasePlayerSafely()
-                true
             }
-
-            player.prepareAsync()
-        }.onFailure {
-            mediaErrorOccurred = true
-            releasePlayerSafely()
         }
     }
 
@@ -469,13 +541,15 @@ fun XSpaceBlackHoleIntroScreen(
                 factory = { ctx ->
                     TextureView(ctx).apply {
                         isOpaque = true
-                        textureViewRef = this
+                        textureViewHolder.view = this
                         surfaceTextureListener = object : TextureView.SurfaceTextureListener {
                             override fun onSurfaceTextureAvailable(
                                 surfaceTexture: SurfaceTexture,
                                 width: Int,
                                 height: Int
                             ) {
+                                textureViewHolder.lastViewWidth = width
+                                textureViewHolder.lastViewHeight = height
                                 applyCenterCropTransform(this@apply, videoWidth, videoHeight)
                                 startVideoOnSurface(surfaceTexture, width, height)
                             }
@@ -485,10 +559,13 @@ fun XSpaceBlackHoleIntroScreen(
                                 width: Int,
                                 height: Int
                             ) {
+                                textureViewHolder.lastViewWidth = width
+                                textureViewHolder.lastViewHeight = height
                                 applyCenterCropTransform(this@apply, videoWidth, videoHeight)
                             }
 
                             override fun onSurfaceTextureDestroyed(surfaceTexture: SurfaceTexture): Boolean {
+                                textureViewHolder.view = null
                                 releasePlayerSafely()
                                 return true
                             }
@@ -502,8 +579,18 @@ fun XSpaceBlackHoleIntroScreen(
                     }
                 },
                 update = { view ->
-                    textureViewRef = view
-                    applyCenterCropTransform(view, videoWidth, videoHeight)
+                    textureViewHolder.view = view
+                    if (textureViewHolder.lastVideoWidth != videoWidth ||
+                        textureViewHolder.lastVideoHeight != videoHeight ||
+                        textureViewHolder.lastViewWidth != view.width ||
+                        textureViewHolder.lastViewHeight != view.height
+                    ) {
+                        textureViewHolder.lastVideoWidth = videoWidth
+                        textureViewHolder.lastVideoHeight = videoHeight
+                        textureViewHolder.lastViewWidth = view.width
+                        textureViewHolder.lastViewHeight = view.height
+                        applyCenterCropTransform(view, videoWidth, videoHeight)
+                    }
                 }
             )
         }

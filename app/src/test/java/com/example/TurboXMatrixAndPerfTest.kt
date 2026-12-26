@@ -1586,22 +1586,56 @@ class TurboXMatrixAndPerfTest {
         composeTestRule.onNodeWithTag("xspace_cpu_gauge_card").assertIsDisplayed()
         composeTestRule.onNodeWithTag("xspace_launch_button").assertIsDisplayed().performClick()
 
-        // Open Control Center sheet & trigger RAM booster, Floating Overlay, Audio EQ, Auto-Rotate
+        // Open Control Center sheet (categories only), then open each category drawer to trigger features
         composeTestRule.onNodeWithTag("xspace_control_center_button").assertIsDisplayed().performClick()
         composeTestRule.mainClock.advanceTimeBy(550L)
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("xspace_control_center_sheet").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("xspace_cc_item_boost_ram").assertIsDisplayed().performClick()
-        composeTestRule.onNodeWithTag("xspace_cc_item_overlay_service").assertIsDisplayed().performClick()
+        composeTestRule.onNodeWithTag("xspace_cc_cat_performance").assertIsDisplayed().performClick()
+        composeTestRule.mainClock.advanceTimeBy(350L)
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("xspace_cc_detail_drawer").assertIsDisplayed()
+        repeat(4) {
+            if (composeTestRule.onAllNodesWithTag("xspace_cc_action_boost_ram").fetchSemanticsNodes().isNotEmpty()) {
+                return@repeat
+            }
+            composeTestRule.onNodeWithTag("xspace_cc_drawer_list").performTouchInput { swipeUp() }
+            composeTestRule.mainClock.advanceTimeBy(180L)
+            composeTestRule.waitForIdle()
+        }
+        composeTestRule.onNodeWithTag("xspace_cc_action_boost_ram").assertIsDisplayed().performClick()
+
+        // Switch directly to Visual category while drawer is open and toggle Floating Overlay
+        composeTestRule.onNodeWithTag("xspace_cc_cat_visual").assertIsDisplayed().performClick()
+        composeTestRule.mainClock.advanceTimeBy(350L)
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("xspace_cc_toggle_overlay_service").assertIsDisplayed().performClick()
+
+        // Switch to Audio category & verify Audio EQ Preset appears in drawer
         composeTestRule.onNodeWithTag("xspace_cc_cat_audio").assertIsDisplayed().performClick()
-        composeTestRule.mainClock.advanceTimeBy(250L)
+        composeTestRule.mainClock.advanceTimeBy(350L)
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithText("FPS Footsteps").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("xspace_cc_item_eq_preset").assertIsDisplayed()
+
+        // Switch to System category & scroll drawer to Auto-Rotate
         composeTestRule.onNodeWithTag("xspace_cc_cat_system").assertIsDisplayed().performClick()
-        composeTestRule.mainClock.advanceTimeBy(250L)
+        composeTestRule.mainClock.advanceTimeBy(350L)
         composeTestRule.waitForIdle()
+        repeat(4) {
+            if (composeTestRule.onAllNodesWithTag("xspace_cc_item_auto_rotate").fetchSemanticsNodes().isNotEmpty()) {
+                return@repeat
+            }
+            composeTestRule.onNodeWithTag("xspace_cc_drawer_list").performTouchInput { swipeUp() }
+            composeTestRule.mainClock.advanceTimeBy(180L)
+            composeTestRule.waitForIdle()
+        }
         composeTestRule.onNodeWithText("Auto-Rotate").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("xspace_cc_close_btn").performClick()
+
+        // Close drawer then Control Center sheet
+        composeTestRule.onNodeWithTag("xspace_cc_detail_close_btn").assertIsDisplayed().performClick()
+        composeTestRule.mainClock.advanceTimeBy(300L)
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("xspace_cc_close_btn").assertIsDisplayed().performClick()
         composeTestRule.mainClock.advanceTimeBy(250L)
 
         // Switch to Battery tab & pick Performance CPU mode, then exit cockpit

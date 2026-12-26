@@ -202,6 +202,16 @@ class GameTurboPreferencesRepository(private val context: Context) {
         val PERF_IDLE_DIM_ENABLED = booleanPreferencesKey("perf_idle_dim_enabled")
         val PERF_IDLE_DIM_MINUTES = intPreferencesKey("perf_idle_dim_minutes")
         val PERF_SESSION_LOG_JSON = stringPreferencesKey("perf_session_log_json")
+        // User Profile & Weekly Game Screen Time
+        val PROFILE_DISPLAY_NAME = stringPreferencesKey("profile_display_name")
+        val PROFILE_GAMER_TITLE = stringPreferencesKey("profile_gamer_title")
+        val PROFILE_DAILY_GOAL_MINUTES = intPreferencesKey("profile_daily_goal_minutes")
+        val PROFILE_AVATAR_PRESET = intPreferencesKey("profile_avatar_preset")
+        val PROFILE_AVATAR_URI = stringPreferencesKey("profile_avatar_uri")
+        val PROFILE_WEEKLY_PLAY_JSON = stringPreferencesKey("profile_weekly_play_json")
+        // Rewarded Ad Pro Feature Unlocks
+        val PRO_REFRESH_LOCK_UNLOCK_UNTIL_MS = longPreferencesKey("pro_refresh_lock_unlock_until_ms")
+        val PRO_ADPF_GUARD_UNLOCK_UNTIL_MS = longPreferencesKey("pro_adpf_guard_unlock_until_ms")
     }
 
     val settingsFlow: Flow<GameTurboSettings> = context.dataStore.data.map { prefs ->
@@ -409,6 +419,18 @@ class GameTurboPreferencesRepository(private val context: Context) {
             prefs[Keys.PERF_IDLE_DIM_ENABLED] = updated.perfIdleDimEnabled
             prefs[Keys.PERF_IDLE_DIM_MINUTES] = updated.perfIdleDimMinutes.coerceIn(1, 5)
             prefs[Keys.PERF_SESSION_LOG_JSON] = updated.perfSessionLogJson
+            prefs[Keys.PROFILE_DISPLAY_NAME] = updated.profileDisplayName.take(36)
+            prefs[Keys.PROFILE_GAMER_TITLE] = updated.profileGamerTitle.take(32)
+            prefs[Keys.PROFILE_DAILY_GOAL_MINUTES] = updated.profileDailyGoalMinutes.coerceIn(15, 720)
+            prefs[Keys.PROFILE_AVATAR_PRESET] = updated.profileAvatarPreset.coerceIn(0, 5)
+            if (!updated.profileAvatarUri.isNullOrBlank()) {
+                prefs[Keys.PROFILE_AVATAR_URI] = updated.profileAvatarUri
+            } else {
+                prefs.remove(Keys.PROFILE_AVATAR_URI)
+            }
+            prefs[Keys.PROFILE_WEEKLY_PLAY_JSON] = updated.profileWeeklyPlayJson
+            prefs[Keys.PRO_REFRESH_LOCK_UNLOCK_UNTIL_MS] = updated.proRefreshLockUnlockUntilMs
+            prefs[Keys.PRO_ADPF_GUARD_UNLOCK_UNTIL_MS] = updated.proAdpfGuardUnlockUntilMs
         }
     }
 
@@ -609,7 +631,15 @@ class GameTurboPreferencesRepository(private val context: Context) {
             perfKeepScreenAwake = prefs[Keys.PERF_KEEP_SCREEN_AWAKE] ?: false,
             perfIdleDimEnabled = prefs[Keys.PERF_IDLE_DIM_ENABLED] ?: true,
             perfIdleDimMinutes = (prefs[Keys.PERF_IDLE_DIM_MINUTES] ?: 3).coerceIn(1, 5),
-            perfSessionLogJson = prefs[Keys.PERF_SESSION_LOG_JSON] ?: ""
+            perfSessionLogJson = prefs[Keys.PERF_SESSION_LOG_JSON] ?: "",
+            profileDisplayName = prefs[Keys.PROFILE_DISPLAY_NAME] ?: "",
+            profileGamerTitle = (prefs[Keys.PROFILE_GAMER_TITLE] ?: "Tactical Striker").ifBlank { "Tactical Striker" },
+            profileDailyGoalMinutes = (prefs[Keys.PROFILE_DAILY_GOAL_MINUTES] ?: 120).coerceIn(15, 720),
+            profileAvatarPreset = (prefs[Keys.PROFILE_AVATAR_PRESET] ?: 0).coerceIn(0, 5),
+            profileAvatarUri = prefs[Keys.PROFILE_AVATAR_URI],
+            profileWeeklyPlayJson = prefs[Keys.PROFILE_WEEKLY_PLAY_JSON] ?: "",
+            proRefreshLockUnlockUntilMs = prefs[Keys.PRO_REFRESH_LOCK_UNLOCK_UNTIL_MS] ?: 0L,
+            proAdpfGuardUnlockUntilMs = prefs[Keys.PRO_ADPF_GUARD_UNLOCK_UNTIL_MS] ?: 0L
         )
     }
 

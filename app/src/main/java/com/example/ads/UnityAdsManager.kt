@@ -10,6 +10,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
+import android.view.ViewGroup
 import android.webkit.WebView
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -1133,9 +1134,15 @@ fun UnityAdsBannerBar(
 
         DisposableEffect(activeBanner) {
             onDispose {
+                runCatching {
+                    (activeBanner.parent as? ViewGroup)?.removeView(activeBanner)
+                }
                 mainHandler.postDelayed({
-                    runCatching { activeBanner.destroy() }
-                }, 380L)
+                    Looper.myQueue().addIdleHandler {
+                        runCatching { activeBanner.destroy() }
+                        false
+                    }
+                }, 1_600L)
             }
         }
 

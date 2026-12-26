@@ -229,8 +229,10 @@ class XSpaceUiUpgradeTest {
         composeTestRule.mainClock.advanceTimeBy(550L)
         composeTestRule.waitForIdle()
 
+        composeTestRule.onNodeWithTag("xspace_turbo_x_logo").assertIsDisplayed()
         composeTestRule.onNodeWithText("X GAME").assertIsDisplayed()
         composeTestRule.onNodeWithText("SPACE").assertIsDisplayed()
+        composeTestRule.onNodeWithText("LVL", substring = true).assertDoesNotExist()
         composeTestRule.onNodeWithTag("xspace_ping_card").assertIsDisplayed().performClick()
         composeTestRule.onNodeWithTag("xspace_temp_card").assertIsDisplayed()
         composeTestRule.onNodeWithTag("xspace_cpu_gauge_card").assertIsDisplayed()
@@ -251,15 +253,40 @@ class XSpaceUiUpgradeTest {
         composeTestRule.onNodeWithTag("xspace_game_card_com.tencent.ig").assertIsDisplayed().performClick()
         composeTestRule.onNodeWithTag("xspace_launch_button").assertIsDisplayed().performClick()
 
-        // Open categorized Control Center sheet & test category filtering + card toggles
+        // Open Control Center sheet containing ONLY category cards, then slide open Network category drawer
         composeTestRule.onNodeWithTag("xspace_control_center_button").assertIsDisplayed().performClick()
         composeTestRule.mainClock.advanceTimeBy(550L)
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("xspace_control_center_sheet").assertIsDisplayed()
-        composeTestRule.onNodeWithTag("xspace_cc_cat_network").assertIsDisplayed().performClick()
-        composeTestRule.mainClock.advanceTimeBy(250L)
+        composeTestRule.onNodeWithTag("xspace_cc_cat_performance").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("xspace_cc_cat_visual").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("xspace_cc_cat_network").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("xspace_cc_cat_audio").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("xspace_cc_cat_system").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("xspace_cc_detail_drawer").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("xspace_cc_item_session_monitor").assertDoesNotExist()
+
+        // Tap Network category to slide in the right-side drawer with Network features
+        composeTestRule.onNodeWithTag("xspace_cc_cat_network").performClick()
+        composeTestRule.mainClock.advanceTimeBy(350L)
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("xspace_cc_item_session_monitor").assertIsDisplayed().performClick()
+        composeTestRule.onNodeWithTag("xspace_cc_detail_drawer").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("xspace_cc_item_dns_tuner").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("xspace_cc_item_ping_test").assertIsDisplayed()
+        composeTestRule.onNodeWithTag("xspace_cc_item_session_monitor").assertIsDisplayed()
+
+        // Close only the drawer; Control Center sheet stays open with all categories
+        composeTestRule.onNodeWithTag("xspace_cc_detail_close_btn").assertIsDisplayed().performClick()
+        composeTestRule.mainClock.advanceTimeBy(300L)
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("xspace_cc_detail_drawer").assertDoesNotExist()
+        composeTestRule.onNodeWithTag("xspace_control_center_sheet").assertIsDisplayed()
+
+        // Re-open Network category and invoke Session Monitor's action button to open Hyper Lab
+        composeTestRule.onNodeWithTag("xspace_cc_cat_network").performClick()
+        composeTestRule.mainClock.advanceTimeBy(350L)
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag("xspace_cc_action_session_monitor").assertIsDisplayed().performClick()
         composeTestRule.mainClock.advanceTimeBy(250L)
 
         assertEquals("com.tencent.ig", selectedPkg)

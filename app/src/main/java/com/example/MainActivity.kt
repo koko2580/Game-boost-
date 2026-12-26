@@ -118,6 +118,7 @@ import com.example.ui.screens.TurboSplashScreen
 import com.example.ui.screens.TurboXGamingPanel
 import com.example.ui.screens.Update13CommandCenterScreen
 import com.example.ui.screens.Update14StudioScreen
+import com.example.ui.screens.UserProfileScreen
 import com.example.ui.screens.XSpaceBlackHoleIntroScreen
 import com.example.ui.theme.CyberBorder
 import com.example.ui.theme.EmeraldBright
@@ -168,6 +169,7 @@ private const val ROUTE_HYPER_PERF_LAB = "hyper_perf_lab"
 private const val ROUTE_PLUGINS = "plugins"
 private const val ROUTE_UPDATE_13_HUB = "update_13_hub"
 private const val ROUTE_UPDATE_14_STUDIO = "update_14_studio"
+private const val ROUTE_USER_PROFILE = "user_profile"
 
 class MainActivity : ComponentActivity() {
 
@@ -248,6 +250,7 @@ class MainActivity : ComponentActivity() {
             val savedRecordings by viewModel.savedRecordings.collectAsStateWithLifecycle()
             val liveNetSnapshot by viewModel.liveNetSnapshot.collectAsStateWithLifecycle()
             val perfSuiteState by viewModel.perfSuiteState.collectAsStateWithLifecycle()
+            val profileStats by viewModel.profileStats.collectAsStateWithLifecycle()
             val activeTutorialModal by viewModel.activeTutorialModal.collectAsStateWithLifecycle()
             val lifecycleOwner = LocalLifecycleOwner.current
             var isResumed by remember {
@@ -848,10 +851,11 @@ class MainActivity : ComponentActivity() {
                                     "mission_xspace" -> {
                                         lastOrientationChangeElapsedMs = SystemClock.elapsedRealtime()
                                         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-                                        if (viewModel.shouldPlayXSpaceIntro()) {
-                                            navController.navigate(ROUTE_X_SPACE_INTRO) { launchSingleTop = true }
-                                        } else {
-                                            navController.navigate(ROUTE_X_GAME_SPACE) { launchSingleTop = true }
+                                        val destRoute = if (viewModel.shouldPlayXSpaceIntro()) ROUTE_X_SPACE_INTRO else ROUTE_X_GAME_SPACE
+                                        window.decorView.post {
+                                            if (!isFinishing && !isDestroyed) {
+                                                navController.navigate(destRoute) { launchSingleTop = true }
+                                            }
                                         }
                                     }
                                     "mission_hud_tools" -> {
@@ -908,10 +912,11 @@ class MainActivity : ComponentActivity() {
                                     if (currentRoute == ROUTE_LAUNCHER) {
                                         lastOrientationChangeElapsedMs = SystemClock.elapsedRealtime()
                                         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-                                        if (viewModel.shouldPlayXSpaceIntro()) {
-                                            navController.navigate(ROUTE_X_SPACE_INTRO) { launchSingleTop = true }
-                                        } else {
-                                            navController.navigate(ROUTE_X_GAME_SPACE) { launchSingleTop = true }
+                                        val destRoute = if (viewModel.shouldPlayXSpaceIntro()) ROUTE_X_SPACE_INTRO else ROUTE_X_GAME_SPACE
+                                        window.decorView.post {
+                                            if (!isFinishing && !isDestroyed && navController.currentDestination?.route == ROUTE_LAUNCHER) {
+                                                navController.navigate(destRoute) { launchSingleTop = true }
+                                            }
                                         }
                                     }
                                 },
@@ -957,7 +962,11 @@ class MainActivity : ComponentActivity() {
                                 cloudState = activeCloudState,
                                 onCloudSignIn = triggerCloudSignIn,
                                 onDismissCloudAnnouncement = activeDismissAnnouncement,
-                                onDismissCloudSignInPrompt = { cloudSignInPromptDismissed = true }
+                                onDismissCloudSignInPrompt = { cloudSignInPromptDismissed = true },
+                                profileStats = profileStats,
+                                onNavigateProfile = {
+                                    navController.navigate(ROUTE_USER_PROFILE) { launchSingleTop = true }
+                                }
                             )
                         }
 
@@ -1106,6 +1115,7 @@ class MainActivity : ComponentActivity() {
                         }
 
                         composable(ROUTE_SETTINGS) {
+                            val settingsHyperPerfState by viewModel.hyperPerfState.collectAsStateWithLifecycle()
                             val perfActions = remember(viewModel) {
                                 PerformanceActions(
                                     onSetFpsGameTarget = viewModel::setFpsGameTarget,
@@ -1203,7 +1213,18 @@ class MainActivity : ComponentActivity() {
                                 onCloudSignIn = triggerCloudSignIn,
                                 onCloudSignOut = activeCloudSignOut,
                                 onCloudSyncNow = activeCloudSyncNow,
-                                onCloudCopiedUid = { viewModel.showStatus("User ID copied") }
+                                onCloudCopiedUid = { viewModel.showStatus("User ID copied") },
+                                onOpenUserProfile = {
+                                    navController.navigate(ROUTE_USER_PROFILE) { launchSingleTop = true }
+                                },
+                                refreshLockState = settingsHyperPerfState.refreshLockState,
+                                rewardedAdReady = rewardedAdReady,
+                                onUnlockProFeature = viewModel::requestProFeatureUnlock,
+                                onToggleProRefreshLock = viewModel::toggleProRefreshLockFromSettings,
+                                onSelectProRefreshHz = viewModel::selectSystemRefreshTargetHz,
+                                onToggleProAdpfGuard = viewModel::toggleProAdpfGuardFromSettings,
+                                onCopyAdbRefreshCommand = viewModel::copyAdbRefreshCommand,
+                                onOpenDisplayRefreshSettings = viewModel::openXiaomiRefreshSettings
                             )
                         }
 
@@ -1389,6 +1410,33 @@ class MainActivity : ComponentActivity() {
                                 onBack = { navController.popBackStack() },
                                 savedRecordings = savedRecordings,
                                 recorderProActions = recProActions
+                            )
+                        }
+                        composable(ROUTE_USER_PROFILE) {
+                            UserProfileScreen(
+                                settings = settings,
+                                telemetry = telemetry,
+                                permissions = permissions,
+                                profileStats = profileStats,
+                                remainingTurboSeconds = remainingTurboSeconds,
+                                cloudState = activeCloudState,
+                                statusMessage = statusMessage,
+                                peekAppIcon = viewModel::peekAppIcon,
+                                loadAppIconAsync = viewModel::loadAppIconAsync,
+                                onSaveProfile = viewModel::updateUserProfile,
+                                onRefreshProfileStats = viewModel::refreshProfileStats,
+                                onLaunchGame = viewModel::launchGameByPackage,
+                                onNavigateAddApps = { navController.navigate(ROUTE_ADD_APPS) },
+                                onRequestUsageAccess = {
+                                    viewModel.suppressAppOpenForExternalFlow()
+                                    viewModel.hardware.openUsageAccessSettings()
+                                },
+                                onCloudSignIn = triggerCloudSignIn,
+                                onCloudSignOut = activeCloudSignOut,
+                                onCloudSyncNow = activeCloudSyncNow,
+                                onCopiedUid = { viewModel.showStatus("User ID copied") },
+                                onDismissStatus = viewModel::clearStatus,
+                                onBack = { navController.popBackStack() }
                             )
                         }
                     }

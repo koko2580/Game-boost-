@@ -119,6 +119,7 @@ import java.util.Locale
 
 private enum class SettingsCategory(val title: String) {
     DISTURBANCE("Focus & DND"),
+    PRO_FEATURES("Pro Features"),
     PROTECTION("Memory Guard"),
     PRO_SUITE("Pro Aim & Audio"),
     CPU("CPU Tuning"),
@@ -169,7 +170,16 @@ fun SettingsScreen(
     onCloudSignIn: () -> Unit = {},
     onCloudSignOut: () -> Unit = {},
     onCloudSyncNow: () -> Unit = {},
-    onCloudCopiedUid: () -> Unit = {}
+    onCloudCopiedUid: () -> Unit = {},
+    onOpenUserProfile: () -> Unit = {},
+    refreshLockState: com.example.data.SystemRefreshLockState = com.example.data.SystemRefreshLockState(),
+    rewardedAdReady: Boolean = false,
+    onUnlockProFeature: (com.example.data.ProFeatureId) -> Unit = {},
+    onToggleProRefreshLock: (Boolean) -> Unit = {},
+    onSelectProRefreshHz: (Int) -> Unit = {},
+    onToggleProAdpfGuard: (Boolean) -> Unit = {},
+    onCopyAdbRefreshCommand: () -> Unit = {},
+    onOpenDisplayRefreshSettings: () -> Unit = {}
 ) {
     val accent = LocalTurboAccent.current.accent
     val turboFling = rememberTurboFlingBehavior()
@@ -370,7 +380,16 @@ fun SettingsScreen(
                                     onCloudSignIn = onCloudSignIn,
                                     onCloudSignOut = onCloudSignOut,
                                     onCloudSyncNow = onCloudSyncNow,
-                                    onCloudCopiedUid = onCloudCopiedUid
+                                    onCloudCopiedUid = onCloudCopiedUid,
+                                    onOpenUserProfile = onOpenUserProfile,
+                                    refreshLockState = refreshLockState,
+                                    rewardedAdReady = rewardedAdReady,
+                                    onUnlockProFeature = onUnlockProFeature,
+                                    onToggleProRefreshLock = onToggleProRefreshLock,
+                                    onSelectProRefreshHz = onSelectProRefreshHz,
+                                    onToggleProAdpfGuard = onToggleProAdpfGuard,
+                                    onCopyAdbRefreshCommand = onCopyAdbRefreshCommand,
+                                    onOpenDisplayRefreshSettings = onOpenDisplayRefreshSettings
                                 )
                             }
                         }
@@ -471,7 +490,16 @@ fun SettingsScreen(
                                 onCloudSignIn = onCloudSignIn,
                                 onCloudSignOut = onCloudSignOut,
                                 onCloudSyncNow = onCloudSyncNow,
-                                onCloudCopiedUid = onCloudCopiedUid
+                                onCloudCopiedUid = onCloudCopiedUid,
+                                onOpenUserProfile = onOpenUserProfile,
+                                refreshLockState = refreshLockState,
+                                rewardedAdReady = rewardedAdReady,
+                                onUnlockProFeature = onUnlockProFeature,
+                                onToggleProRefreshLock = onToggleProRefreshLock,
+                                onSelectProRefreshHz = onSelectProRefreshHz,
+                                onToggleProAdpfGuard = onToggleProAdpfGuard,
+                                onCopyAdbRefreshCommand = onCopyAdbRefreshCommand,
+                                onOpenDisplayRefreshSettings = onOpenDisplayRefreshSettings
                             )
                         }
                     }
@@ -516,7 +544,16 @@ private fun SettingsCategoryDetail(
     onCloudSignIn: () -> Unit = {},
     onCloudSignOut: () -> Unit = {},
     onCloudSyncNow: () -> Unit = {},
-    onCloudCopiedUid: () -> Unit = {}
+    onCloudCopiedUid: () -> Unit = {},
+    onOpenUserProfile: () -> Unit = {},
+    refreshLockState: com.example.data.SystemRefreshLockState = com.example.data.SystemRefreshLockState(),
+    rewardedAdReady: Boolean = false,
+    onUnlockProFeature: (com.example.data.ProFeatureId) -> Unit = {},
+    onToggleProRefreshLock: (Boolean) -> Unit = {},
+    onSelectProRefreshHz: (Int) -> Unit = {},
+    onToggleProAdpfGuard: (Boolean) -> Unit = {},
+    onCopyAdbRefreshCommand: () -> Unit = {},
+    onOpenDisplayRefreshSettings: () -> Unit = {}
 ) {
     var activeTipId by remember { mutableStateOf<String?>(null) }
 
@@ -538,6 +575,22 @@ private fun SettingsCategoryDetail(
                     testTag = "toggle_mute_notif"
                 )
             }
+        }
+
+        SettingsCategory.PRO_FEATURES -> {
+            ProFeaturesSection(
+                settings = settings,
+                telemetry = telemetry,
+                performanceStatus = performanceStatus,
+                refreshLockState = refreshLockState,
+                adReady = rewardedAdReady,
+                onUnlockProFeature = onUnlockProFeature,
+                onToggleProRefreshLock = onToggleProRefreshLock,
+                onSelectProRefreshHz = onSelectProRefreshHz,
+                onToggleProAdpfGuard = onToggleProAdpfGuard,
+                onCopyAdbRefreshCommand = onCopyAdbRefreshCommand,
+                onOpenDisplayRefreshSettings = onOpenDisplayRefreshSettings
+            )
         }
 
         SettingsCategory.PROTECTION -> {
@@ -906,7 +959,8 @@ private fun SettingsCategoryDetail(
                 onCloudSignIn = onCloudSignIn,
                 onCloudSignOut = onCloudSignOut,
                 onCloudSyncNow = onCloudSyncNow,
-                onCloudCopiedUid = onCloudCopiedUid
+                onCloudCopiedUid = onCloudCopiedUid,
+                onOpenUserProfile = onOpenUserProfile
             )
         }
     }
@@ -1264,7 +1318,8 @@ private fun AboutAppSection(
     onCloudSignIn: () -> Unit = {},
     onCloudSignOut: () -> Unit = {},
     onCloudSyncNow: () -> Unit = {},
-    onCloudCopiedUid: () -> Unit = {}
+    onCloudCopiedUid: () -> Unit = {},
+    onOpenUserProfile: () -> Unit = {}
 ) {
     val accent = LocalTurboAccent.current.accent
     val uriHandler = LocalUriHandler.current
@@ -1272,6 +1327,16 @@ private fun AboutAppSection(
     val privacyPolicyLabel = stringResource(R.string.action_privacy_policy)
     val shortSig = securityAudit.signatureSha256.take(12).ifBlank { "Verified" }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Button(
+            onClick = onOpenUserProfile,
+            colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = ObsidianVoid),
+            modifier = Modifier
+                .fillMaxWidth()
+                .minimumInteractiveComponentSize()
+                .testTag("settings_open_profile_btn")
+        ) {
+            Text("Open Gamer Profile & Screen Time", fontWeight = FontWeight.Bold)
+        }
         CloudAccountSettingsCard(
             cloudState = cloudState,
             onSignInClick = onCloudSignIn,

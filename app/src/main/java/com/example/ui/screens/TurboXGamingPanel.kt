@@ -191,20 +191,7 @@ fun TurboXGamingPanel(
             ?: addedGames.firstOrNull()
     }
 
-    // Real dynamic boost level (0..3) and performance score (0..100%)
-    val boostLevel = remember(
-        remainingTurboSeconds,
-        settings.turboXMode,
-        settings.increaseGpuPerformance,
-        settings.cpuMode
-    ) {
-        var lvl = 0
-        if (remainingTurboSeconds > 0L) lvl++
-        if (settings.turboXMode || settings.increaseGpuPerformance) lvl++
-        if (settings.cpuMode == CpuMode.ACCELERATION || settings.cpuMode == CpuMode.MAX_PERFORMANCE) lvl++
-        lvl.coerceIn(0, 3)
-    }
-
+    // Real dynamic performance score (0..100%)
     val performPercent = remember(
         telemetry.ramUsedPercent,
         telemetry.batteryTempCelsius,
@@ -285,10 +272,9 @@ fun TurboXGamingPanel(
                 modifier = Modifier.fillMaxSize(),
                 verticalArrangement = Arrangement.SpaceBetween
             ) {
-                // Top Rail: X Game Space Logo + LVL | 4 Skewed Tabs | Energy + Battery + Clock + Power
+                // Top Rail: Turbo X Logo + X Game Space | 4 Skewed Tabs | Energy + Battery + Clock + Power
                 XSpaceTopRail(
                     activeTab = activeTab,
-                    boostLevel = boostLevel,
                     clockText = clockText,
                     telemetry = telemetry,
                     remainingTurboSeconds = remainingTurboSeconds,

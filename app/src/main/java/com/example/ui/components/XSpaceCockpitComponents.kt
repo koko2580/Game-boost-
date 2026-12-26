@@ -61,8 +61,6 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -247,7 +245,6 @@ fun XSpaceHexEmberBackdrop(
 @Composable
 fun XSpaceTopRail(
     activeTab: XSpaceCockpitTab,
-    boostLevel: Int,
     clockText: String,
     telemetry: HardwareTelemetry,
     remainingTurboSeconds: Long,
@@ -256,8 +253,6 @@ fun XSpaceTopRail(
     onExit: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val safeLevel = boostLevel.coerceIn(0, 3)
-
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -266,95 +261,38 @@ fun XSpaceTopRail(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        // Left: Angled X Game Space brand + LVL indicator
+        // Left: Official Turbo X logo + X Game Space wordmark
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                XGameSpaceWingMark(modifier = Modifier.size(34.dp))
-                Column(verticalArrangement = Arrangement.spacedBy((-4).dp)) {
-                    Text(
-                        text = "X GAME",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontFamily = RajdhaniFontFamily,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 10.sp,
-                            letterSpacing = 2.4.sp
-                        ),
-                        color = CockpitSecondary
-                    )
-                    Text(
-                        text = "SPACE",
-                        style = MaterialTheme.typography.titleLarge.copy(
-                            fontFamily = RajdhaniFontFamily,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 22.sp,
-                            letterSpacing = 1.6.sp
-                        ),
-                        color = CockpitText
-                    )
-                }
-            }
-
-            Box(
+            TurboXLogoMark(
+                accentColor = CockpitFlame,
                 modifier = Modifier
-                    .width(1.dp)
-                    .height(26.dp)
-                    .background(CockpitBorderBright.copy(alpha = 0.7f))
+                    .size(36.dp)
+                    .testTag("xspace_turbo_x_logo")
             )
-
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = "LVL ",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontFamily = RajdhaniFontFamily,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 11.sp,
-                            letterSpacing = 1.sp
-                        ),
-                        color = CockpitMuted
-                    )
-                    Text(
-                        text = "$safeLevel",
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            fontFamily = RajdhaniFontFamily,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 13.sp
-                        ),
-                        color = if (safeLevel > 0) CockpitFlame else CockpitRed
-                    )
-                    Text(
-                        text = "/3",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontFamily = RajdhaniFontFamily,
-                            fontWeight = FontWeight.Medium,
-                            fontSize = 11.sp
-                        ),
-                        color = CockpitMuted
-                    )
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                    for (idx in 0 until 3) {
-                        val filled = idx < safeLevel
-                        val segColor by animateColorAsState(
-                            targetValue = if (filled) CockpitFlame else Color(0xFF332D2A),
-                            animationSpec = tween(260),
-                            label = "lvl_seg_$idx"
-                        )
-                        Box(
-                            modifier = Modifier
-                                .width(13.dp)
-                                .height(4.dp)
-                                .clip(parallelogramShape(3f))
-                                .background(segColor)
-                        )
-                    }
-                }
+            Column(verticalArrangement = Arrangement.spacedBy((-4).dp)) {
+                Text(
+                    text = "X GAME",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontFamily = RajdhaniFontFamily,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 10.sp,
+                        letterSpacing = 2.4.sp
+                    ),
+                    color = CockpitSecondary
+                )
+                Text(
+                    text = "SPACE",
+                    style = MaterialTheme.typography.titleLarge.copy(
+                        fontFamily = RajdhaniFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 22.sp,
+                        letterSpacing = 1.6.sp
+                    ),
+                    color = CockpitText
+                )
             }
         }
 
@@ -552,43 +490,6 @@ private fun CockpitTabButton(
 }
 
 @Composable
-private fun XGameSpaceWingMark(modifier: Modifier = Modifier) {
-    Canvas(modifier = modifier) {
-        val w = size.width
-        val h = size.height
-        val outer = Path().apply {
-            moveTo(0f, h * 0.42f)
-            lineTo(w * 0.62f, h * 0.08f)
-            lineTo(w * 0.96f, h * 0.14f)
-            lineTo(w * 0.48f, h * 0.44f)
-            lineTo(w * 0.78f, h * 0.60f)
-            lineTo(w * 0.56f, h * 0.92f)
-            close()
-        }
-        val inner = Path().apply {
-            moveTo(w * 0.24f, h * 0.46f)
-            lineTo(w * 0.66f, h * 0.25f)
-            lineTo(w * 0.52f, h * 0.46f)
-            lineTo(w * 0.64f, h * 0.68f)
-            close()
-        }
-        drawPath(
-            path = outer,
-            brush = Brush.linearGradient(listOf(CockpitFlameBright, CockpitFlame))
-        )
-        drawPath(
-            path = inner,
-            color = CockpitVoid
-        )
-        drawCircle(
-            color = CockpitFlameBright,
-            radius = w * 0.06f,
-            center = Offset(w * 0.52f, h * 0.47f)
-        )
-    }
-}
-
-@Composable
 fun XSpaceGameCarousel(
     addedGames: List<InstalledAppInfo>,
     selectedGamePackage: String?,
@@ -704,7 +605,7 @@ fun XSpaceGameCarousel(
                 label = "card_h_${game.packageName}"
             )
             val cardAlpha by animateFloatAsState(
-                targetValue = if (isSelected) 1f else 0.58f,
+                targetValue = if (isSelected) 1f else 0.78f,
                 animationSpec = tween(240),
                 label = "card_a_${game.packageName}"
             )
@@ -724,47 +625,87 @@ fun XSpaceGameCarousel(
                     .height(cardHeight)
                     .graphicsLayer { alpha = cardAlpha }
                     .clip(cardShape)
-                    .background(CockpitSurface)
+                    .background(
+                        Brush.verticalGradient(
+                            colors = if (isSelected) {
+                                listOf(
+                                    Color(0xFF1B1513),
+                                    Color(0xFF141110),
+                                    Color(0xFF211410)
+                                )
+                            } else {
+                                listOf(
+                                    Color(0xFF141211),
+                                    Color(0xFF100E0D)
+                                )
+                            }
+                        )
+                    )
                     .border(
-                        width = if (isSelected) 1.2.dp else 0.8.dp,
-                        color = if (isSelected) CockpitFlame.copy(alpha = 0.58f) else CockpitBorder,
+                        width = if (isSelected) 1.1.dp else 0.8.dp,
+                        color = if (isSelected) CockpitFlame.copy(alpha = 0.55f) else CockpitBorder.copy(alpha = 0.85f),
                         shape = cardShape
                     )
                     .clickable {
                         onSelectGame(game.packageName)
                     }
             ) {
-                // Soft zoomed app icon backdrop art
-                if (iconBitmap != null) {
-                    Image(
-                        bitmap = iconBitmap!!,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .alpha(if (isSelected) 0.55f else 0.35f)
-                            .blur(if (isSelected) 22.dp else 18.dp)
-                    )
-                }
+                // Sharp, understated matte-carbon tactical surface (no blurry icon smear)
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val w = size.width
+                    val h = size.height
 
-                // Bottom warm flame vignette overlay
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(
-                            Brush.verticalGradient(
-                                colors = if (isSelected) {
-                                    listOf(
-                                        Color(0x66120F0E),
-                                        Color(0x991C130F),
-                                        Color(0xD96C2612)
-                                    )
-                                } else {
-                                    listOf(Color(0x9912100F), Color(0xCC12100F))
-                                }
-                            )
+                    // Subtle diagonal carbon micro-lines matching the hex-grid cockpit
+                    val step = 18.dp.toPx()
+                    val lineColor = Color.White.copy(alpha = if (isSelected) 0.032f else 0.018f)
+                    var x = -h
+                    while (x < w + h) {
+                        drawLine(
+                            color = lineColor,
+                            start = Offset(x, 0f),
+                            end = Offset(x + h * 0.65f, h),
+                            strokeWidth = 1f
                         )
-                )
+                        x += step
+                    }
+
+                    if (isSelected) {
+                        // Restrained warm ambient glow tucked softly behind the game icon
+                        drawCircle(
+                            brush = Brush.radialGradient(
+                                colors = listOf(
+                                    CockpitFlame.copy(alpha = 0.16f),
+                                    Color.Transparent
+                                ),
+                                center = Offset(w * 0.16f, h * 0.72f),
+                                radius = w * 0.48f
+                            ),
+                            radius = w * 0.48f,
+                            center = Offset(w * 0.16f, h * 0.72f)
+                        )
+
+                        // Delicate bottom accent hairline fading gracefully across the card
+                        drawLine(
+                            brush = Brush.horizontalGradient(
+                                colors = listOf(
+                                    CockpitFlame.copy(alpha = 0.68f),
+                                    CockpitFlame.copy(alpha = 0.22f),
+                                    Color.Transparent
+                                )
+                            ),
+                            start = Offset(0f, h - 1.dp.toPx()),
+                            end = Offset(w * 0.92f, h - 1.dp.toPx()),
+                            strokeWidth = 1.6.dp.toPx()
+                        )
+
+                        // Minimalist top-left corner bracket tick matching telemetry frames
+                        val tick = 14.dp.toPx()
+                        val tickStroke = 1.5.dp.toPx()
+                        val tickColor = CockpitFlame.copy(alpha = 0.52f)
+                        drawLine(tickColor, Offset(0f, 0f), Offset(tick, 0f), strokeWidth = tickStroke)
+                        drawLine(tickColor, Offset(0f, 0f), Offset(0f, tick), strokeWidth = tickStroke)
+                    }
+                }
 
                 // Top-right chamfered settings/tune button on selected card
                 if (isSelected) {

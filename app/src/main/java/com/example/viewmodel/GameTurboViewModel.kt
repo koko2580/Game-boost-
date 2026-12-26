@@ -51,7 +51,11 @@ import com.example.data.AudioRouteLatencyMode
 import com.example.data.ChargingGuardSnapshot
 import com.example.data.CrosshairSlotProfile
 import com.example.data.GameLibraryLayoutMode
+import com.example.data.LocalPlaySessionEntry
 import com.example.data.MatchSessionReport
+import com.example.data.SystemWeeklyUsageRaw
+import com.example.data.UserProfileEngine
+import com.example.data.UserProfileStatsSnapshot
 import com.example.data.NetworkRadarSnapshot
 import com.example.data.PerGameAutoRule
 import com.example.data.PerGameCustomMeta
@@ -128,6 +132,10 @@ sealed interface RewardedAdStep {
         val launchAfterReward: Boolean,
         val waitingForLoad: Boolean = false,
         val unlockMaxPerfAfterReward: Boolean = false
+    ) : RewardedAdStep
+    data class ProFeatureUnlockPrompt(
+        val featureId: com.example.data.ProFeatureId,
+        val waitingForLoad: Boolean = false
     ) : RewardedAdStep
 }
 
@@ -307,6 +315,15 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
     private val livePingSamples = mutableListOf<PingProbeSample>()
     private var livePingJob: Job? = null
 
+    private val _profileStats = MutableStateFlow(UserProfileStatsSnapshot())
+    val profileStats: StateFlow<UserProfileStatsSnapshot> = _profileStats.asStateFlow()
+    @Volatile
+    private var cachedSystemUsageRaw: SystemWeeklyUsageRaw? = null
+    @Volatile
+    private var cachedUsageLabels: Map<String, String> = emptyMap()
+    @Volatile
+    private var cachedLocalPlaySessions: List<LocalPlaySessionEntry> = emptyList()
+
     private var activeMatchPkg: String? = null
     private var activeMatchName: String? = null
     private var activeMatchStartMs: Long = 0L
@@ -425,6 +442,7 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
         observeUpdate13Settings()
         observeNetworkGate()
         observeExtremeStateSync()
+        refreshProfileStats()
     }
 
     private data class ExtremeSyncTuple(
@@ -580,12 +598,14 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
             _hyperPerfState.value = _hyperPerfState.value.copy(
                 refreshLockState = refreshState
             )
+            refreshProfileStatsInternal(cur, perms.usageStatsGranted)
         }
     }
 
     fun checkForegroundGameAutoLaunch() {
         val current = settings.value
         val ownPkg = getApplication<Application>().packageName
+        recordReturnedGameSessionIfNeeded()
         if (current.perfAutoRestoreOnExit &&
             activeMatchPkg != null &&
             current.perfExitRestoreSnapshot.isNotBlank() &&
@@ -657,6 +677,7 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
             cachedKnownPackageNames = loaded.map { it.packageName }
             _installedApps.value = loaded
             _appsLoading.value = false
+            refreshProfileStats()
         }
     }
 
@@ -947,22 +968,51 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun watchRealRewardedAd(activity: Activity?) {
-        val currentStep = _adStep.value as? RewardedAdStep.TimeGatePrompt ?: return
+        val currentStep = _adStep.value
+        if (currentStep !is RewardedAdStep.TimeGatePrompt &&
+            currentStep !is RewardedAdStep.ProFeatureUnlockPrompt
+        ) return
         if (activity == null || unityAdsManager == null) {
             showStatus("Ad service unavailable — please try again shortly")
             return
         }
         hardware.audioEnhancer.pulseHaptic(false)
 
+        if (currentStep is RewardedAdStep.ProFeatureUnlockPrompt) {
+            if (unityAdsManager.rewardedAdReady.value) {
+                showLoadedProFeatureAd(activity, currentStep.featureId)
+            } else {
+                _adStep.value = currentStep.copy(waitingForLoad = true)
+                unityAdsManager.forceReloadRewardedAd()
+                viewModelScope.launch {
+                    val ready = awaitRewardedAdReady(unityAdsManager, timeoutMs = 14_000L)
+                    val activeStep = _adStep.value as? RewardedAdStep.ProFeatureUnlockPrompt
+                    if (activeStep != null && activeStep.waitingForLoad) {
+                        if (ready && !activity.isFinishing && !activity.isDestroyed) {
+                            showLoadedProFeatureAd(activity, activeStep.featureId)
+                        } else {
+                            _adStep.value = activeStep.copy(waitingForLoad = false)
+                            showStatus(
+                                unityAdsManager.rewardedAdError.value
+                                    ?: "Ad is still preparing — tap Retry in a moment"
+                            )
+                        }
+                    }
+                }
+            }
+            return
+        }
+
+        val timeStep = currentStep as RewardedAdStep.TimeGatePrompt
         if (unityAdsManager.rewardedAdReady.value) {
             showLoadedRewardedAd(
                 activity = activity,
-                launchAfterReward = currentStep.launchAfterReward,
-                unlockMaxPerfAfterReward = currentStep.unlockMaxPerfAfterReward,
-                targetGameName = currentStep.targetGameName
+                launchAfterReward = timeStep.launchAfterReward,
+                unlockMaxPerfAfterReward = timeStep.unlockMaxPerfAfterReward,
+                targetGameName = timeStep.targetGameName
             )
         } else {
-            _adStep.value = currentStep.copy(waitingForLoad = true)
+            _adStep.value = timeStep.copy(waitingForLoad = true)
             unityAdsManager.forceReloadRewardedAd()
             viewModelScope.launch {
                 val ready = awaitRewardedAdReady(unityAdsManager, timeoutMs = 14_000L)
@@ -1057,6 +1107,105 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
                 val pkg = s.selectedGamePackage ?: addedGames.value.firstOrNull()?.packageName
                 if (pkg != null) {
                     launchGamePackage(pkg, s)
+                }
+            }
+        }
+    }
+
+    fun isProFeatureUnlocked(
+        featureId: com.example.data.ProFeatureId,
+        nowMs: Long = System.currentTimeMillis()
+    ): Boolean {
+        val cur = settings.value
+        val expires = when (featureId) {
+            com.example.data.ProFeatureId.HIGH_REFRESH_LOCK -> cur.proRefreshLockUnlockUntilMs
+            com.example.data.ProFeatureId.ADPF_THERMAL_GUARD -> cur.proAdpfGuardUnlockUntilMs
+        }
+        return expires > nowMs
+    }
+
+    fun requestProFeatureUnlock(featureId: com.example.data.ProFeatureId) {
+        hardware.audioEnhancer.pulseHaptic(false)
+        unityAdsManager?.ensureRewardedAdReady(forceEvenIfThrottled = true)
+        _adStep.value = RewardedAdStep.ProFeatureUnlockPrompt(featureId = featureId)
+    }
+
+    fun toggleProRefreshLockFromSettings(enable: Boolean) {
+        if (enable && !isProFeatureUnlocked(com.example.data.ProFeatureId.HIGH_REFRESH_LOCK)) {
+            requestProFeatureUnlock(com.example.data.ProFeatureId.HIGH_REFRESH_LOCK)
+            return
+        }
+        toggleSystemRefreshLock(enable)
+    }
+
+    fun toggleProAdpfGuardFromSettings(enable: Boolean) {
+        if (enable && !isProFeatureUnlocked(com.example.data.ProFeatureId.ADPF_THERMAL_GUARD)) {
+            requestProFeatureUnlock(com.example.data.ProFeatureId.ADPF_THERMAL_GUARD)
+            return
+        }
+        toggleAdpfContinuousGuard(enable)
+    }
+
+    private fun showLoadedProFeatureAd(
+        activity: Activity,
+        featureId: com.example.data.ProFeatureId
+    ) {
+        val manager = unityAdsManager ?: return
+        _adStep.value = RewardedAdStep.Hidden
+        manager.showRewardedAd(
+            activity = activity,
+            onRewardEarned = {
+                grantProFeatureReward(featureId)
+            },
+            onClosedWithoutReward = {
+                showStatus("Watch the full ad to unlock ${featureId.title} for 24h")
+            },
+            onNotReady = {
+                _adStep.value = RewardedAdStep.ProFeatureUnlockPrompt(
+                    featureId = featureId,
+                    waitingForLoad = false
+                )
+                showStatus("Reloading Unity Rewarded Ad — tap again in a second")
+            }
+        )
+    }
+
+    fun grantProFeatureReward(featureId: com.example.data.ProFeatureId) {
+        val audit = refreshSecurityAudit()
+        if (!audit.isSafeForGameplay) {
+            showStatus("Security check failed: ${audit.reasons.firstOrNull() ?: "Tampered environment"}")
+            return
+        }
+        hardware.audioEnhancer.playTacticalTone()
+        hardware.audioEnhancer.pulseHaptic(true)
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            repo.updateSettings { current ->
+                when (featureId) {
+                    com.example.data.ProFeatureId.HIGH_REFRESH_LOCK -> {
+                        val base = maxOf(now, current.proRefreshLockUnlockUntilMs)
+                        current.copy(
+                            proRefreshLockUnlockUntilMs = base + com.example.data.PRO_FEATURE_UNLOCK_DURATION_MS,
+                            adsWatchedCount = current.adsWatchedCount + 1
+                        )
+                    }
+                    com.example.data.ProFeatureId.ADPF_THERMAL_GUARD -> {
+                        val base = maxOf(now, current.proAdpfGuardUnlockUntilMs)
+                        current.copy(
+                            proAdpfGuardUnlockUntilMs = base + com.example.data.PRO_FEATURE_UNLOCK_DURATION_MS,
+                            adsWatchedCount = current.adsWatchedCount + 1
+                        )
+                    }
+                }
+            }
+            when (featureId) {
+                com.example.data.ProFeatureId.HIGH_REFRESH_LOCK -> {
+                    toggleSystemRefreshLock(true)
+                    showStatus("${featureId.title} unlocked for 24h!")
+                }
+                com.example.data.ProFeatureId.ADPF_THERMAL_GUARD -> {
+                    toggleAdpfContinuousGuard(true)
+                    showStatus("${featureId.title} unlocked for 24h!")
                 }
             }
         }
@@ -2886,6 +3035,30 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
+    fun launchGameByPackage(pkg: String) {
+        val audit = refreshSecurityAudit()
+        if (!audit.isSafeForGameplay) {
+            hardware.audioEnhancer.pulseHaptic(false)
+            showStatus("Security lock: ${audit.reasons.firstOrNull() ?: "APK integrity violation"}")
+            return
+        }
+        val s = settings.value.copy(selectedGamePackage = pkg)
+        selectGame(pkg)
+        viewModelScope.launch {
+            val remaining = runCatching { repo.getRemainingTurboSecondsChecked() }.getOrDefault(0L)
+            _remainingTurboSeconds.value = remaining
+            if (remaining <= 0L) {
+                val gameName = addedGames.value.find { it.packageName == pkg }?.appName ?: pkg
+                openWatchAdPrompt(
+                    targetGameName = gameName,
+                    launchAfterReward = true
+                )
+                return@launch
+            }
+            launchGamePackage(pkg, s)
+        }
+    }
+
     private suspend fun launchGamePackage(pkg: String, s: GameTurboSettings) {
         val hasTurboTime = computeRemainingSeconds(s.turboTimeExpiresAtMs) > 0L
         if (!hasTurboTime) {
@@ -4059,6 +4232,8 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
                 _perGameCustomMeta.value = PerGameCustomMeta.decodeList(s.v13PerGameCustomMetaJson)
                 _matchReports.value = MatchSessionReport.decodeList(s.v13MatchReportsJson)
                 _screenshotVault.value = ScreenshotVaultItem.decodeList(s.v13ScreenshotVaultJson)
+                cachedLocalPlaySessions = LocalPlaySessionEntry.decodeList(s.profileWeeklyPlayJson)
+                rebuildProfileStatsState(s)
             }
         }
     }
@@ -4890,6 +5065,102 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
                 appliedChargeDimPercent = 0
             )
         }
+    }
+    // endregion
+
+    // region User Profile & Weekly Screen Time Analytics
+    private fun rebuildProfileStatsState(s: GameTurboSettings = settings.value) {
+        _profileStats.value = UserProfileEngine.buildWeeklyProfileSnapshot(
+            settings = s,
+            addedGames = addedGames.value,
+            matchReports = _matchReports.value,
+            localPlaySessions = cachedLocalPlaySessions,
+            usageAccessGranted = _permissions.value.usageStatsGranted,
+            systemUsageRaw = cachedSystemUsageRaw,
+            resolvedLabels = cachedUsageLabels
+        )
+    }
+
+    private fun refreshProfileStatsInternal(
+        s: GameTurboSettings = settings.value,
+        usageGranted: Boolean = _permissions.value.usageStatsGranted
+    ) {
+        if (usageGranted) {
+            val (sysRaw, labels) = UserProfileEngine.queryDeviceWeeklyGameStats(
+                context = getApplication(),
+                candidateGamePackages = s.addedGamePackages +
+                    _matchReports.value.map { it.packageName } +
+                    cachedLocalPlaySessions.map { it.packageName },
+                allInstalledGames = _installedApps.value
+            )
+            cachedSystemUsageRaw = sysRaw
+            cachedUsageLabels = labels
+        } else {
+            cachedSystemUsageRaw = null
+        }
+        rebuildProfileStatsState(s)
+    }
+
+    fun refreshProfileStats() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val perms = hardware.checkPermissions()
+            _permissions.value = perms
+            refreshProfileStatsInternal(settings.value, perms.usageStatsGranted)
+        }
+    }
+
+    private fun recordReturnedGameSessionIfNeeded() {
+        val pkg = activeMatchPkg ?: return
+        val startMs = activeMatchStartMs
+        if (startMs <= 0L) return
+        val nowMs = System.currentTimeMillis()
+        val elapsedSec = ((nowMs - startMs) / 1000L).toInt()
+        if (elapsedSec < 5) return
+        val resolvedName = activeMatchName
+            ?: addedGames.value.find { it.packageName == pkg }?.appName
+            ?: pkg
+        // Clear start timestamp so returning to foreground doesn't double-count the same launch
+        activeMatchStartMs = 0L
+        val extraWholeMins = ((elapsedSec / 60) - 1).coerceAtLeast(0)
+        val entry = LocalPlaySessionEntry(
+            packageName = pkg,
+            appName = resolvedName,
+            timestampMs = nowMs,
+            durationSeconds = elapsedSec
+        )
+        val updatedList = listOf(entry) + cachedLocalPlaySessions
+        cachedLocalPlaySessions = updatedList
+        val encoded = LocalPlaySessionEntry.encodeList(updatedList, nowMs)
+        updateSettings { cur ->
+            cur.copy(
+                profileWeeklyPlayJson = encoded,
+                totalUsageMinutes = cur.totalUsageMinutes + extraWholeMins
+            )
+        }
+    }
+
+    fun updateUserProfile(
+        displayName: String,
+        gamerTitle: String,
+        dailyGoalMinutes: Int,
+        avatarPreset: Int,
+        avatarUri: String?
+    ) {
+        playUiFeedback(true)
+        val cleanName = displayName.trim().take(36)
+        val cleanTitle = gamerTitle.trim().take(32).ifBlank { "Tactical Striker" }
+        val cleanGoal = dailyGoalMinutes.coerceIn(15, 720)
+        val cleanPreset = avatarPreset.coerceIn(0, 5)
+        updateSettings { cur ->
+            cur.copy(
+                profileDisplayName = cleanName,
+                profileGamerTitle = cleanTitle,
+                profileDailyGoalMinutes = cleanGoal,
+                profileAvatarPreset = cleanPreset,
+                profileAvatarUri = avatarUri
+            )
+        }
+        showStatus("Gamer profile saved")
     }
     // endregion
 
