@@ -49,6 +49,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.data.CpuMode
 import com.example.data.GameTurboSettings
 import com.example.data.HardwareTelemetry
@@ -78,6 +81,7 @@ import com.example.ui.components.XSpaceTopRail
 import com.example.ui.components.XSpaceTourDialog
 import com.example.ui.components.copyPickedVideoToAppStorage
 import com.example.ui.components.deleteManagedGameCardVideoFile
+import com.example.ui.components.rememberXSpaceRenderProfile
 import com.example.ui.theme.RajdhaniFontFamily
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -153,15 +157,24 @@ fun TurboXGamingPanel(
     onSetGameCardVideoRotation: (String, Int) -> Unit = { _, _ -> }
 ) {
     val context = LocalContext.current
-    val autoConstrainedDevice = remember(context) {
-        val cores = Runtime.getRuntime().availableProcessors().coerceAtLeast(1)
-        val am = runCatching {
-            context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
-        }.getOrNull()
-        cores <= 4 || am?.isLowRamDevice == true
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val renderProfile = rememberXSpaceRenderProfile(
+        settings = settings,
+        isLowRamDeviceFlag = isLowRamDevice
+    )
+    val animateVisuals = settings.homeAnimation && !renderProfile.isLite
+    var isLifecycleResumed by remember { mutableStateOf(true) }
+    androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> isLifecycleResumed = true
+                Lifecycle.Event.ON_PAUSE -> isLifecycleResumed = false
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
-    val effectiveLowRamUi = settings.lowRamOverlayMode || isLowRamDevice || autoConstrainedDevice
-    val animateVisuals = settings.homeAnimation && !effectiveLowRamUi
 
     var activeTab by remember { mutableStateOf(XSpaceCockpitTab.PERFORMANCE) }
     var isControlCenterOpen by remember { mutableStateOf(false) }
@@ -217,10 +230,12 @@ fun TurboXGamingPanel(
     var clockText by remember {
         mutableStateOf(SimpleDateFormat("hh:mm a", Locale.US).format(Date()))
     }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(isLifecycleResumed) {
+        if (!isLifecycleResumed) return@LaunchedEffect
+        clockText = SimpleDateFormat("hh:mm a", Locale.US).format(Date())
         while (true) {
-            clockText = SimpleDateFormat("hh:mm a", Locale.US).format(Date())
             delay(15_000L)
+            clockText = SimpleDateFormat("hh:mm a", Locale.US).format(Date())
         }
     }
 
@@ -264,16 +279,21 @@ fun TurboXGamingPanel(
         (ramHeadroom * 0.45f + tempBonus + modeBonus + turboBonus).toInt().coerceIn(12, 100)
     }
 
-    val entranceAlpha by animateFloatAsState(
+    val entranceAlphaState = animateFloatAsState(
         targetValue = if (entered) 1f else 0f,
-        animationSpec = tween(durationMillis = 480, easing = FastOutSlowInEasing),
+        animationSpec = tween(durationMillis = if (renderProfile.isLite) 160 else 360, easing = FastOutSlowInEasing),
         label = "cockpit_entrance_alpha"
     )
-    val entranceOffsetY by animateFloatAsState(
-        targetValue = if (entered) 0f else 22f,
-        animationSpec = spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow),
+    val entranceOffsetYState = animateFloatAsState(
+        targetValue = if (entered) 0f else if (renderProfile.isLite) 0f else 18f,
+        animationSpec = if (renderProfile.useSpringAnimations) {
+            spring(dampingRatio = 0.85f, stiffness = Spring.StiffnessMediumLow)
+        } else {
+            tween(durationMillis = if (renderProfile.isLite) 140 else 300, easing = FastOutSlowInEasing)
+        },
         label = "cockpit_entrance_y"
     )
+    val isOverlayOccluded = isControlCenterOpen || editingVideoGame != null || showTourDialog
 
     BackHandler {
         when {
@@ -303,8 +323,12 @@ fun TurboXGamingPanel(
             .fillMaxSize()
             .background(CockpitVoid)
     ) {
-        // GPU Carbon Hex-Grid + Ember Particle Backdrop
-        XSpaceHexEmberBackdrop(animateVisuals = animateVisuals)
+        // Cached GPU Carbon Hex-Grid + optional low-cost ember layer (paused when occluded/backgrounded)
+        XSpaceHexEmberBackdrop(
+            animateVisuals = animateVisuals,
+            renderProfile = renderProfile,
+            isPaused = isOverlayOccluded || !isLifecycleResumed
+        )
 
         BoxWithConstraints(
             modifier = Modifier
@@ -312,8 +336,9 @@ fun TurboXGamingPanel(
                 .windowInsetsPadding(WindowInsets.safeDrawing)
                 .padding(horizontal = 16.dp, vertical = 6.dp)
                 .graphicsLayer {
-                    alpha = entranceAlpha
-                    translationY = entranceOffsetY
+                    // Deferred reads inside graphicsLayer => ZERO root recompositions during entrance!
+                    alpha = entranceAlphaState.value
+                    translationY = entranceOffsetYState.value
                 }
         ) {
             val compactHeight = maxHeight < 395.dp
@@ -342,12 +367,19 @@ fun TurboXGamingPanel(
                     }
                 )
 
-                // Center Adaptive Zone: Smooth animated switch across cockpit tabs
+                // Center Adaptive Zone: Smooth GPU-friendly switch across cockpit tabs
+                val tabMs = renderProfile.transitionDurationMs
                 AnimatedContent(
                     targetState = activeTab,
                     transitionSpec = {
-                        (fadeIn(tween(260)) + slideInVertically(tween(260)) { it / 16 }) togetherWith
-                            (fadeOut(tween(180)) + slideOutVertically(tween(180)) { -it / 16 })
+                        if (renderProfile.isLite) {
+                            fadeIn(tween(tabMs)) togetherWith fadeOut(tween((tabMs - 20).coerceAtLeast(70)))
+                        } else {
+                            (fadeIn(tween(tabMs, easing = FastOutSlowInEasing)) +
+                                slideInVertically(tween(tabMs, easing = FastOutSlowInEasing)) { it / 20 }) togetherWith
+                                (fadeOut(tween((tabMs - 40).coerceAtLeast(100))) +
+                                    slideOutVertically(tween((tabMs - 40).coerceAtLeast(100))) { -it / 20 })
+                        }
                     },
                     modifier = Modifier
                         .weight(1f)
@@ -385,7 +417,9 @@ fun TurboXGamingPanel(
                                         onPlayUiSfx(true)
                                         cardVideoErrorText = null
                                         editingVideoGame = game
-                                    }
+                                    },
+                                    renderProfile = renderProfile,
+                                    isOccluded = isOverlayOccluded || !isLifecycleResumed
                                 )
                             }
                         }
@@ -552,7 +586,8 @@ fun TurboXGamingPanel(
             onToggleAutoRotate = {
                 onPlayUiSfx(false)
                 onToggleAutoRotate()
-            }
+            },
+            renderProfile = renderProfile
         )
 
         // Status toast matching cockpit flame styling

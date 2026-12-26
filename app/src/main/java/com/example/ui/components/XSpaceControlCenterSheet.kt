@@ -91,7 +91,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -115,6 +117,16 @@ enum class ControlCenterCategory(val label: String) {
     AUDIO("AUDIO"),
     SYSTEM("SYSTEM")
 }
+
+private val ControlCenterSheetShape = CutCornerShape(topStart = 20.dp, topEnd = 20.dp)
+private val ControlCenterDrawerShape = CutCornerShape(topStart = 28.dp, bottomStart = 28.dp)
+private val ControlCenterCloseShape = parallelogramShape(14f)
+private val ControlCenterActionShape = parallelogramShape(8f)
+private val ControlCenterCategoryShape = CutCornerShape(topEnd = 14.dp, bottomStart = 8.dp)
+private val ControlCenterFeatureShape = RoundedCornerShape(14.dp)
+private val ControlPanelCardShape = CutCornerShape(topEnd = 16.dp, bottomStart = 10.dp)
+private val ControlModeChipShape = parallelogramShape(10f)
+private val ControlQuickTileShape = CutCornerShape(topEnd = 10.dp)
 
 private data class ControlCenterCategoryInfo(
     val category: ControlCenterCategory,
@@ -220,9 +232,11 @@ fun XSpaceControlCenterOverlay(
     onToggleNoNotif: () -> Unit,
     onToggleAutoBrightness: () -> Unit,
     onToggleAutoRotate: () -> Unit,
+    renderProfile: XSpaceRenderProfile = XSpaceRenderProfile.BALANCED,
     modifier: Modifier = Modifier
 ) {
     val allFeatures = remember(
+        visible,
         settings,
         telemetry,
         hyperPerfState,
@@ -230,7 +244,9 @@ fun XSpaceControlCenterOverlay(
         autoRotate,
         isOverlayServiceRunning
     ) {
-        listOf(
+        if (!visible) {
+            emptyList()
+        } else listOf(
             // PERFORMANCE
             ControlCenterFeature(
                 id = "turbo_x",
@@ -525,22 +541,28 @@ fun XSpaceControlCenterOverlay(
         } else {
             (maxWidth * 0.84f).coerceIn(260.dp, 360.dp)
         }
-        val gridEndPadding by animateDpAsState(
-            targetValue = if (isDrawerOpen && wideLayout) drawerWidth + 6.dp else 0.dp,
-            animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow),
-            label = "cc_grid_end_pad"
-        )
+        val animMs = renderProfile.transitionDurationMs
+        val targetEndPad = if (isDrawerOpen && wideLayout) drawerWidth + 6.dp else 0.dp
+        val gridEndPadding by if (renderProfile.isLite) {
+            remember(targetEndPad) { mutableStateOf(targetEndPad) }
+        } else {
+            animateDpAsState(
+                targetValue = targetEndPad,
+                animationSpec = tween(durationMillis = animMs, easing = FastOutSlowInEasing),
+                label = "cc_grid_end_pad"
+            )
+        }
 
         // Dimmed clickable scrim
         AnimatedVisibility(
             visible = visible,
-            enter = fadeIn(tween(200)),
-            exit = fadeOut(tween(180))
+            enter = fadeIn(tween(animMs)),
+            exit = fadeOut(tween((animMs - 20).coerceAtLeast(80)))
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.56f))
+                    .background(Color.Black.copy(alpha = if (renderProfile.useTranslucentSurfaces) 0.56f else 0.72f))
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
@@ -560,23 +582,27 @@ fun XSpaceControlCenterOverlay(
             visible = visible,
             enter = slideInVertically(
                 initialOffsetY = { it },
-                animationSpec = spring(dampingRatio = 0.82f, stiffness = Spring.StiffnessMediumLow)
-            ) + fadeIn(tween(220)),
+                animationSpec = if (renderProfile.useSpringAnimations) {
+                    spring(dampingRatio = 0.84f, stiffness = Spring.StiffnessMediumLow)
+                } else {
+                    tween(durationMillis = animMs, easing = FastOutSlowInEasing)
+                }
+            ) + fadeIn(tween(animMs)),
             exit = slideOutVertically(
                 targetOffsetY = { it },
-                animationSpec = tween(220)
-            ) + fadeOut(tween(180)),
+                animationSpec = tween((animMs - 20).coerceAtLeast(90), easing = FastOutSlowInEasing)
+            ) + fadeOut(tween((animMs - 30).coerceAtLeast(80))),
             modifier = Modifier.align(Alignment.BottomCenter)
         ) {
-            val sheetShape = remember { CutCornerShape(topStart = 20.dp, topEnd = 20.dp) }
+            val sheetBg = if (renderProfile.useTranslucentSurfaces) CockpitSurfaceGlass else Color(0xFF151211)
             Column(
                 modifier = Modifier
                     .testTag("xspace_control_center_sheet")
                     .fillMaxWidth()
                     .heightIn(min = 180.dp, max = if (isDrawerOpen && wideLayout) 300.dp else 248.dp)
-                    .clip(sheetShape)
-                    .background(CockpitSurfaceGlass)
-                    .border(1.dp, CockpitBorderBright.copy(alpha = 0.72f), sheetShape)
+                    .clip(ControlCenterSheetShape)
+                    .background(sheetBg)
+                    .border(1.dp, CockpitBorderBright.copy(alpha = 0.72f), ControlCenterSheetShape)
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
@@ -628,7 +654,7 @@ fun XSpaceControlCenterOverlay(
                         }
                     }
 
-                    val closeShape = remember { parallelogramShape(14f) }
+                    val closeShape = ControlCenterCloseShape
                     Box(
                         modifier = Modifier
                             .testTag("xspace_cc_close_btn")
@@ -695,12 +721,16 @@ fun XSpaceControlCenterOverlay(
             visible = isDrawerOpen,
             enter = slideInHorizontally(
                 initialOffsetX = { it },
-                animationSpec = spring(dampingRatio = 0.84f, stiffness = Spring.StiffnessMediumLow)
-            ) + fadeIn(tween(220)),
+                animationSpec = if (renderProfile.useSpringAnimations) {
+                    spring(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow)
+                } else {
+                    tween(durationMillis = animMs, easing = FastOutSlowInEasing)
+                }
+            ) + fadeIn(tween(animMs)),
             exit = slideOutHorizontally(
                 targetOffsetX = { it },
-                animationSpec = tween(220, easing = FastOutSlowInEasing)
-            ) + fadeOut(tween(180)),
+                animationSpec = tween((animMs - 20).coerceAtLeast(90), easing = FastOutSlowInEasing)
+            ) + fadeOut(tween((animMs - 30).coerceAtLeast(80))),
             modifier = Modifier.align(Alignment.TopEnd)
         ) {
             val currentInfo = activeCategoryInfo
@@ -709,6 +739,7 @@ fun XSpaceControlCenterOverlay(
                     categoryInfo = currentInfo,
                     features = activeCategoryFeatures,
                     drawerWidth = drawerWidth,
+                    renderProfile = renderProfile,
                     onClose = { onSelectCategory(ControlCenterCategory.ALL) }
                 )
             }
@@ -721,10 +752,11 @@ private fun XSpaceControlCenterCategoryDrawer(
     categoryInfo: ControlCenterCategoryInfo,
     features: List<ControlCenterFeature>,
     drawerWidth: androidx.compose.ui.unit.Dp,
+    renderProfile: XSpaceRenderProfile,
     onClose: () -> Unit
 ) {
-    val drawerShape = remember { CutCornerShape(topStart = 28.dp, bottomStart = 28.dp) }
-    val closeShape = remember { parallelogramShape(14f) }
+    val drawerShape = ControlCenterDrawerShape
+    val closeShape = ControlCenterCloseShape
 
     Box(
         modifier = Modifier
@@ -732,14 +764,16 @@ private fun XSpaceControlCenterCategoryDrawer(
             .fillMaxHeight()
             .width(drawerWidth)
             .clip(drawerShape)
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(
-                        Color(0xF6211C19),
-                        Color(0xF8171311),
-                        Color(0xFC141110)
+            .then(
+                if (renderProfile.useTranslucentSurfaces) {
+                    Modifier.background(
+                        Brush.verticalGradient(
+                            colors = listOf(Color(0xF6211C19), Color(0xF8171311), Color(0xFC141110))
+                        )
                     )
-                )
+                } else {
+                    Modifier.background(Color(0xFF171311))
+                }
             )
             .border(1.dp, CockpitBorderBright.copy(alpha = 0.65f), drawerShape)
     ) {
@@ -970,7 +1004,7 @@ private fun DrawerFeatureControlCard(
                 modifier = Modifier
                     .testTag("xspace_cc_action_${feature.id}")
                     .minimumInteractiveComponentSize()
-                    .clip(parallelogramShape(8f))
+                    .clip(ControlCenterActionShape)
                     .background(
                         if (feature.actionKind == ControlCenterActionKind.RUN || feature.isActive) CockpitFlame
                         else Color(0xFF2B2421)
@@ -978,7 +1012,7 @@ private fun DrawerFeatureControlCard(
                     .border(
                         0.9.dp,
                         if (feature.actionKind == ControlCenterActionKind.RUN || feature.isActive) CockpitFlameBright else CockpitFlame.copy(alpha = 0.6f),
-                        parallelogramShape(8f)
+                        ControlCenterActionShape
                     )
                     .clickable(onClick = feature.onClick)
                     .padding(horizontal = 10.dp, vertical = 8.dp),
@@ -1008,22 +1042,23 @@ private fun CyberBlockToggle(
 ) {
     val trackColor by animateColorAsState(
         targetValue = if (checked) CockpitFlame.copy(alpha = 0.34f) else Color(0xFF332D2A),
-        animationSpec = tween(200),
+        animationSpec = tween(160),
         label = "cyber_toggle_track"
     )
     val trackBorder by animateColorAsState(
         targetValue = if (checked) CockpitFlame else CockpitBorderBright.copy(alpha = 0.65f),
-        animationSpec = tween(200),
+        animationSpec = tween(160),
         label = "cyber_toggle_border"
     )
     val thumbColor by animateColorAsState(
         targetValue = if (checked) CockpitFlameBright else Color(0xFF7B726C),
-        animationSpec = tween(200),
+        animationSpec = tween(160),
         label = "cyber_toggle_thumb"
     )
-    val thumbOffset by animateDpAsState(
+    val maxSlidePx = with(LocalDensity.current) { 20.dp.toPx() }
+    val thumbProgressState = animateDpAsState(
         targetValue = if (checked) 20.dp else 0.dp,
-        animationSpec = spring(dampingRatio = 0.76f, stiffness = Spring.StiffnessMedium),
+        animationSpec = tween(durationMillis = 150, easing = FastOutSlowInEasing),
         label = "cyber_toggle_offset"
     )
 
@@ -1042,7 +1077,9 @@ private fun CyberBlockToggle(
     ) {
         Box(
             modifier = Modifier
-                .offset(x = thumbOffset)
+                .graphicsLayer {
+                    translationX = thumbProgressState.value.toPx().coerceIn(0f, maxSlidePx)
+                }
                 .size(22.dp)
                 .clip(RoundedCornerShape(4.dp))
                 .background(thumbColor)
@@ -1059,7 +1096,7 @@ private fun ControlCenterCategoryCard(
     compact: Boolean,
     onSelect: () -> Unit
 ) {
-    val cardShape = remember { CutCornerShape(topEnd = 14.dp, bottomStart = 8.dp) }
+    val cardShape = ControlCenterCategoryShape
     val hasActive = activeCount > 0
     val borderColor by animateColorAsState(
         targetValue = when {
@@ -1222,7 +1259,7 @@ fun XSpaceBatteryThermalTabPanel(
     onApplyPreset: (XSpacePreset) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val cardShape = remember { CutCornerShape(topEnd = 16.dp, bottomStart = 10.dp) }
+    val cardShape = ControlPanelCardShape
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -1236,7 +1273,7 @@ fun XSpaceBatteryThermalTabPanel(
                 .weight(0.45f)
                 .fillMaxHeight()
                 .clip(cardShape)
-                .background(CockpitSurface.copy(alpha = 0.92f))
+                .background(CockpitSurface)
                 .border(1.dp, CockpitBorder, cardShape)
                 .padding(16.dp),
             verticalArrangement = Arrangement.SpaceBetween
@@ -1281,7 +1318,7 @@ fun XSpaceBatteryThermalTabPanel(
                 .weight(0.55f)
                 .fillMaxHeight()
                 .clip(cardShape)
-                .background(CockpitSurface.copy(alpha = 0.92f))
+                .background(CockpitSurface)
                 .border(1.dp, CockpitBorder, cardShape)
                 .padding(16.dp),
             verticalArrangement = Arrangement.SpaceBetween
@@ -1316,9 +1353,9 @@ fun XSpaceBatteryThermalTabPanel(
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp)
-                            .clip(parallelogramShape(10f))
+                            .clip(ControlModeChipShape)
                             .background(if (sel) CockpitFlame else CockpitSurfaceElevated)
-                            .border(0.8.dp, if (sel) CockpitFlameBright else CockpitBorder, parallelogramShape(10f))
+                            .border(0.8.dp, if (sel) CockpitFlameBright else CockpitBorder, ControlModeChipShape)
                             .clickable { onSelectCpuMode(mode) },
                         contentAlignment = Alignment.Center
                     ) {
@@ -1414,7 +1451,7 @@ fun XSpaceControlsTabPanel(
     onOpenControlCenter: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val cardShape = remember { CutCornerShape(topEnd = 16.dp, bottomStart = 10.dp) }
+    val cardShape = ControlPanelCardShape
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -1428,7 +1465,7 @@ fun XSpaceControlsTabPanel(
                 .weight(0.48f)
                 .fillMaxHeight()
                 .clip(cardShape)
-                .background(CockpitSurface.copy(alpha = 0.92f))
+                .background(CockpitSurface)
                 .border(1.dp, CockpitBorder, cardShape)
                 .padding(horizontal = 16.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.SpaceEvenly
@@ -1479,7 +1516,7 @@ fun XSpaceControlsTabPanel(
                 .weight(0.52f)
                 .fillMaxHeight()
                 .clip(cardShape)
-                .background(CockpitSurface.copy(alpha = 0.92f))
+                .background(CockpitSurface)
                 .border(1.dp, CockpitBorder, cardShape)
                 .padding(14.dp),
             verticalArrangement = Arrangement.SpaceEvenly
@@ -1507,9 +1544,9 @@ private fun QuickNavTile(
     Row(
         modifier = modifier
             .height(50.dp)
-            .clip(CutCornerShape(topEnd = 10.dp))
+            .clip(ControlQuickTileShape)
             .background(CockpitSurfaceElevated)
-            .border(0.8.dp, CockpitBorderBright, CutCornerShape(topEnd = 10.dp))
+            .border(0.8.dp, CockpitBorderBright, ControlQuickTileShape)
             .clickable { onClick() }
             .padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,

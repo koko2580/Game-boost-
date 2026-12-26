@@ -62,6 +62,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -70,6 +72,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -122,6 +125,22 @@ fun parallelogramShape(skewDp: Float = 18f): GenericShape = GenericShape { size,
     close()
 }
 
+// Cached static shapes to avoid per-recomposition GenericShape/CutCornerShape allocations
+private val TabParallelogramShape = parallelogramShape(18f)
+private val DeckButtonShape = parallelogramShape(16f)
+private val SegmentBarShape = parallelogramShape(2f)
+private val ModeChipShape = parallelogramShape(10f)
+private val CardCutShape = CutCornerShape(topEnd = 18.dp)
+private val AddTrailingShape = CutCornerShape(topEnd = 16.dp)
+private val TelemetryCardShape = CutCornerShape(topStart = 12.dp)
+private val PanelCardShape = CutCornerShape(topEnd = 16.dp, bottomStart = 10.dp)
+private val QuickTileShape = CutCornerShape(topEnd = 10.dp)
+private val TuneBadgeShape = CutCornerShape(6.dp)
+
+// Precomputed unit-circle hexagon offsets (eliminates ~1,800 cos/sin calls per frame)
+private val HEX_COS = FloatArray(6) { i -> cos((PI / 3.0) * i - (PI / 6.0)).toFloat() }
+private val HEX_SIN = FloatArray(6) { i -> sin((PI / 3.0) * i - (PI / 6.0)).toFloat() }
+
 private data class EmberSeed(
     val xFrac: Float,
     val yOffset: Float,
@@ -131,115 +150,148 @@ private data class EmberSeed(
     val alpha: Float
 )
 
+private val CACHED_EMBERS = listOf(
+    EmberSeed(0.08f, 0.22f, 2.2f, 0.7f, 0.015f, 0.50f),
+    EmberSeed(0.19f, 0.78f, 3.0f, 0.45f, 0.020f, 0.36f),
+    EmberSeed(0.32f, 0.45f, 1.8f, 0.9f, 0.012f, 0.42f),
+    EmberSeed(0.46f, 0.14f, 2.6f, 0.55f, 0.018f, 0.30f),
+    EmberSeed(0.55f, 0.65f, 2.0f, 0.8f, 0.014f, 0.48f),
+    EmberSeed(0.68f, 0.30f, 3.4f, 0.40f, 0.022f, 0.34f),
+    EmberSeed(0.79f, 0.86f, 2.1f, 0.75f, 0.016f, 0.46f),
+    EmberSeed(0.88f, 0.52f, 2.8f, 0.50f, 0.019f, 0.40f),
+    EmberSeed(0.94f, 0.18f, 3.6f, 0.38f, 0.014f, 0.28f),
+    EmberSeed(0.24f, 0.92f, 1.9f, 0.85f, 0.017f, 0.44f)
+)
+
 @Composable
 fun XSpaceHexEmberBackdrop(
     animateVisuals: Boolean,
+    renderProfile: XSpaceRenderProfile = XSpaceRenderProfile.BALANCED,
+    isPaused: Boolean = false,
     modifier: Modifier = Modifier
 ) {
-    val embers = remember {
-        listOf(
-            EmberSeed(0.08f, 0.22f, 2.2f, 0.7f, 0.015f, 0.50f),
-            EmberSeed(0.19f, 0.78f, 3.0f, 0.45f, 0.020f, 0.36f),
-            EmberSeed(0.32f, 0.45f, 1.8f, 0.9f, 0.012f, 0.42f),
-            EmberSeed(0.46f, 0.14f, 2.6f, 0.55f, 0.018f, 0.30f),
-            EmberSeed(0.55f, 0.65f, 2.0f, 0.8f, 0.014f, 0.48f),
-            EmberSeed(0.68f, 0.30f, 3.4f, 0.40f, 0.022f, 0.34f),
-            EmberSeed(0.79f, 0.86f, 2.1f, 0.75f, 0.016f, 0.46f),
-            EmberSeed(0.88f, 0.52f, 2.8f, 0.50f, 0.019f, 0.40f),
-            EmberSeed(0.94f, 0.18f, 3.6f, 0.38f, 0.014f, 0.28f),
-            EmberSeed(0.24f, 0.92f, 1.9f, 0.85f, 0.017f, 0.44f),
-            EmberSeed(0.62f, 0.88f, 2.4f, 0.62f, 0.015f, 0.38f),
-            EmberSeed(0.40f, 0.60f, 1.6f, 0.95f, 0.011f, 0.36f)
-        )
-    }
+    val hexRadiusDp = renderProfile.hexRadiusDp
+    val useAmbientGlows = renderProfile.useAmbientGlows
 
-    val driftProgressState = if (animateVisuals) {
-        val infinite = rememberInfiniteTransition(label = "xspace_ember_drift")
-        infinite.animateFloat(
-            initialValue = 0f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 14_000, easing = LinearEasing),
-                repeatMode = RepeatMode.Restart
-            ),
-            label = "ember_phase"
-        )
-    } else {
-        null
-    }
+    Box(modifier = modifier.fillMaxSize()) {
+        // Layer 1: Fully cached static gradient + merged honeycomb Path (computed ONCE per resize)
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .drawWithCache {
+                    val baseBrush = Brush.linearGradient(
+                        colors = listOf(Color(0xFF0E0B0A), Color(0xFF140D0B), Color(0xFF0A0908)),
+                        start = Offset.Zero,
+                        end = Offset(size.width, size.height)
+                    )
+                    val topRightGlow = if (useAmbientGlows) {
+                        Brush.radialGradient(
+                            colors = listOf(CockpitFlame.copy(alpha = 0.16f), Color.Transparent),
+                            center = Offset(size.width * 0.92f, size.height * 0.14f),
+                            radius = size.maxDimension * 0.52f
+                        )
+                    } else null
+                    val bottomLeftGlow = if (useAmbientGlows) {
+                        Brush.radialGradient(
+                            colors = listOf(Color(0xFFAA3112).copy(alpha = 0.18f), Color.Transparent),
+                            center = Offset(size.width * 0.14f, size.height * 0.85f),
+                            radius = size.maxDimension * 0.48f
+                        )
+                    } else null
 
-    Canvas(modifier = modifier.fillMaxSize()) {
-        // Warm obsidian carbon base
-        drawRect(
-            brush = Brush.linearGradient(
-                colors = listOf(Color(0xFF0E0B0A), Color(0xFF140D0B), Color(0xFF0A0908)),
-                start = Offset.Zero,
-                end = Offset(size.width, size.height)
-            )
-        )
-        // Subtle warm ambient flame vignettes
-        drawRect(
-            brush = Brush.radialGradient(
-                colors = listOf(CockpitFlame.copy(alpha = 0.16f), Color.Transparent),
-                center = Offset(size.width * 0.92f, size.height * 0.14f),
-                radius = size.maxDimension * 0.52f
-            )
-        )
-        drawRect(
-            brush = Brush.radialGradient(
-                colors = listOf(Color(0xFFAA3112).copy(alpha = 0.18f), Color.Transparent),
-                center = Offset(size.width * 0.14f, size.height * 0.85f),
-                radius = size.maxDimension * 0.48f
-            )
-        )
+                    val hexRadius = hexRadiusDp.dp.toPx()
+                    val innerRadius = hexRadius * 0.92f
+                    val hexWidth = hexRadius * 1.732f
+                    val hexRowStep = hexRadius * 1.5f
+                    val cols = (size.width / hexWidth).toInt() + 2
+                    val rows = (size.height / hexRowStep).toInt() + 2
+                    val hexStroke = Stroke(width = 0.8.dp.toPx())
+                    val hexColor = Color(0xFF5A372B).copy(alpha = if (useAmbientGlows) 0.16f else 0.12f)
 
-        // Subtle honeycomb hexagon grid
-        val hexRadius = 18.dp.toPx()
-        val hexWidth = (hexRadius * 1.732f)
-        val hexRowStep = hexRadius * 1.5f
-        val cols = (size.width / hexWidth).toInt() + 2
-        val rows = (size.height / hexRowStep).toInt() + 2
-        val hexStroke = Stroke(width = 0.8.dp.toPx())
-        val hexColor = Color(0xFF5A372B).copy(alpha = 0.16f)
-        val path = Path()
+                    // Single merged Path for entire grid = 1 GPU draw call instead of 300+
+                    val mergedHexPath = Path()
+                    for (r in 0..rows) {
+                        val cy = r * hexRowStep
+                        val xOffset = if (r % 2 == 1) hexWidth * 0.5f else 0f
+                        for (c in 0..cols) {
+                            val cx = c * hexWidth + xOffset
+                            for (i in 0 until 6) {
+                                val px = cx + innerRadius * HEX_COS[i]
+                                val py = cy + innerRadius * HEX_SIN[i]
+                                if (i == 0) mergedHexPath.moveTo(px, py) else mergedHexPath.lineTo(px, py)
+                            }
+                            mergedHexPath.close()
+                        }
+                    }
 
-        for (r in 0..rows) {
-            val cy = r * hexRowStep
-            val xOffset = if (r % 2 == 1) hexWidth * 0.5f else 0f
-            for (c in 0..cols) {
-                val cx = c * hexWidth + xOffset
-                path.reset()
-                for (i in 0 until 6) {
-                    val angle = (PI / 3.0) * i - (PI / 6.0)
-                    val px = cx + (hexRadius * 0.92f) * cos(angle).toFloat()
-                    val py = cy + (hexRadius * 0.92f) * sin(angle).toFloat()
-                    if (i == 0) path.moveTo(px, py) else path.lineTo(px, py)
+                    onDrawBehind {
+                        drawRect(brush = baseBrush)
+                        if (topRightGlow != null) drawRect(brush = topRightGlow)
+                        if (bottomLeftGlow != null) drawRect(brush = bottomLeftGlow)
+                        drawPath(path = mergedHexPath, color = hexColor, style = hexStroke)
+                    }
                 }
-                path.close()
-                drawPath(path = path, color = hexColor, style = hexStroke)
-            }
-        }
+        )
 
-        // Gently rising ember particles
-        val phase = driftProgressState?.value ?: 0.25f
-        embers.forEach { e ->
-            val yFrac = (e.yOffset - phase * e.speed).let { ((it % 1f) + 1f) % 1f }
-            val sway = sin((phase * 2.0 * PI) + e.yOffset * 10.0).toFloat() * e.swayAmp
-            val cx = (e.xFrac + sway).coerceIn(0f, 1f) * size.width
-            val cy = yFrac * size.height
-            val rad = e.radiusDp.dp.toPx()
-            drawCircle(
-                color = CockpitFlame.copy(alpha = e.alpha * 0.35f),
-                radius = rad * 2.8f,
-                center = Offset(cx, cy)
-            )
-            drawCircle(
-                color = CockpitFlameBright.copy(alpha = e.alpha),
-                radius = rad,
-                center = Offset(cx, cy)
+        // Layer 2: Lightweight ember overlay (skipped entirely on LITE tier or while occluded/paused)
+        val runEmbers = animateVisuals && renderProfile.animateEmbers && renderProfile.emberCount > 0 && !isPaused
+        if (runEmbers) {
+            XSpaceEmberOverlay(
+                emberCount = renderProfile.emberCount,
+                useHaloGlow = renderProfile.tier == XSpaceRenderTier.ULTRA
             )
         }
     }
+}
+
+@Composable
+private fun XSpaceEmberOverlay(
+    emberCount: Int,
+    useHaloGlow: Boolean
+) {
+    val infinite = rememberInfiniteTransition(label = "xspace_ember_drift")
+    val phaseState = infinite.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 14_000, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "ember_phase"
+    )
+    val count = emberCount.coerceIn(0, CACHED_EMBERS.size)
+    val twoPi = 2.0 * PI
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .drawBehind {
+                // Deferred read inside drawBehind => ZERO recompositions per frame!
+                val phase = phaseState.value
+                val w = size.width
+                val h = size.height
+                for (idx in 0 until count) {
+                    val e = CACHED_EMBERS[idx]
+                    val yFrac = (e.yOffset - phase * e.speed).let { ((it % 1f) + 1f) % 1f }
+                    val sway = sin((phase * twoPi) + e.yOffset * 10.0).toFloat() * e.swayAmp
+                    val cx = (e.xFrac + sway).coerceIn(0f, 1f) * w
+                    val cy = yFrac * h
+                    val rad = e.radiusDp.dp.toPx()
+                    if (useHaloGlow) {
+                        drawCircle(
+                            color = CockpitFlame.copy(alpha = e.alpha * 0.30f),
+                            radius = rad * 2.5f,
+                            center = Offset(cx, cy)
+                        )
+                    }
+                    drawCircle(
+                        color = CockpitFlameBright.copy(alpha = e.alpha),
+                        radius = rad,
+                        center = Offset(cx, cy)
+                    )
+                }
+            }
+    )
 }
 
 @Composable
@@ -444,16 +496,15 @@ private fun CockpitTabButton(
     onClick: () -> Unit
 ) {
     val bgColor by animateColorAsState(
-        targetValue = if (selected) CockpitFlame else Color(0xFF211B19).copy(alpha = 0.88f),
-        animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+        targetValue = if (selected) CockpitFlame else Color(0xFF211B19).copy(alpha = 0.90f),
+        animationSpec = tween(durationMillis = 160, easing = FastOutSlowInEasing),
         label = "tab_bg"
     )
     val iconTint by animateColorAsState(
         targetValue = if (selected) Color(0xFF140D0B) else CockpitSecondary,
-        animationSpec = tween(durationMillis = 200),
+        animationSpec = tween(durationMillis = 150),
         label = "tab_icon"
     )
-    val shape = remember { parallelogramShape(18f) }
 
     Box(
         modifier = Modifier
@@ -471,10 +522,10 @@ private fun CockpitTabButton(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(34.dp)
-                .clip(shape)
+                .clip(TabParallelogramShape)
                 .background(bgColor)
                 .then(
-                    if (!selected) Modifier.border(0.8.dp, CockpitBorder.copy(alpha = 0.7f), shape)
+                    if (!selected) Modifier.border(0.8.dp, CockpitBorder.copy(alpha = 0.7f), TabParallelogramShape)
                     else Modifier
                 ),
             contentAlignment = Alignment.Center
@@ -502,6 +553,8 @@ fun XSpaceGameCarousel(
     onNavigateAddApps: () -> Unit,
     gameCardVideos: Map<String, GameCardVideoConfig> = emptyMap(),
     onEditGameCard: (InstalledAppInfo) -> Unit = { onOpenGameTools() },
+    renderProfile: XSpaceRenderProfile = XSpaceRenderProfile.BALANCED,
+    isOccluded: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val listState = rememberLazyListState()
@@ -588,7 +641,7 @@ fun XSpaceGameCarousel(
         state = listState,
         modifier = modifier.fillMaxWidth(),
         contentPadding = PaddingValues(horizontal = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         itemsIndexed(
@@ -596,20 +649,19 @@ fun XSpaceGameCarousel(
             key = { _, app -> app.packageName }
         ) { index, game ->
             val isSelected = index == selectedIndex
-            val cardWidth by animateDpAsState(
-                targetValue = if (isSelected) activeWidth else inactiveWidth,
-                animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow),
-                label = "card_w_${game.packageName}"
+            val cardScaleState = animateFloatAsState(
+                targetValue = if (isSelected) 1f else 0.90f,
+                animationSpec = if (renderProfile.useSpringAnimations) {
+                    spring(dampingRatio = 0.86f, stiffness = Spring.StiffnessMediumLow)
+                } else {
+                    tween(durationMillis = renderProfile.transitionDurationMs, easing = FastOutSlowInEasing)
+                },
+                label = "card_scale_${game.packageName}"
             )
-            val cardHeight by animateDpAsState(
-                targetValue = if (isSelected) activeHeight else inactiveHeight,
-                animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow),
-                label = "card_h_${game.packageName}"
-            )
-            val cardAlpha by animateFloatAsState(
+            val cardAlphaState = animateFloatAsState(
                 targetValue = if (isSelected) 1f else 0.78f,
-                animationSpec = tween(240),
-                label = "card_a_${game.packageName}"
+                animationSpec = tween(renderProfile.transitionDurationMs),
+                label = "card_alpha_${game.packageName}"
             )
 
             val iconBitmap by produceState<ImageBitmap?>(
@@ -619,110 +671,119 @@ fun XSpaceGameCarousel(
                 value = peekAppIcon(game.packageName) ?: loadAppIconAsync(game.packageName)
             }
 
-            val cardShape = remember { CutCornerShape(topEnd = 18.dp) }
+            val videoConfig = gameCardVideos[game.packageName]
+            val hasCustomVideo = isSelected && videoConfig != null && videoConfig.path.isNotBlank()
+            val showAmbientGlow = renderProfile.useAmbientGlows
+
+            // Fixed slot dimensions + GPU graphicsLayer scale = ZERO relayouts during card switching!
             Box(
                 modifier = Modifier
                     .testTag("xspace_game_card_${game.packageName}")
-                    .width(cardWidth)
-                    .height(cardHeight)
-                    .graphicsLayer { alpha = cardAlpha }
-                    .clip(cardShape)
+                    .width(activeWidth)
+                    .height(activeHeight)
+                    .graphicsLayer {
+                        val s = cardScaleState.value
+                        scaleX = s
+                        scaleY = s
+                        alpha = cardAlphaState.value
+                        transformOrigin = TransformOrigin.Center
+                    }
+                    .clip(CardCutShape)
                     .background(
-                        Brush.verticalGradient(
-                            colors = if (isSelected) {
-                                listOf(
-                                    Color(0xFF1B1513),
-                                    Color(0xFF141110),
-                                    Color(0xFF211410)
-                                )
-                            } else {
-                                listOf(
-                                    Color(0xFF141211),
-                                    Color(0xFF100E0D)
-                                )
-                            }
-                        )
+                        if (isSelected) Color(0xFF171311) else Color(0xFF12100F)
                     )
                     .border(
                         width = if (isSelected) 1.1.dp else 0.8.dp,
                         color = if (isSelected) CockpitFlame.copy(alpha = 0.55f) else CockpitBorder.copy(alpha = 0.85f),
-                        shape = cardShape
+                        shape = CardCutShape
                     )
                     .clickable {
                         onSelectGame(game.packageName)
                     }
             ) {
-                val videoConfig = gameCardVideos[game.packageName]
-                val hasCustomVideo = isSelected && videoConfig != null && videoConfig.path.isNotBlank()
-
                 if (hasCustomVideo && videoConfig != null) {
                     GameCardVideoBackground(
                         videoConfig = videoConfig,
                         isActive = true,
+                        isPaused = isOccluded || listState.isScrollInProgress,
+                        startDelayMs = renderProfile.videoStartDelayMs,
                         modifier = Modifier.fillMaxSize()
                     )
                 }
 
-                // Sharp, understated matte-carbon tactical surface (accent overlay when video active)
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    val w = size.width
-                    val h = size.height
-
-                    if (!hasCustomVideo) {
-                        // Subtle diagonal carbon micro-lines matching the hex-grid cockpit
-                        val step = 18.dp.toPx()
-                        val lineColor = Color.White.copy(alpha = if (isSelected) 0.032f else 0.018f)
-                        var x = -h
-                        while (x < w + h) {
-                            drawLine(
-                                color = lineColor,
-                                start = Offset(x, 0f),
-                                end = Offset(x + h * 0.65f, h),
-                                strokeWidth = 1f
-                            )
-                            x += step
-                        }
-                    }
-
-                    if (isSelected) {
-                        if (!hasCustomVideo) {
-                            // Restrained warm ambient glow tucked softly behind the game icon
-                            drawCircle(
-                                brush = Brush.radialGradient(
-                                    colors = listOf(
-                                        CockpitFlame.copy(alpha = 0.16f),
-                                        Color.Transparent
-                                    ),
+                // Cached matte-carbon tactical surface & flame accent lines (zero per-frame allocations)
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .drawWithCache {
+                            val w = size.width
+                            val h = size.height
+                            val bgGrad = if (!hasCustomVideo) {
+                                Brush.verticalGradient(
+                                    colors = if (isSelected) {
+                                        listOf(Color(0xFF1B1513), Color(0xFF141110), Color(0xFF211410))
+                                    } else {
+                                        listOf(Color(0xFF141211), Color(0xFF100E0D))
+                                    }
+                                )
+                            } else null
+                            val glowBrush = if (isSelected && !hasCustomVideo && showAmbientGlow) {
+                                Brush.radialGradient(
+                                    colors = listOf(CockpitFlame.copy(alpha = 0.16f), Color.Transparent),
                                     center = Offset(w * 0.16f, h * 0.72f),
                                     radius = w * 0.48f
-                                ),
-                                radius = w * 0.48f,
-                                center = Offset(w * 0.16f, h * 0.72f)
-                            )
-                        }
-
-                        // Delicate bottom accent hairline fading gracefully across the card
-                        drawLine(
-                            brush = Brush.horizontalGradient(
-                                colors = listOf(
-                                    CockpitFlame.copy(alpha = 0.72f),
-                                    CockpitFlame.copy(alpha = 0.25f),
-                                    Color.Transparent
                                 )
-                            ),
-                            start = Offset(0f, h - 1.dp.toPx()),
-                            end = Offset(w * 0.92f, h - 1.dp.toPx()),
-                            strokeWidth = 1.6.dp.toPx()
-                        )
+                            } else null
+                            val bottomAccentBrush = if (isSelected) {
+                                Brush.horizontalGradient(
+                                    colors = listOf(
+                                        CockpitFlame.copy(alpha = 0.72f),
+                                        CockpitFlame.copy(alpha = 0.25f),
+                                        Color.Transparent
+                                    )
+                                )
+                            } else null
+                            val step = 18.dp.toPx()
+                            val lineColor = Color.White.copy(alpha = if (isSelected) 0.032f else 0.018f)
+                            val tick = 14.dp.toPx()
+                            val tickStroke = 1.5.dp.toPx()
+                            val accentStroke = 1.6.dp.toPx()
+                            val tickColor = CockpitFlame.copy(alpha = 0.60f)
 
-                        // Minimalist top-left corner bracket tick matching telemetry frames
-                        val tick = 14.dp.toPx()
-                        val tickStroke = 1.5.dp.toPx()
-                        val tickColor = CockpitFlame.copy(alpha = 0.60f)
-                        drawLine(tickColor, Offset(0f, 0f), Offset(tick, 0f), strokeWidth = tickStroke)
-                        drawLine(tickColor, Offset(0f, 0f), Offset(0f, tick), strokeWidth = tickStroke)
-                    }
-                }
+                            onDrawBehind {
+                                if (bgGrad != null) drawRect(brush = bgGrad)
+                                if (!hasCustomVideo && showAmbientGlow) {
+                                    var x = -h
+                                    while (x < w + h) {
+                                        drawLine(
+                                            color = lineColor,
+                                            start = Offset(x, 0f),
+                                            end = Offset(x + h * 0.65f, h),
+                                            strokeWidth = 1f
+                                        )
+                                        x += step
+                                    }
+                                }
+                                if (glowBrush != null) {
+                                    drawCircle(
+                                        brush = glowBrush,
+                                        radius = w * 0.48f,
+                                        center = Offset(w * 0.16f, h * 0.72f)
+                                    )
+                                }
+                                if (bottomAccentBrush != null) {
+                                    drawLine(
+                                        brush = bottomAccentBrush,
+                                        start = Offset(0f, h - 1.dp.toPx()),
+                                        end = Offset(w * 0.92f, h - 1.dp.toPx()),
+                                        strokeWidth = accentStroke
+                                    )
+                                    drawLine(tickColor, Offset(0f, 0f), Offset(tick, 0f), strokeWidth = tickStroke)
+                                    drawLine(tickColor, Offset(0f, 0f), Offset(0f, tick), strokeWidth = tickStroke)
+                                }
+                            }
+                        }
+                )
 
                 // Top-right chamfered pencil edit button on selected card to set custom video
                 if (isSelected) {
@@ -737,9 +798,9 @@ fun XSpaceGameCarousel(
                         Box(
                             modifier = Modifier
                                 .size(34.dp)
-                                .clip(CutCornerShape(6.dp))
-                                .background(Color(0xCC181311))
-                                .border(1.dp, CockpitFlame.copy(alpha = 0.58f), CutCornerShape(6.dp)),
+                                .clip(TuneBadgeShape)
+                                .background(Color(0xD8181311))
+                                .border(1.dp, CockpitFlame.copy(alpha = 0.58f), TuneBadgeShape),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
@@ -819,15 +880,14 @@ fun XSpaceGameCarousel(
 
         // Trailing compact Add Game tile
         item(key = "xspace_add_game_trailing") {
-            val addShape = remember { CutCornerShape(topEnd = 16.dp) }
             Box(
                 modifier = Modifier
                     .testTag("xspace_add_game_btn")
                     .width(96.dp)
                     .height(inactiveHeight)
-                    .clip(addShape)
-                    .background(CockpitSurface.copy(alpha = 0.72f))
-                    .border(1.dp, CockpitBorderBright.copy(alpha = 0.65f), addShape)
+                    .clip(AddTrailingShape)
+                    .background(CockpitSurface.copy(alpha = 0.80f))
+                    .border(1.dp, CockpitBorderBright.copy(alpha = 0.65f), AddTrailingShape)
                     .clickable { onNavigateAddApps() },
                 contentAlignment = Alignment.Center
             ) {
@@ -870,7 +930,7 @@ fun XSpaceBottomTelemetryDeck(
 ) {
     val safePerform = performPercent.coerceIn(0, 100)
     val filledSegments = (safePerform / 10).coerceIn(0, 10)
-    val btnShape = remember { parallelogramShape(16f) }
+    val btnShape = DeckButtonShape
 
     Row(
         modifier = modifier
@@ -1019,7 +1079,7 @@ fun XSpaceBottomTelemetryDeck(
                                 modifier = Modifier
                                     .width(7.dp)
                                     .height(5.dp)
-                                    .clip(parallelogramShape(2f))
+                                    .clip(SegmentBarShape)
                                     .background(if (active) CockpitFlame else Color(0xFF332D2A))
                             )
                         }
@@ -1074,7 +1134,6 @@ private fun PingIntervalCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val shape = remember { CutCornerShape(topStart = 12.dp) }
     val pingColor = when {
         pingMs == null -> CockpitMuted
         pingMs <= 55 -> CockpitGreen
@@ -1085,9 +1144,9 @@ private fun PingIntervalCard(
         modifier = modifier
             .testTag("xspace_ping_card")
             .height(82.dp)
-            .clip(shape)
-            .background(CockpitSurface.copy(alpha = 0.92f))
-            .border(0.8.dp, CockpitBorder, shape)
+            .clip(TelemetryCardShape)
+            .background(CockpitSurface)
+            .border(0.8.dp, CockpitBorder, TelemetryCardShape)
             .clickable { onClick() }
             .padding(horizontal = 12.dp, vertical = 10.dp)
     ) {
@@ -1126,39 +1185,42 @@ private fun PingIntervalCard(
                         .background(pingColor)
                 )
             }
-            // Mini sparkline curve driven by frame-time/FPS stability
-            Canvas(
+            // Cached mini sparkline curve driven by frame-time/FPS stability
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(14.dp)
-            ) {
-                val points = if (history.size >= 4) {
-                    history.takeLast(12).map { it.frameTimeMs.coerceIn(8f, 40f) }
-                } else {
-                    listOf(16f, 18f, 15f, 19f, 16f, 17f, 15f)
-                }
-                val minV = points.minOrNull() ?: 10f
-                val maxV = (points.maxOrNull() ?: 30f).coerceAtLeast(minV + 1f)
-                val path = Path()
-                val stepX = size.width / (points.size - 1).coerceAtLeast(1)
-                points.forEachIndexed { idx, v ->
-                    val x = idx * stepX
-                    val norm = (v - minV) / (maxV - minV)
-                    val y = size.height - norm * size.height
-                    if (idx == 0) path.moveTo(x, y) else path.lineTo(x, y)
-                }
-                drawPath(
-                    path = path,
-                    brush = Brush.horizontalGradient(listOf(CockpitFlame, CockpitAmber, pingColor)),
-                    style = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round)
-                )
-                val lastY = size.height - ((points.last() - minV) / (maxV - minV)) * size.height
-                drawCircle(
-                    color = pingColor,
-                    radius = 2.6.dp.toPx(),
-                    center = Offset(size.width, lastY)
-                )
-            }
+                    .drawWithCache {
+                        val points = if (history.size >= 4) {
+                            history.takeLast(12).map { it.frameTimeMs.coerceIn(8f, 40f) }
+                        } else {
+                            listOf(16f, 18f, 15f, 19f, 16f, 17f, 15f)
+                        }
+                        val minV = points.minOrNull() ?: 10f
+                        val maxV = (points.maxOrNull() ?: 30f).coerceAtLeast(minV + 1f)
+                        val span = maxV - minV
+                        val sparkPath = Path()
+                        val stepX = size.width / (points.size - 1).coerceAtLeast(1)
+                        points.forEachIndexed { idx, v ->
+                            val x = idx * stepX
+                            val y = size.height - ((v - minV) / span) * size.height
+                            if (idx == 0) sparkPath.moveTo(x, y) else sparkPath.lineTo(x, y)
+                        }
+                        val sparkBrush = Brush.horizontalGradient(listOf(CockpitFlame, CockpitAmber, pingColor))
+                        val sparkStroke = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round)
+                        val lastY = size.height - ((points.last() - minV) / span) * size.height
+                        val dotRadius = 2.6.dp.toPx()
+
+                        onDrawBehind {
+                            drawPath(path = sparkPath, brush = sparkBrush, style = sparkStroke)
+                            drawCircle(
+                                color = pingColor,
+                                radius = dotRadius,
+                                center = Offset(size.width, lastY)
+                            )
+                        }
+                    }
+            )
         }
     }
 }
@@ -1168,7 +1230,6 @@ private fun TemperatureCard(
     tempCelsius: Float,
     modifier: Modifier = Modifier
 ) {
-    val shape = remember { CutCornerShape(topStart = 12.dp) }
     val safeTemp = if (tempCelsius.isFinite()) tempCelsius else 35.0f
     val normalized = ((safeTemp - 25f) / 25f).coerceIn(0f, 1f)
 
@@ -1176,9 +1237,9 @@ private fun TemperatureCard(
         modifier = modifier
             .testTag("xspace_temp_card")
             .height(82.dp)
-            .clip(shape)
-            .background(CockpitSurface.copy(alpha = 0.92f))
-            .border(0.8.dp, CockpitBorder, shape)
+            .clip(TelemetryCardShape)
+            .background(CockpitSurface)
+            .border(0.8.dp, CockpitBorder, TelemetryCardShape)
             .padding(horizontal = 12.dp, vertical = 10.dp)
     ) {
         Column(
@@ -1205,29 +1266,35 @@ private fun TemperatureCard(
                 color = CockpitText,
                 maxLines = 1
             )
-            Canvas(
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(14.dp)
-            ) {
-                val barY = size.height - 4.dp.toPx()
-                drawRoundRect(
-                    brush = Brush.horizontalGradient(
-                        listOf(CockpitGreen, CockpitAmber, CockpitFlame, CockpitRed)
-                    ),
-                    topLeft = Offset(0f, barY),
-                    size = Size(size.width, 4.dp.toPx()),
-                    cornerRadius = CornerRadius(2.dp.toPx(), 2.dp.toPx())
-                )
-                val markerX = (normalized * size.width).coerceIn(4.dp.toPx(), size.width - 4.dp.toPx())
-                val tri = Path().apply {
-                    moveTo(markerX, barY - 1.dp.toPx())
-                    lineTo(markerX - 4.dp.toPx(), barY - 7.dp.toPx())
-                    lineTo(markerX + 4.dp.toPx(), barY - 7.dp.toPx())
-                    close()
-                }
-                drawPath(path = tri, color = CockpitText)
-            }
+                    .drawWithCache {
+                        val barH = 4.dp.toPx()
+                        val barY = size.height - barH
+                        val barBrush = Brush.horizontalGradient(
+                            listOf(CockpitGreen, CockpitAmber, CockpitFlame, CockpitRed)
+                        )
+                        val barRadius = CornerRadius(2.dp.toPx(), 2.dp.toPx())
+                        val markerX = (normalized * size.width).coerceIn(4.dp.toPx(), size.width - 4.dp.toPx())
+                        val tri = Path().apply {
+                            moveTo(markerX, barY - 1.dp.toPx())
+                            lineTo(markerX - 4.dp.toPx(), barY - 7.dp.toPx())
+                            lineTo(markerX + 4.dp.toPx(), barY - 7.dp.toPx())
+                            close()
+                        }
+                        onDrawBehind {
+                            drawRoundRect(
+                                brush = barBrush,
+                                topLeft = Offset(0f, barY),
+                                size = Size(size.width, barH),
+                                cornerRadius = barRadius
+                            )
+                            drawPath(path = tri, color = CockpitText)
+                        }
+                    }
+            )
         }
     }
 }
@@ -1238,13 +1305,12 @@ private fun CpuSpeedGaugeCard(
     cpuMaxFreqMHz: Int,
     modifier: Modifier = Modifier
 ) {
-    val shape = remember { CutCornerShape(topStart = 12.dp) }
     val ghz = (cpuFreqMHz.coerceAtLeast(100) / 1000f)
     val maxRef = cpuMaxFreqMHz.takeIf { it > 400 } ?: 3200
     val ratio = (cpuFreqMHz.toFloat() / maxRef.toFloat()).coerceIn(0.08f, 1f)
-    val animatedRatio by animateFloatAsState(
+    val animatedRatioState = animateFloatAsState(
         targetValue = ratio,
-        animationSpec = tween(durationMillis = 480, easing = FastOutSlowInEasing),
+        animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
         label = "cpu_gauge_ratio"
     )
 
@@ -1252,9 +1318,9 @@ private fun CpuSpeedGaugeCard(
         modifier = modifier
             .testTag("xspace_cpu_gauge_card")
             .height(92.dp)
-            .clip(shape)
-            .background(CockpitSurface.copy(alpha = 0.92f))
-            .border(0.8.dp, CockpitBorder, shape)
+            .clip(TelemetryCardShape)
+            .background(CockpitSurface)
+            .border(0.8.dp, CockpitBorder, TelemetryCardShape)
             .padding(horizontal = 8.dp, vertical = 8.dp)
     ) {
         Column(
@@ -1278,51 +1344,57 @@ private fun CpuSpeedGaugeCard(
                     .weight(1f),
                 contentAlignment = Alignment.Center
             ) {
-                Canvas(modifier = Modifier.size(68.dp)) {
-                    val strokeW = 5.dp.toPx()
-                    val inset = strokeW * 0.6f
-                    val arcSize = Size(size.width - inset * 2f, size.height - inset * 2f)
-                    val topLeft = Offset(inset, inset)
-                    drawArc(
-                        color = Color(0xFF332D2A),
-                        startAngle = 140f,
-                        sweepAngle = 260f,
-                        useCenter = false,
-                        topLeft = topLeft,
-                        size = arcSize,
-                        style = Stroke(width = strokeW, cap = StrokeCap.Round)
-                    )
-                    drawArc(
-                        brush = Brush.sweepGradient(
-                            listOf(CockpitFlame, CockpitFlameBright, CockpitAmber)
-                        ),
-                        startAngle = 140f,
-                        sweepAngle = 260f * animatedRatio,
-                        useCenter = false,
-                        topLeft = topLeft,
-                        size = arcSize,
-                        style = Stroke(width = strokeW, cap = StrokeCap.Round)
-                    )
-                    // Subtle needle tick along arc
-                    val angleDeg = 140f + 260f * animatedRatio
-                    val angleRad = Math.toRadians(angleDeg.toDouble())
-                    val center = Offset(size.width / 2f, size.height / 2f)
-                    val innerR = (arcSize.minDimension / 2f) - strokeW * 1.1f
-                    val outerR = (arcSize.minDimension / 2f) + strokeW * 0.4f
-                    drawLine(
-                        color = CockpitText,
-                        start = Offset(
-                            center.x + innerR * cos(angleRad).toFloat(),
-                            center.y + innerR * sin(angleRad).toFloat()
-                        ),
-                        end = Offset(
-                            center.x + outerR * cos(angleRad).toFloat(),
-                            center.y + outerR * sin(angleRad).toFloat()
-                        ),
-                        strokeWidth = 2.dp.toPx(),
-                        cap = StrokeCap.Round
-                    )
-                }
+                Box(
+                    modifier = Modifier
+                        .size(68.dp)
+                        .drawWithCache {
+                            val strokeW = 5.dp.toPx()
+                            val inset = strokeW * 0.6f
+                            val arcSize = Size(size.width - inset * 2f, size.height - inset * 2f)
+                            val topLeft = Offset(inset, inset)
+                            val arcStroke = Stroke(width = strokeW, cap = StrokeCap.Round)
+                            val sweepBrush = Brush.sweepGradient(
+                                listOf(CockpitFlame, CockpitFlameBright, CockpitAmber)
+                            )
+                            val center = Offset(size.width / 2f, size.height / 2f)
+                            val innerR = (arcSize.minDimension / 2f) - strokeW * 1.1f
+                            val outerR = (arcSize.minDimension / 2f) + strokeW * 0.4f
+                            val needleStroke = 2.dp.toPx()
+
+                            onDrawBehind {
+                                // Deferred read inside draw phase => zero recompositions during sweep!
+                                val currentRatio = animatedRatioState.value
+                                drawArc(
+                                    color = Color(0xFF332D2A),
+                                    startAngle = 140f,
+                                    sweepAngle = 260f,
+                                    useCenter = false,
+                                    topLeft = topLeft,
+                                    size = arcSize,
+                                    style = arcStroke
+                                )
+                                drawArc(
+                                    brush = sweepBrush,
+                                    startAngle = 140f,
+                                    sweepAngle = 260f * currentRatio,
+                                    useCenter = false,
+                                    topLeft = topLeft,
+                                    size = arcSize,
+                                    style = arcStroke
+                                )
+                                val angleRad = Math.toRadians((140f + 260f * currentRatio).toDouble())
+                                val cosA = cos(angleRad).toFloat()
+                                val sinA = sin(angleRad).toFloat()
+                                drawLine(
+                                    color = CockpitText,
+                                    start = Offset(center.x + innerR * cosA, center.y + innerR * sinA),
+                                    end = Offset(center.x + outerR * cosA, center.y + outerR * sinA),
+                                    strokeWidth = needleStroke,
+                                    cap = StrokeCap.Round
+                                )
+                            }
+                        }
+                )
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
                         text = String.format(java.util.Locale.US, "%.2f", ghz),

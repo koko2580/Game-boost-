@@ -77,13 +77,19 @@ import androidx.lifecycle.LifecycleEventObserver
 import com.example.data.InstalledAppInfo
 import com.example.ui.theme.RajdhaniFontFamily
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
+import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.abs
 import kotlin.math.max
+
+private val cardVideoExecutor = Executors.newSingleThreadExecutor { runnable ->
+    Thread(runnable, "xspace-card-video").apply { isDaemon = true }
+}
 
 private const val CARD_VIDEO_DIR_NAME = "game_card_videos"
 const val CARD_VIDEO_ROTATION_AUTO = -1
@@ -393,6 +399,8 @@ fun deleteManagedGameCardVideoFile(context: Context, path: String?) {
 fun GameCardVideoBackground(
     videoConfig: GameCardVideoConfig,
     isActive: Boolean,
+    isPaused: Boolean = false,
+    startDelayMs: Long = 140L,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -424,20 +432,20 @@ fun GameCardVideoBackground(
         playerRef[0] = null
         val oldSurface = surfaceRef[0]
         surfaceRef[0] = null
-        if (oldPlayer != null) {
-            Thread {
-                runCatching { oldPlayer.stop() }
-                runCatching { oldPlayer.reset() }
-                runCatching { oldPlayer.release() }
+        if (oldPlayer != null || oldSurface != null) {
+            cardVideoExecutor.execute {
+                if (oldPlayer != null) {
+                    runCatching { oldPlayer.stop() }
+                    runCatching { oldPlayer.reset() }
+                    runCatching { oldPlayer.release() }
+                }
                 runCatching { oldSurface?.release() }
-            }.start()
-        } else {
-            runCatching { oldSurface?.release() }
+            }
         }
     }
 
     fun startOrPreparePlayer(surfaceTexture: SurfaceTexture) {
-        if (!isActive || !File(videoPath).exists()) return
+        if (!isActive || isPaused || !File(videoPath).exists()) return
         val myGen = generation.incrementAndGet()
         val oldPlayer = playerRef[0]
         playerRef[0] = null
@@ -446,7 +454,7 @@ fun GameCardVideoBackground(
         val newSurface = Surface(surfaceTexture)
         surfaceRef[0] = newSurface
 
-        Thread {
+        cardVideoExecutor.execute {
             if (oldPlayer != null) {
                 runCatching { oldPlayer.stop() }
                 runCatching { oldPlayer.reset() }
@@ -457,7 +465,7 @@ fun GameCardVideoBackground(
             }
             if (generation.get() != myGen) {
                 runCatching { newSurface.release() }
-                return@Thread
+                return@execute
             }
             val mp = MediaPlayer()
             try {
@@ -494,7 +502,7 @@ fun GameCardVideoBackground(
                     tv?.post {
                         applyCoverMatrix(tv, currentMeta, rotationMode, surfaceTextureRef[0])
                     }
-                    if (isActive && lifecycleResumed) {
+                    if (isActive && !isPaused && lifecycleResumed) {
                         runCatching { prepared.start() }
                     }
                 }
@@ -507,7 +515,7 @@ fun GameCardVideoBackground(
             } catch (_: Throwable) {
                 runCatching { mp.release() }
             }
-        }.start()
+        }
     }
 
     // Re-apply orientation transform immediately whenever user toggles rotation chip
@@ -519,24 +527,48 @@ fun GameCardVideoBackground(
         }
     }
 
+    // Pause/resume immediately when occluded (Control Center / dialogs) or carousel is scrolling
+    LaunchedEffect(isPaused, isActive, lifecycleResumed, videoPath) {
+        val mp = playerRef[0]
+        if (isPaused || !isActive || !lifecycleResumed) {
+            if (mp != null) {
+                cardVideoExecutor.execute {
+                    runCatching { if (mp.isPlaying) mp.pause() }
+                }
+            }
+        } else if (mp != null) {
+            cardVideoExecutor.execute {
+                runCatching { if (!mp.isPlaying) mp.start() }
+            }
+        } else {
+            val existing = surfaceTextureRef[0]
+            if (existing != null) {
+                if (startDelayMs > 0L) delay(startDelayMs)
+                startOrPreparePlayer(existing)
+            }
+        }
+    }
+
     // Pause/resume safely with app lifecycle
-    DisposableEffect(lifecycleOwner, isActive) {
+    DisposableEffect(lifecycleOwner, isActive, isPaused) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_RESUME -> {
                     lifecycleResumed = true
-                    if (isActive) {
-                        runCatching {
-                            val mp = playerRef[0]
-                            if (mp != null && !mp.isPlaying) mp.start()
+                    if (isActive && !isPaused) {
+                        playerRef[0]?.let { mp ->
+                            cardVideoExecutor.execute {
+                                runCatching { if (!mp.isPlaying) mp.start() }
+                            }
                         }
                     }
                 }
                 Lifecycle.Event.ON_PAUSE -> {
                     lifecycleResumed = false
-                    runCatching {
-                        val mp = playerRef[0]
-                        if (mp != null && mp.isPlaying) mp.pause()
+                    playerRef[0]?.let { mp ->
+                        cardVideoExecutor.execute {
+                            runCatching { if (mp.isPlaying) mp.pause() }
+                        }
                     }
                 }
                 else -> Unit
@@ -548,14 +580,8 @@ fun GameCardVideoBackground(
         }
     }
 
-    // Start or release playback when selection or video path changes
+    // Start (debounced) or release playback when selection or video path changes
     DisposableEffect(videoPath, isActive, context) {
-        val existingTexture = surfaceTextureRef[0]
-        if (isActive && existingTexture != null) {
-            startOrPreparePlayer(existingTexture)
-        } else if (!isActive) {
-            releaseActivePlayer()
-        }
         onDispose {
             releaseActivePlayer()
         }
