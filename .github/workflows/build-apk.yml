@@ -3,6 +3,7 @@ name: Build Turbo Game X APK
 on:
   push:
     branches: [ main, master ]
+    tags: [ 'v*' ]
   pull_request:
     branches: [ main, master ]
   workflow_dispatch:
@@ -39,10 +40,37 @@ jobs:
             yes | "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
           fi
 
-      - name: Set up Gradle 9.3.1
+      - name: Read App Version
+        id: app_version
+        run: |
+          python3 - <<'PY'
+          import os, re, sys
+          with open("app/build.gradle.kts", "r", encoding="utf-8") as f:
+              text = f.read()
+          code_m = re.search(r'\bversionCode\s*=\s*(\d+)', text)
+          name_m = re.search(r'\bversionName\s*=\s*"([^"]+)"', text)
+          if not code_m or not name_m:
+              print("::error::Could not parse versionCode/versionName from app/build.gradle.kts")
+              sys.exit(1)
+          ver_code = code_m.group(1)
+          ver_name = name_m.group(1).strip()
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env:
+              env.write(f"APP_VERSION_NAME={ver_name}\n")
+              env.write(f"APP_VERSION_CODE={ver_code}\n")
+          print(f"Detected app version: v{ver_name} (versionCode={ver_code})")
+          summary = os.environ.get("GITHUB_STEP_SUMMARY")
+          if summary:
+              with open(summary, "a", encoding="utf-8") as out:
+                  out.write(f"### Build Info\n\n- **Version Name:** `{ver_name}`\n- **Version Code:** `{ver_code}`\n\n")
+          PY
+
+      - name: Set up Gradle Cache
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: 9.3.1
+          gradle-version: wrapper
+
+      - name: Ensure Gradle Wrapper Executable
+        run: chmod +x gradlew
 
       - name: Cache Robolectric Runtime Artifacts
         uses: actions/cache@v4
@@ -211,7 +239,7 @@ jobs:
         id: unit_tests
         timeout-minutes: 25
         run: >
-          gradle :app:testDebugUnitTest --no-daemon --max-workers=1 --console=plain
+          ./gradlew :app:testDebugUnitTest --no-daemon --max-workers=1 --console=plain
           -Dorg.gradle.jvmargs="-Xmx3g -Dfile.encoding=UTF-8"
           -Drobolectric.dependency.repo.url=https://maven-central.storage-download.googleapis.com/maven2
           -Drobolectric.dependency.repo.id=google-maven-central-mirror
@@ -259,14 +287,14 @@ jobs:
       - name: Run Android Lint
         timeout-minutes: 15
         run: >
-          gradle :app:lintDebug --no-daemon --max-workers=2 --console=plain
+          ./gradlew :app:lintDebug --no-daemon --max-workers=2 --console=plain
           -Dorg.gradle.jvmargs="-Xmx4g -Dfile.encoding=UTF-8"
 
       - name: Upload Lint Report
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: TurboGameX-lint-report
+          name: TurboGameX-v${{ env.APP_VERSION_NAME }}-b${{ env.APP_VERSION_CODE }}-lint-report
           retention-days: 7
           if-no-files-found: ignore
           path: app/build/reports/lint-results-debug.html
@@ -274,28 +302,38 @@ jobs:
       - name: Build Debug APK
         timeout-minutes: 12
         run: >
-          gradle :app:assembleDebug --no-daemon --max-workers=2 --console=plain
+          ./gradlew :app:assembleDebug --no-daemon --max-workers=2 --console=plain
           -Dorg.gradle.jvmargs="-Xmx4g -Dfile.encoding=UTF-8"
 
       - name: Build Release APK
         timeout-minutes: 20
         run: >
-          gradle :app:assembleRelease --no-daemon --max-workers=2 --console=plain
+          ./gradlew :app:assembleRelease --no-daemon --max-workers=2 --console=plain
           -Dorg.gradle.jvmargs="-Xmx4g -Dfile.encoding=UTF-8"
 
       - name: Verify APK Outputs
         run: |
+          set -euo pipefail
           ls -lh app/build/outputs/apk/debug/*.apk
           ls -lh app/build/outputs/apk/release/*.apk
+          {
+            echo "### APK Outputs (v${APP_VERSION_NAME}, build ${APP_VERSION_CODE})"
+            echo ""
+            for f in app/build/outputs/apk/debug/*.apk app/build/outputs/apk/release/*.apk; do
+              size=$(du -h "$f" | cut -f1)
+              sha=$(sha256sum "$f" | awk '{print $1}')
+              echo "- \`$f\` — **${size}** (SHA-256: \`${sha}\`)"
+            done
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload Debug APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: TurboGameX-debug-apk
+          name: TurboGameX-v${{ env.APP_VERSION_NAME }}-b${{ env.APP_VERSION_CODE }}-debug-apk
           path: app/build/outputs/apk/debug/*.apk
 
       - name: Upload Release APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: TurboGameX-release-apk
+          name: TurboGameX-v${{ env.APP_VERSION_NAME }}-b${{ env.APP_VERSION_CODE }}-release-apk
           path: app/build/outputs/apk/release/*.apk
