@@ -212,6 +212,8 @@ class GameTurboPreferencesRepository(private val context: Context) {
         // Rewarded Ad Pro Feature Unlocks
         val PRO_REFRESH_LOCK_UNLOCK_UNTIL_MS = longPreferencesKey("pro_refresh_lock_unlock_until_ms")
         val PRO_ADPF_GUARD_UNLOCK_UNTIL_MS = longPreferencesKey("pro_adpf_guard_unlock_until_ms")
+        // Per-game custom card background videos
+        val GAME_CARD_VIDEOS_JSON = stringPreferencesKey("game_card_videos_json")
     }
 
     val settingsFlow: Flow<GameTurboSettings> = context.dataStore.data.map { prefs ->
@@ -431,6 +433,7 @@ class GameTurboPreferencesRepository(private val context: Context) {
             prefs[Keys.PROFILE_WEEKLY_PLAY_JSON] = updated.profileWeeklyPlayJson
             prefs[Keys.PRO_REFRESH_LOCK_UNLOCK_UNTIL_MS] = updated.proRefreshLockUnlockUntilMs
             prefs[Keys.PRO_ADPF_GUARD_UNLOCK_UNTIL_MS] = updated.proAdpfGuardUnlockUntilMs
+            prefs[Keys.GAME_CARD_VIDEOS_JSON] = updated.gameCardVideosJson
         }
     }
 
@@ -639,7 +642,8 @@ class GameTurboPreferencesRepository(private val context: Context) {
             profileAvatarUri = prefs[Keys.PROFILE_AVATAR_URI],
             profileWeeklyPlayJson = prefs[Keys.PROFILE_WEEKLY_PLAY_JSON] ?: "",
             proRefreshLockUnlockUntilMs = prefs[Keys.PRO_REFRESH_LOCK_UNLOCK_UNTIL_MS] ?: 0L,
-            proAdpfGuardUnlockUntilMs = prefs[Keys.PRO_ADPF_GUARD_UNLOCK_UNTIL_MS] ?: 0L
+            proAdpfGuardUnlockUntilMs = prefs[Keys.PRO_ADPF_GUARD_UNLOCK_UNTIL_MS] ?: 0L,
+            gameCardVideosJson = prefs[Keys.GAME_CARD_VIDEOS_JSON] ?: ""
         )
     }
 

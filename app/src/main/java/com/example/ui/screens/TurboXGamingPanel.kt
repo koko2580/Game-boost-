@@ -3,6 +3,9 @@ package com.example.ui.screens
 import android.app.ActivityManager
 import android.content.Context
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -36,6 +39,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -60,6 +64,8 @@ import com.example.ui.components.CockpitSurfaceElevated
 import com.example.ui.components.CockpitText
 import com.example.ui.components.CockpitVoid
 import com.example.ui.components.ControlCenterCategory
+import com.example.ui.components.EditGameCardVideoDialog
+import com.example.ui.components.GameCardVideoCodec
 import com.example.ui.components.ProToolkitStudioTab
 import com.example.ui.components.XSpaceBatteryThermalTabPanel
 import com.example.ui.components.XSpaceBottomTelemetryDeck
@@ -70,8 +76,13 @@ import com.example.ui.components.XSpaceGameCarousel
 import com.example.ui.components.XSpaceHexEmberBackdrop
 import com.example.ui.components.XSpaceTopRail
 import com.example.ui.components.XSpaceTourDialog
+import com.example.ui.components.copyPickedVideoToAppStorage
+import com.example.ui.components.deleteManagedGameCardVideoFile
 import com.example.ui.theme.RajdhaniFontFamily
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -137,7 +148,9 @@ fun TurboXGamingPanel(
     autoShowXSpaceTour: Boolean = false,
     onCompleteXSpaceTour: () -> Unit = {},
     onSelectTutorialLanguage: (TutorialLanguage) -> Unit = {},
-    isLowRamDevice: Boolean = false
+    isLowRamDevice: Boolean = false,
+    onSetGameCardVideo: (String, String?) -> Unit = { _, _ -> },
+    onSetGameCardVideoRotation: (String, Int) -> Unit = { _, _ -> }
 ) {
     val context = LocalContext.current
     val autoConstrainedDevice = remember(context) {
@@ -154,7 +167,39 @@ fun TurboXGamingPanel(
     var isControlCenterOpen by remember { mutableStateOf(false) }
     var selectedCategory by remember { mutableStateOf(ControlCenterCategory.ALL) }
     var showTourDialog by remember { mutableStateOf(false) }
+    var editingVideoGame by remember { mutableStateOf<InstalledAppInfo?>(null) }
+    var isCopyingCardVideo by remember { mutableStateOf(false) }
+    var cardVideoErrorText by remember { mutableStateOf<String?>(null) }
     var entered by remember { mutableStateOf(false) }
+    val coroutineScope = rememberCoroutineScope()
+
+    val gameCardVideos = remember(settings.gameCardVideosJson) {
+        GameCardVideoCodec.parseAll(settings.gameCardVideosJson)
+    }
+
+    val pickCardVideoLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia()
+    ) { pickedUri ->
+        val targetGame = editingVideoGame ?: return@rememberLauncherForActivityResult
+        if (pickedUri == null) return@rememberLauncherForActivityResult
+        isCopyingCardVideo = true
+        cardVideoErrorText = null
+        val previousPath = gameCardVideos[targetGame.packageName]?.path
+        coroutineScope.launch {
+            val savedPath = copyPickedVideoToAppStorage(
+                context = context,
+                uri = pickedUri,
+                packageName = targetGame.packageName,
+                previousPath = previousPath
+            )
+            isCopyingCardVideo = false
+            if (savedPath != null) {
+                onSetGameCardVideo(targetGame.packageName, savedPath)
+            } else {
+                cardVideoErrorText = "Could not load that video file. Please pick another clip."
+            }
+        }
+    }
 
     LaunchedEffect(Unit) {
         entered = true
@@ -232,6 +277,11 @@ fun TurboXGamingPanel(
 
     BackHandler {
         when {
+            editingVideoGame != null -> {
+                onPlayUiSfx(false)
+                editingVideoGame = null
+                cardVideoErrorText = null
+            }
             isControlCenterOpen -> {
                 onPlayUiSfx(false)
                 isControlCenterOpen = false
@@ -329,6 +379,12 @@ fun TurboXGamingPanel(
                                     onNavigateAddApps = {
                                         onPlayUiSfx(false)
                                         onNavigateAddApps()
+                                    },
+                                    gameCardVideos = gameCardVideos,
+                                    onEditGameCard = { game ->
+                                        onPlayUiSfx(true)
+                                        cardVideoErrorText = null
+                                        editingVideoGame = game
                                     }
                                 )
                             }
@@ -531,6 +587,54 @@ fun TurboXGamingPanel(
                     )
                 }
             }
+        }
+
+        if (editingVideoGame != null) {
+            val targetGame = editingVideoGame!!
+            val targetConfig = gameCardVideos[targetGame.packageName]
+            EditGameCardVideoDialog(
+                game = targetGame,
+                iconBitmap = peekAppIcon(targetGame.packageName),
+                currentConfig = targetConfig,
+                isCopying = isCopyingCardVideo,
+                errorText = cardVideoErrorText,
+                onPickVideo = {
+                    onPlayUiSfx(true)
+                    cardVideoErrorText = null
+                    pickCardVideoLauncher.launch(
+                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)
+                    )
+                },
+                onSelectRotation = { rotation ->
+                    onPlayUiSfx(false)
+                    onSetGameCardVideoRotation(targetGame.packageName, rotation)
+                },
+                onRemoveVideo = {
+                    onPlayUiSfx(false)
+                    val pathToDelete = targetConfig?.path
+                    onSetGameCardVideo(targetGame.packageName, null)
+                    if (!pathToDelete.isNullOrBlank()) {
+                        coroutineScope.launch {
+                            withContext(Dispatchers.IO) {
+                                deleteManagedGameCardVideoFile(context, pathToDelete)
+                            }
+                        }
+                    }
+                    cardVideoErrorText = null
+                },
+                onOpenControlCenter = {
+                    onPlayUiSfx(true)
+                    editingVideoGame = null
+                    cardVideoErrorText = null
+                    selectedCategory = ControlCenterCategory.ALL
+                    isControlCenterOpen = true
+                },
+                onDismiss = {
+                    onPlayUiSfx(false)
+                    editingVideoGame = null
+                    cardVideoErrorText = null
+                }
+            )
         }
 
         if (showTourDialog) {

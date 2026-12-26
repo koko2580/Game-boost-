@@ -449,7 +449,9 @@ data class GameTurboSettings(
     val profileWeeklyPlayJson: String = "",
     // Rewarded Ad Pro Feature Unlocks (24h per ad)
     val proRefreshLockUnlockUntilMs: Long = 0L,
-    val proAdpfGuardUnlockUntilMs: Long = 0L
+    val proAdpfGuardUnlockUntilMs: Long = 0L,
+    // Per-game custom X Game Space card background videos (JSON map)
+    val gameCardVideosJson: String = ""
 )
 
 enum class ProFeatureId(

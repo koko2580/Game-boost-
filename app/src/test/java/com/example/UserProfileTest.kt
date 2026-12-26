@@ -357,13 +357,12 @@ class UserProfileTest {
         composeTestRule.onNodeWithTag("tab_profile").performClick()
         assertEquals(1, profileOpenedCount)
 
-        composeTestRule.onNodeWithTag("open_profile_card_btn").performScrollTo().performClick()
-        assertEquals(2, profileOpenedCount)
+        composeTestRule.onNodeWithTag("open_profile_card_btn").assertDoesNotExist()
 
         composeTestRule.onNodeWithTag("tab_database").performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("telemetry_profile_card").performScrollTo().performClick()
-        assertEquals(3, profileOpenedCount)
+        assertEquals(2, profileOpenedCount)
     }
 
     @Test

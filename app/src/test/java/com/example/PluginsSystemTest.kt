@@ -389,13 +389,12 @@ class PluginsSystemTest {
             }
         }
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag("open_plugins_btn").performScrollTo().assertIsDisplayed().performClick()
-        assertEquals(1, pluginsClicks)
+        composeTestRule.onNodeWithTag("open_plugins_btn").assertDoesNotExist()
 
         composeTestRule.onNodeWithTag("quick_draw_dock_trigger").performScrollTo().performClick()
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag("quick_dock_plugins_btn").assertIsDisplayed().performClick()
-        assertEquals(2, pluginsClicks)
+        assertEquals(1, pluginsClicks)
     }
 
     private fun testOverlayCallbacks(): OverlayCallbacks = OverlayCallbacks(

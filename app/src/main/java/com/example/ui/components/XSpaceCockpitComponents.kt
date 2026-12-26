@@ -45,11 +45,11 @@ import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.BatteryStd
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.ManageAccounts
 import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.Speed
-import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -500,6 +500,8 @@ fun XSpaceGameCarousel(
     onSelectGame: (String) -> Unit,
     onOpenGameTools: () -> Unit,
     onNavigateAddApps: () -> Unit,
+    gameCardVideos: Map<String, GameCardVideoConfig> = emptyMap(),
+    onEditGameCard: (InstalledAppInfo) -> Unit = { onOpenGameTools() },
     modifier: Modifier = Modifier
 ) {
     val listState = rememberLazyListState()
@@ -650,46 +652,61 @@ fun XSpaceGameCarousel(
                         onSelectGame(game.packageName)
                     }
             ) {
-                // Sharp, understated matte-carbon tactical surface (no blurry icon smear)
+                val videoConfig = gameCardVideos[game.packageName]
+                val hasCustomVideo = isSelected && videoConfig != null && videoConfig.path.isNotBlank()
+
+                if (hasCustomVideo && videoConfig != null) {
+                    GameCardVideoBackground(
+                        videoConfig = videoConfig,
+                        isActive = true,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+
+                // Sharp, understated matte-carbon tactical surface (accent overlay when video active)
                 Canvas(modifier = Modifier.fillMaxSize()) {
                     val w = size.width
                     val h = size.height
 
-                    // Subtle diagonal carbon micro-lines matching the hex-grid cockpit
-                    val step = 18.dp.toPx()
-                    val lineColor = Color.White.copy(alpha = if (isSelected) 0.032f else 0.018f)
-                    var x = -h
-                    while (x < w + h) {
-                        drawLine(
-                            color = lineColor,
-                            start = Offset(x, 0f),
-                            end = Offset(x + h * 0.65f, h),
-                            strokeWidth = 1f
-                        )
-                        x += step
+                    if (!hasCustomVideo) {
+                        // Subtle diagonal carbon micro-lines matching the hex-grid cockpit
+                        val step = 18.dp.toPx()
+                        val lineColor = Color.White.copy(alpha = if (isSelected) 0.032f else 0.018f)
+                        var x = -h
+                        while (x < w + h) {
+                            drawLine(
+                                color = lineColor,
+                                start = Offset(x, 0f),
+                                end = Offset(x + h * 0.65f, h),
+                                strokeWidth = 1f
+                            )
+                            x += step
+                        }
                     }
 
                     if (isSelected) {
-                        // Restrained warm ambient glow tucked softly behind the game icon
-                        drawCircle(
-                            brush = Brush.radialGradient(
-                                colors = listOf(
-                                    CockpitFlame.copy(alpha = 0.16f),
-                                    Color.Transparent
+                        if (!hasCustomVideo) {
+                            // Restrained warm ambient glow tucked softly behind the game icon
+                            drawCircle(
+                                brush = Brush.radialGradient(
+                                    colors = listOf(
+                                        CockpitFlame.copy(alpha = 0.16f),
+                                        Color.Transparent
+                                    ),
+                                    center = Offset(w * 0.16f, h * 0.72f),
+                                    radius = w * 0.48f
                                 ),
-                                center = Offset(w * 0.16f, h * 0.72f),
-                                radius = w * 0.48f
-                            ),
-                            radius = w * 0.48f,
-                            center = Offset(w * 0.16f, h * 0.72f)
-                        )
+                                radius = w * 0.48f,
+                                center = Offset(w * 0.16f, h * 0.72f)
+                            )
+                        }
 
                         // Delicate bottom accent hairline fading gracefully across the card
                         drawLine(
                             brush = Brush.horizontalGradient(
                                 colors = listOf(
-                                    CockpitFlame.copy(alpha = 0.68f),
-                                    CockpitFlame.copy(alpha = 0.22f),
+                                    CockpitFlame.copy(alpha = 0.72f),
+                                    CockpitFlame.copy(alpha = 0.25f),
                                     Color.Transparent
                                 )
                             ),
@@ -701,20 +718,20 @@ fun XSpaceGameCarousel(
                         // Minimalist top-left corner bracket tick matching telemetry frames
                         val tick = 14.dp.toPx()
                         val tickStroke = 1.5.dp.toPx()
-                        val tickColor = CockpitFlame.copy(alpha = 0.52f)
+                        val tickColor = CockpitFlame.copy(alpha = 0.60f)
                         drawLine(tickColor, Offset(0f, 0f), Offset(tick, 0f), strokeWidth = tickStroke)
                         drawLine(tickColor, Offset(0f, 0f), Offset(0f, tick), strokeWidth = tickStroke)
                     }
                 }
 
-                // Top-right chamfered settings/tune button on selected card
+                // Top-right chamfered pencil edit button on selected card to set custom video
                 if (isSelected) {
                     Box(
                         modifier = Modifier
                             .testTag("xspace_game_tune_btn")
                             .align(Alignment.TopEnd)
                             .size(48.dp)
-                            .clickable { onOpenGameTools() },
+                            .clickable { onEditGameCard(game) },
                         contentAlignment = Alignment.Center
                     ) {
                         Box(
@@ -722,12 +739,12 @@ fun XSpaceGameCarousel(
                                 .size(34.dp)
                                 .clip(CutCornerShape(6.dp))
                                 .background(Color(0xCC181311))
-                                .border(1.dp, CockpitFlame.copy(alpha = 0.5f), CutCornerShape(6.dp)),
+                                .border(1.dp, CockpitFlame.copy(alpha = 0.58f), CutCornerShape(6.dp)),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.Tune,
-                                contentDescription = "Control Center",
+                                imageVector = Icons.Rounded.Edit,
+                                contentDescription = "Edit game card video",
                                 tint = CockpitFlame,
                                 modifier = Modifier.size(18.dp)
                             )

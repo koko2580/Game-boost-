@@ -1110,7 +1110,9 @@ class MainActivity : ComponentActivity() {
                                 autoShowXSpaceTour = prefsLoaded && !settings.hasCompletedXSpaceTour,
                                 onCompleteXSpaceTour = viewModel::completeXSpaceTour,
                                 onSelectTutorialLanguage = viewModel::setTutorialLanguage,
-                                isLowRamDevice = viewModel.isLowRamDevice
+                                isLowRamDevice = viewModel.isLowRamDevice,
+                                onSetGameCardVideo = { pkg, path -> viewModel.setGameCardVideo(pkg, path) },
+                                onSetGameCardVideoRotation = viewModel::setGameCardVideoRotation
                             )
                         }
 
@@ -1224,7 +1226,17 @@ class MainActivity : ComponentActivity() {
                                 onSelectProRefreshHz = viewModel::selectSystemRefreshTargetHz,
                                 onToggleProAdpfGuard = viewModel::toggleProAdpfGuardFromSettings,
                                 onCopyAdbRefreshCommand = viewModel::copyAdbRefreshCommand,
-                                onOpenDisplayRefreshSettings = viewModel::openXiaomiRefreshSettings
+                                onOpenDisplayRefreshSettings = viewModel::openXiaomiRefreshSettings,
+                                thermalPrediction = thermalPrediction,
+                                chargingGuard = chargingGuard,
+                                networkRadar = networkRadar,
+                                onOpenUpdate13Hub = {
+                                    navController.navigate(ROUTE_UPDATE_13_HUB) { launchSingleTop = true }
+                                },
+                                onOpenUpdate14Studio = {
+                                    navController.navigate(ROUTE_UPDATE_14_STUDIO) { launchSingleTop = true }
+                                },
+                                onOpenProStudio = { tab -> activeProStudioTab = tab }
                             )
                         }
 

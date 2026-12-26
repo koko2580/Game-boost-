@@ -3638,6 +3638,37 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
         showStatus(if (next) "Cyber UI Sound ON" else "Cyber UI Sound Muted")
     }
 
+    fun setGameCardVideo(packageName: String, videoPath: String?, rotationMode: Int = com.example.ui.components.CARD_VIDEO_ROTATION_AUTO) {
+        updateSettings { current ->
+            val updatedJson = if (videoPath.isNullOrBlank()) {
+                com.example.ui.components.GameCardVideoCodec.withoutVideo(current.gameCardVideosJson, packageName)
+            } else {
+                com.example.ui.components.GameCardVideoCodec.withVideo(
+                    rawJson = current.gameCardVideosJson,
+                    packageName = packageName,
+                    config = com.example.ui.components.GameCardVideoConfig(
+                        path = videoPath,
+                        rotationMode = rotationMode
+                    )
+                )
+            }
+            current.copy(gameCardVideosJson = updatedJson)
+        }
+        showStatus(if (videoPath.isNullOrBlank()) "Card video removed" else "Card video updated")
+    }
+
+    fun setGameCardVideoRotation(packageName: String, rotationMode: Int) {
+        updateSettings { current ->
+            current.copy(
+                gameCardVideosJson = com.example.ui.components.GameCardVideoCodec.withRotation(
+                    rawJson = current.gameCardVideosJson,
+                    packageName = packageName,
+                    rotationMode = rotationMode
+                )
+            )
+        }
+    }
+
     fun applyXSpacePreset(preset: XSpacePreset) {
         val resolvedMax = RefreshRateGuardEngine.resolveSupportedRefreshTarget(
             requestedHz = 120,

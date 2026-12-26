@@ -37,10 +37,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -96,9 +99,12 @@ import com.example.ui.components.ContextualTipDialog
 import com.example.ui.components.CrosshairAndMistouchCard
 import com.example.ui.components.FootstepsAudioProCard
 import com.example.ui.components.HolographicGaugeRing
+import com.example.ui.components.ProTacticalLaunchStrip
+import com.example.ui.components.ProToolkitStudioTab
 import com.example.ui.components.StoragePressureCleanerCard
 import com.example.ui.components.TutorialCenterContent
 import com.example.ui.components.TurboXTopBar
+import com.example.ui.components.Update13CommandBannerCard
 import com.example.ui.components.cpuModeColor
 import com.example.ui.components.rememberTurboFlingBehavior
 import kotlinx.coroutines.delay
@@ -122,6 +128,7 @@ private enum class SettingsCategory(val title: String) {
     PRO_FEATURES("Pro Features"),
     PROTECTION("Memory Guard"),
     PRO_SUITE("Pro Aim & Audio"),
+    LABS_PLUGINS("Labs & Plugins"),
     CPU("CPU Tuning"),
     PERFORMANCE("Performance"),
     RAM("RAM & Cache"),
@@ -179,7 +186,13 @@ fun SettingsScreen(
     onSelectProRefreshHz: (Int) -> Unit = {},
     onToggleProAdpfGuard: (Boolean) -> Unit = {},
     onCopyAdbRefreshCommand: () -> Unit = {},
-    onOpenDisplayRefreshSettings: () -> Unit = {}
+    onOpenDisplayRefreshSettings: () -> Unit = {},
+    thermalPrediction: com.example.data.ThermalPredictionSnapshot = com.example.data.ThermalPredictionSnapshot(),
+    chargingGuard: com.example.data.ChargingGuardSnapshot = com.example.data.ChargingGuardSnapshot(),
+    networkRadar: com.example.data.NetworkRadarSnapshot = com.example.data.NetworkRadarSnapshot(),
+    onOpenUpdate13Hub: () -> Unit = {},
+    onOpenUpdate14Studio: () -> Unit = {},
+    onOpenProStudio: (ProToolkitStudioTab) -> Unit = {}
 ) {
     val accent = LocalTurboAccent.current.accent
     val turboFling = rememberTurboFlingBehavior()
@@ -389,7 +402,13 @@ fun SettingsScreen(
                                     onSelectProRefreshHz = onSelectProRefreshHz,
                                     onToggleProAdpfGuard = onToggleProAdpfGuard,
                                     onCopyAdbRefreshCommand = onCopyAdbRefreshCommand,
-                                    onOpenDisplayRefreshSettings = onOpenDisplayRefreshSettings
+                                    onOpenDisplayRefreshSettings = onOpenDisplayRefreshSettings,
+                                    thermalPrediction = thermalPrediction,
+                                    chargingGuard = chargingGuard,
+                                    networkRadar = networkRadar,
+                                    onOpenUpdate13Hub = onOpenUpdate13Hub,
+                                    onOpenUpdate14Studio = onOpenUpdate14Studio,
+                                    onOpenProStudio = onOpenProStudio
                                 )
                             }
                         }
@@ -499,7 +518,13 @@ fun SettingsScreen(
                                 onSelectProRefreshHz = onSelectProRefreshHz,
                                 onToggleProAdpfGuard = onToggleProAdpfGuard,
                                 onCopyAdbRefreshCommand = onCopyAdbRefreshCommand,
-                                onOpenDisplayRefreshSettings = onOpenDisplayRefreshSettings
+                                onOpenDisplayRefreshSettings = onOpenDisplayRefreshSettings,
+                                thermalPrediction = thermalPrediction,
+                                chargingGuard = chargingGuard,
+                                networkRadar = networkRadar,
+                                onOpenUpdate13Hub = onOpenUpdate13Hub,
+                                onOpenUpdate14Studio = onOpenUpdate14Studio,
+                                onOpenProStudio = onOpenProStudio
                             )
                         }
                     }
@@ -553,7 +578,13 @@ private fun SettingsCategoryDetail(
     onSelectProRefreshHz: (Int) -> Unit = {},
     onToggleProAdpfGuard: (Boolean) -> Unit = {},
     onCopyAdbRefreshCommand: () -> Unit = {},
-    onOpenDisplayRefreshSettings: () -> Unit = {}
+    onOpenDisplayRefreshSettings: () -> Unit = {},
+    thermalPrediction: com.example.data.ThermalPredictionSnapshot = com.example.data.ThermalPredictionSnapshot(),
+    chargingGuard: com.example.data.ChargingGuardSnapshot = com.example.data.ChargingGuardSnapshot(),
+    networkRadar: com.example.data.NetworkRadarSnapshot = com.example.data.NetworkRadarSnapshot(),
+    onOpenUpdate13Hub: () -> Unit = {},
+    onOpenUpdate14Studio: () -> Unit = {},
+    onOpenProStudio: (ProToolkitStudioTab) -> Unit = {}
 ) {
     var activeTipId by remember { mutableStateOf<String?>(null) }
 
@@ -699,6 +730,158 @@ private fun SettingsCategoryDetail(
                     onApplyAudioConfig = onApplyAudioPro,
                     onPlayTestTone = onPlayAudioTestTone
                 )
+                ProTacticalLaunchStrip(
+                    settings = settings,
+                    storageHealth = storageHealth,
+                    accentColor = LocalTurboAccent.current.accent,
+                    compact = false,
+                    onOpenStudio = onOpenProStudio,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        }
+
+        SettingsCategory.LABS_PLUGINS -> {
+            val hubCardShape = remember {
+                CutCornerShape(topStart = 10.dp, bottomEnd = 10.dp, topEnd = 4.dp, bottomStart = 4.dp)
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    text = "COMMAND HUBS, LABS & PLUGINS",
+                    style = MaterialTheme.typography.labelLarge.copy(fontFamily = RajdhaniFontFamily),
+                    color = ElectricCyan
+                )
+                Update13CommandBannerCard(
+                    thermalPrediction = thermalPrediction,
+                    chargingGuard = chargingGuard,
+                    networkRadar = networkRadar,
+                    accentColor = LocalTurboAccent.current.accent,
+                    ultraLite = settings.lowRamOverlayMode,
+                    onOpenCommandHub = onOpenUpdate13Hub,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("open_update14_studio_btn")
+                        .minimumInteractiveComponentSize()
+                        .clip(hubCardShape)
+                        .background(MidnightSurface.copy(alpha = 0.94f))
+                        .border(1.dp, ElectricCyan.copy(alpha = 0.65f), hubCardShape)
+                        .clickable { onOpenUpdate14Studio() }
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        modifier = Modifier.weight(1f).padding(end = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.AutoAwesome,
+                            contentDescription = "Turbo X 1.4 Pro Lab",
+                            tint = ElectricCyan,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Column {
+                            Text(
+                                text = "TURBO X 1.4 PRO LAB (NO SHIZUKU)",
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontFamily = RajdhaniFontFamily,
+                                    fontWeight = FontWeight.Bold
+                                ),
+                                color = TextPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "Downscale • Recorder • Ping Graph • Touch Hz • Eye Filter",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TextSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(ElectricCyan.copy(alpha = 0.16f))
+                            .border(1.dp, ElectricCyan.copy(alpha = 0.7f), RoundedCornerShape(8.dp))
+                            .padding(horizontal = 10.dp, vertical = 5.dp)
+                    ) {
+                        Text(
+                            text = "LAB",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontFamily = RajdhaniFontFamily,
+                                fontWeight = FontWeight.Bold
+                            ),
+                            color = ElectricCyan
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("open_plugins_btn")
+                        .minimumInteractiveComponentSize()
+                        .clip(hubCardShape)
+                        .background(MidnightSurface.copy(alpha = 0.92f))
+                        .border(1.dp, EmeraldBright.copy(alpha = 0.55f), hubCardShape)
+                        .clickable { onOpenPlugins() }
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        modifier = Modifier.weight(1f).padding(end = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Extension,
+                            contentDescription = "Turbo Plugins",
+                            tint = EmeraldBright,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Column {
+                            Text(
+                                text = "TURBO PLUGINS (${settings.enabledPluginIds.size} ACTIVE)",
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontFamily = RajdhaniFontFamily,
+                                    fontWeight = FontWeight.Bold
+                                ),
+                                color = TextPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "1-Tap Game Packs • Boss Timers • Share",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TextSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(EmeraldBright.copy(alpha = 0.16f))
+                            .border(1.dp, EmeraldBright.copy(alpha = 0.7f), RoundedCornerShape(8.dp))
+                            .padding(horizontal = 10.dp, vertical = 5.dp)
+                    ) {
+                        Text(
+                            text = "OPEN",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontFamily = RajdhaniFontFamily,
+                                fontWeight = FontWeight.Bold
+                            ),
+                            color = EmeraldBright
+                        )
+                    }
+                }
             }
         }
 
