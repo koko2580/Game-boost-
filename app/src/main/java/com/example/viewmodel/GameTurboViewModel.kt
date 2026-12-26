@@ -2948,13 +2948,21 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
             return
         }
         val intent = Intent(ctx, GameOverlayService::class.java)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            ctx.startForegroundService(intent)
-        } else {
-            ctx.startService(intent)
+        val startResult = runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                ctx.startForegroundService(intent)
+            } else {
+                ctx.startService(intent)
+            }
         }
-        _isOverlayServiceRunning.value = true
-        showStatus("Floating Game Turbo handle activated")
+        if (startResult.isSuccess) {
+            _isOverlayServiceRunning.value = true
+            showStatus("Floating Game Turbo handle activated")
+        } else {
+            _isOverlayServiceRunning.value = false
+            openInAppOverlay()
+            showStatus("Could not start floating overlay — opened in-app panel")
+        }
     }
 
     fun stopFloatingOverlayService() {

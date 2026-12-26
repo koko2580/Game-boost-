@@ -446,6 +446,27 @@ object TutorialCatalog {
 
     val whatsNewEntries: List<WhatsNewEntry> = listOf(
         WhatsNewEntry(
+            version = "v1.4.1",
+            title = TutorialBilingualText(
+                "Hotfix: Floating Overlay Stability & X Space Optimization",
+                "Hotfix: Floating Overlay Stability & X Space Optimization"
+            ),
+            highlights = listOf(
+                TutorialBilingualText(
+                    "Game Launch လုပ်ချိန် Floating Overlay ချက်ချင်းပြန်ပျောက်သွားတဲ့ Bug ကို အပြီးသတ်ပြင်ဆင်ပေးထားပါတယ်",
+                    "Fixed the bug where the floating overlay closed right after launching a game"
+                ),
+                TutorialBilingualText(
+                    "အင်တာနက်ခဏပြတ်တောက်ချိန်နှင့် Background Error များကြောင့် Overlay မပိတ်သွားအောင် ပိုမိုတည်ငြိမ်စွာ ထိန်းချုပ်ပေးထားပါတယ်",
+                    "Improved overlay resilience during brief network handoffs and runtime errors"
+                ),
+                TutorialBilingualText(
+                    "Game Card Video နောက်ခံနှင့် Low-End ဖုန်းများအတွက် X Space Smooth Animation Optimization ပါဝင်ပါတယ်",
+                    "Includes custom Game Card video backgrounds and smoother low-end X Space animations"
+                )
+            )
+        ),
+        WhatsNewEntry(
             version = "v1.4",
             title = TutorialBilingualText(
                 "No-Shizuku Pro Studio: Downscale, Recorder, Net Graph & Filter",

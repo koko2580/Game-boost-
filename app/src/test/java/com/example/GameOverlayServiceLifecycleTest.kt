@@ -216,4 +216,40 @@ class GameOverlayServiceLifecycleTest {
             controller.destroy()
         }
     }
+
+    @Test
+    fun `shouldStopForExpiredTurboTime ignores unloaded default zero expiry and stops only when loaded and expired`() {
+        val now = 1_766_700_000_000L
+        // Before initial DataStore emission completes, latestSettings has default 0L — must NOT stop service.
+        assertFalse(
+            GameOverlayService.shouldStopForExpiredTurboTime(
+                settingsLoaded = false,
+                expiresAtMs = 0L,
+                nowMs = now
+            )
+        )
+        // Once settings load with an active future expiry — must keep service running.
+        assertFalse(
+            GameOverlayService.shouldStopForExpiredTurboTime(
+                settingsLoaded = true,
+                expiresAtMs = now + 60_000L,
+                nowMs = now
+            )
+        )
+        // Once settings load and turbo time is expired — must stop service.
+        assertTrue(
+            GameOverlayService.shouldStopForExpiredTurboTime(
+                settingsLoaded = true,
+                expiresAtMs = now - 1L,
+                nowMs = now
+            )
+        )
+        assertTrue(
+            GameOverlayService.shouldStopForExpiredTurboTime(
+                settingsLoaded = true,
+                expiresAtMs = 0L,
+                nowMs = now
+            )
+        )
+    }
 }

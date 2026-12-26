@@ -110,7 +110,7 @@ class TurboCloudRepository(
                 .trim()
                 .take(100)
                 .ifBlank { "Android Device" }
-            val safeVersionName = BuildConfig.VERSION_NAME.trim().take(30).ifBlank { "1.4" }
+            val safeVersionName = BuildConfig.VERSION_NAME.trim().take(30).ifBlank { "1.4.1" }
             val safeApi = Build.VERSION.SDK_INT.coerceIn(21, 50)
             val safeRamPct = telemetry.ramUsedPercent.coerceIn(0, 100).toLong()
             val rawBatteryTemp = telemetry.batteryTempCelsius.toDouble()

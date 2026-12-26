@@ -14,6 +14,7 @@ import android.os.Build
 import android.os.IBinder
 import android.os.PowerManager
 import android.provider.Settings
+import android.util.Log
 import android.view.Choreographer
 import android.view.Gravity
 import android.view.KeyEvent
@@ -124,6 +125,7 @@ import com.example.ui.theme.ObsidianVoid
 import com.example.ui.theme.RajdhaniFontFamily
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.TurboGameXTheme
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -132,6 +134,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
@@ -141,6 +144,7 @@ import kotlin.math.roundToInt
 class GameOverlayService : Service() {
 
     companion object {
+        private const val TAG = "GameOverlayService"
         @Volatile
         var isRunning: Boolean = false
             private set
@@ -149,6 +153,12 @@ class GameOverlayService : Service() {
         private const val CHANNEL_ID = "turbo_game_x_overlay"
         private const val NOTIFICATION_ID = 7001
         private const val ACTION_STOP = "com.example.action.STOP_OVERLAY"
+
+        internal fun shouldStopForExpiredTurboTime(
+            settingsLoaded: Boolean,
+            expiresAtMs: Long,
+            nowMs: Long = System.currentTimeMillis()
+        ): Boolean = settingsLoaded && expiresAtMs <= nowMs
     }
 
     private lateinit var windowManager: WindowManager
@@ -211,6 +221,8 @@ class GameOverlayService : Service() {
     private var lastAutoDetectedGamePkg: String? = null
     @Volatile
     private var latestSettings: GameTurboSettings = GameTurboSettings()
+    @Volatile
+    private var settingsLoaded: Boolean = false
     private var hudPassThroughParams: WindowManager.LayoutParams? = null
     private val powerManager: PowerManager? by lazy(LazyThreadSafetyMode.NONE) {
         getSystemService(Context.POWER_SERVICE) as? PowerManager
@@ -267,36 +279,53 @@ class GameOverlayService : Service() {
 
         createNotificationChannel()
         val notification = buildNotification()
-        runCatching {
+        val fgResult = runCatching {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                 startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
             } else {
                 startForeground(NOTIFICATION_ID, notification)
             }
         }
-
-        if (!Settings.canDrawOverlays(this) || networkMonitor?.refreshNow() != true) {
-            runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
+        if (fgResult.isFailure) {
+            Log.e(TAG, "startForeground failed", fgResult.exceptionOrNull())
             stopSelf()
             return
         }
 
+        if (!Settings.canDrawOverlays(this)) {
+            stopOverlaySelf("overlay_permission_missing_on_create")
+            return
+        }
+        if (networkMonitor?.refreshNow() != true) {
+            stopOverlaySelf("network_offline_on_create")
+            return
+        }
+
         if (!attachOverlayWindows()) {
-            runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
-            stopSelf()
+            stopOverlaySelf("attach_overlay_windows_failed")
             return
         }
         Choreographer.getInstance().postFrameCallback(frameCallback)
         startTelemetryUpdates()
     }
 
+    private fun stopOverlaySelf(reason: String) {
+        Log.w(TAG, "Stopping overlay service: $reason")
+        runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
+        stopSelf()
+    }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_STOP ||
-            !Settings.canDrawOverlays(this) ||
-            networkMonitor?.refreshNow() != true
-        ) {
-            runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
-            stopSelf()
+        if (intent?.action == ACTION_STOP) {
+            stopOverlaySelf("action_stop")
+            return START_NOT_STICKY
+        }
+        if (!Settings.canDrawOverlays(this)) {
+            stopOverlaySelf("overlay_permission_missing_on_start")
+            return START_NOT_STICKY
+        }
+        if (networkMonitor?.refreshNow() != true) {
+            stopOverlaySelf("network_offline_on_start")
             return START_NOT_STICKY
         }
         return START_NOT_STICKY
@@ -305,58 +334,92 @@ class GameOverlayService : Service() {
     private fun startTelemetryUpdates() {
         telemetryJob?.cancel()
         telemetryJob = serviceScope.launch {
-            val apps = hardware.loadLaunchableApps()
+            val initialSettings = try {
+                repo.settingsFlow.first()
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (t: Throwable) {
+                Log.e(TAG, "Failed to read initial settings", t)
+                null
+            }
+            if (initialSettings != null) {
+                latestSettings = initialSettings
+                settingsLoaded = true
+                if (shouldStopForExpiredTurboTime(settingsLoaded, initialSettings.turboTimeExpiresAtMs)) {
+                    stopOverlaySelf("turbo_time_expired_initial")
+                    return@launch
+                }
+            }
+
+            val apps = runCatching {
+                withContext(Dispatchers.Default) { hardware.loadLaunchableApps() }
+            }.getOrDefault(emptyList())
             knownPackages = apps.map { it.packageName }
             appLabelsByPackage = apps.associate { it.packageName to it.appName }
-            val (_, supportedRates) = hardware.readDisplayRefreshInfo()
+            val (_, supportedRates) = runCatching { hardware.readDisplayRefreshInfo() }
+                .getOrDefault(60f to listOf(60))
+
             launch {
                 networkMonitor?.isConnected?.collect { online ->
-                    if (!online) stopSelf()
+                    if (!online) {
+                        // Grace re-check to avoid dropping overlay during brief Wi-Fi/5G handoff on game launch
+                        delay(1500L)
+                        if (networkMonitor?.refreshNow() != true) {
+                            stopOverlaySelf("network_disconnected")
+                        }
+                    }
                 }
             }
             launch {
                 repo.settingsFlow.collect { s ->
                     latestSettings = s
-                    if (s.turboTimeExpiresAtMs <= System.currentTimeMillis()) {
-                        stopSelf()
+                    settingsLoaded = true
+                    if (shouldStopForExpiredTurboTime(settingsLoaded, s.turboTimeExpiresAtMs)) {
+                        stopOverlaySelf("turbo_time_expired_settings")
                         return@collect
                     }
-                    val currentTelemetry = telemetryFlow.value
-                    hardware.performanceEngine.applyProfile(
-                        settings = s,
-                        supportedRates = supportedRates,
-                        isInGameLaunch = true,
-                        batteryPercent = currentTelemetry.batteryPercent,
-                        isCharging = currentTelemetry.isCharging
-                    )
-                    hardware.performanceEngine.setClockGuardWakeLock(s.adpfContinuousGuardEnabled)
-                    val targetVoteHz = maxOf(
-                        hardware.performanceEngine.computeEffectiveTargetFps(s, supportedRates),
-                        s.systemRefreshTargetHz
-                    )
-                    hardware.performanceEngine.applySurfaceFrameRateVote(
-                        surface = surfaceAnchorView?.holder?.surface,
-                        targetHz = targetVoteHz,
-                        enabled = s.overlaySurfaceVoteEnabled
-                    )
-                    refreshLockStateFlow.value = hardware.refreshRateGuard.inspectSystemRefreshState(
-                        lockEnabled = s.systemRefreshLockEnabled || systemRefreshLockedByService,
-                        targetHz = s.systemRefreshTargetHz
-                    )
-                    val hudSyncKey = buildPerfWindowSignature(s)
-                    if (hudSyncKey != lastHudSyncKey) {
-                        lastHudSyncKey = hudSyncKey
-                        hudPassThroughParams?.let { hp ->
-                            hardware.performanceEngine.applyToOverlayWindowParams(hp, s, supportedRates, hudPassThroughView)
-                            hudPassThroughView?.let { hv -> runCatching { windowManager.updateViewLayout(hv, hp) } }
+                    try {
+                        val currentTelemetry = telemetryFlow.value
+                        hardware.performanceEngine.applyProfile(
+                            settings = s,
+                            supportedRates = supportedRates,
+                            isInGameLaunch = true,
+                            batteryPercent = currentTelemetry.batteryPercent,
+                            isCharging = currentTelemetry.isCharging
+                        )
+                        hardware.performanceEngine.setClockGuardWakeLock(s.adpfContinuousGuardEnabled)
+                        val targetVoteHz = maxOf(
+                            hardware.performanceEngine.computeEffectiveTargetFps(s, supportedRates),
+                            s.systemRefreshTargetHz
+                        )
+                        hardware.performanceEngine.applySurfaceFrameRateVote(
+                            surface = surfaceAnchorView?.holder?.surface,
+                            targetHz = targetVoteHz,
+                            enabled = s.overlaySurfaceVoteEnabled
+                        )
+                        refreshLockStateFlow.value = hardware.refreshRateGuard.inspectSystemRefreshState(
+                            lockEnabled = s.systemRefreshLockEnabled || systemRefreshLockedByService,
+                            targetHz = s.systemRefreshTargetHz
+                        )
+                        val hudSyncKey = buildPerfWindowSignature(s)
+                        if (hudSyncKey != lastHudSyncKey) {
+                            lastHudSyncKey = hudSyncKey
+                            hudPassThroughParams?.let { hp ->
+                                hardware.performanceEngine.applyToOverlayWindowParams(hp, s, supportedRates, hudPassThroughView)
+                                hudPassThroughView?.let { hv -> runCatching { windowManager.updateViewLayout(hv, hp) } }
+                            }
                         }
+                        syncOverlayWindows()
+                    } catch (ce: CancellationException) {
+                        throw ce
+                    } catch (t: Throwable) {
+                        Log.e(TAG, "Error applying overlay settings", t)
                     }
-                    syncOverlayWindows()
                 }
             }
-            while (true) {
-                if (latestSettings.turboTimeExpiresAtMs <= System.currentTimeMillis()) {
-                    stopSelf()
+            while (isActive && isRunning) {
+                if (shouldStopForExpiredTurboTime(settingsLoaded, latestSettings.turboTimeExpiresAtMs)) {
+                    stopOverlaySelf("turbo_time_expired_loop")
                     break
                 }
                 if (powerManager?.isInteractive == false) {
@@ -368,131 +431,138 @@ class GameOverlayService : Service() {
                     Choreographer.getInstance().postFrameCallback(frameCallback)
                 }
                 val settings = latestSettings
-                val prevPing = telemetryFlow.value.pingMs
-                val prevJitter = telemetryFlow.value.pingJitterMs
-                val fps = liveFps
-                val frameMs = liveFrameMs
-                val snapshot = withContext(Dispatchers.Default) {
-                    hardware.readHardwareTelemetry(
-                        cpuMode = settings.cpuMode,
-                        lastPingMs = prevPing,
-                        lastJitterMs = prevJitter,
-                        actualFps = fps,
-                        frameTimeMs = frameMs
-                    )
-                }
-                telemetryFlow.value = snapshot
-                networkRadarFlow.value = Update13IntelligenceEngine.evaluateNetworkRadar(snapshot)
-                brightnessFlow.value = hardware.getBrightnessFraction()
-                volumeFlow.value = hardware.getVolumeFraction()
-                if (stopwatchRunningFlow.value) {
-                    stopwatchSecFlow.value += 1L
-                }
-                val currentTimers = tacticalTimersFlow.value
-                if (currentTimers.any { it.isRunning }) {
-                    tacticalTimersFlow.value = currentTimers.map { item ->
-                        if (item.isRunning && item.remainingSeconds > 1) {
-                            item.copy(remainingSeconds = item.remainingSeconds - 1)
-                        } else if (item.isRunning) {
-                            item.copy(remainingSeconds = 0, isRunning = false)
-                        } else item
-                    }
-                }
-                overlayPerfController.refreshDiagnostics(
-                    settings = settings,
-                    telemetry = snapshot,
-                    perfStatus = hardware.performanceEngine.status.value
-                )
-
-                if (settings.cpuMode == CpuMode.MAX_PERFORMANCE &&
-                    System.currentTimeMillis() > settings.turboTimeExpiresAtMs
-                ) {
-                    hardware.performanceEngine.setClockGuardWakeLock(false)
-                    repo.updateSettings { cur ->
-                        if (cur.cpuMode == CpuMode.MAX_PERFORMANCE) cur.copy(cpuMode = CpuMode.ACCELERATION) else cur
-                    }
-                    showTransientStatus("Turbo Time ended — switched to Performance")
-                }
-
-                if (settings.autoPerformanceOptimization) {
-                    val decision = hardware.performanceEngine.evaluateAutoPerformance(
-                        batteryPercent = snapshot.batteryPercent,
-                        isCharging = snapshot.isCharging
-                    )
-                    if (settings.cpuMode != decision.recommendedCpuMode ||
-                        settings.sustainedPerformanceMode != decision.recommendSustained
-                    ) {
-                        repo.updateSettings { cur ->
-                            if (!cur.autoPerformanceOptimization) cur
-                            else cur.copy(
-                                cpuMode = decision.recommendedCpuMode,
-                                sustainedPerformanceMode = decision.recommendSustained
-                            )
-                        }
-                    }
-                }
-
-                val fgPkg = hardware.getForegroundPackageName()
-                if (fgPkg != null && fgPkg !in settings.addedGamePackages && fgPkg != packageName) {
-                    lastAutoDetectedGamePkg = null
-                    if (systemRefreshLockedByService && !settings.systemRefreshLockEnabled) {
-                        val restored = hardware.refreshRateGuard.restoreSystemRefreshLock(settings.systemRefreshRestoreSnapshot)
-                        refreshLockStateFlow.value = restored
-                        systemRefreshLockedByService = false
-                        repo.updateSettings { it.copy(systemRefreshRestoreSnapshot = "") }
-                    }
-                } else if (fgPkg != null && fgPkg in settings.addedGamePackages) {
-                    activeGamePkgForAssistant = fgPkg
-                }
-                val triggeredGame = SystemHardwareController.evaluateForegroundGameTrigger(
-                    foregroundPkg = fgPkg,
-                    lastDetectedPkg = lastAutoDetectedGamePkg,
-                    settings = settings,
-                    ownPackage = packageName
-                )
-                if (triggeredGame != null) {
-                    lastAutoDetectedGamePkg = triggeredGame
-                    activeGamePkgForAssistant = triggeredGame
-                    if (settings.autoDndOnEnter || settings.dndMode) {
-                        if (hardware.setDoNotDisturb(true)) {
-                            turboAppliedDnd = true
-                        }
-                    }
-                    if (settings.muteNotificationsInGame || settings.notificationMuteMode) {
-                        hardware.audioEnhancer.setNotificationMuted(true)
-                        turboMutedNotifications = true
-                    }
-                    if ((settings.systemRefreshLockEnabled || settings.systemRefreshLockAutoOnGame) &&
-                        (hardware.refreshRateGuard.hasWriteSecureSettings() || Settings.System.canWrite(this@GameOverlayService))
-                    ) {
-                        val (snap, lockState) = hardware.refreshRateGuard.applySystemRefreshLock(
-                            requestedHz = settings.systemRefreshTargetHz,
-                            supportedRates = supportedRates,
-                            existingSnapshotJson = settings.systemRefreshRestoreSnapshot
+                try {
+                    val prevPing = telemetryFlow.value.pingMs
+                    val prevJitter = telemetryFlow.value.pingJitterMs
+                    val fps = liveFps
+                    val frameMs = liveFrameMs
+                    val snapshot = withContext(Dispatchers.Default) {
+                        hardware.readHardwareTelemetry(
+                            cpuMode = settings.cpuMode,
+                            lastPingMs = prevPing,
+                            lastJitterMs = prevJitter,
+                            actualFps = fps,
+                            frameTimeMs = frameMs
                         )
-                        refreshLockStateFlow.value = lockState
-                        if (lockState.isLocked) {
-                            systemRefreshLockedByService = true
-                            if (snap != settings.systemRefreshRestoreSnapshot) {
-                                repo.updateSettings { it.copy(systemRefreshRestoreSnapshot = snap) }
+                    }
+                    telemetryFlow.value = snapshot
+                    networkRadarFlow.value = Update13IntelligenceEngine.evaluateNetworkRadar(snapshot)
+                    brightnessFlow.value = hardware.getBrightnessFraction()
+                    volumeFlow.value = hardware.getVolumeFraction()
+                    if (stopwatchRunningFlow.value) {
+                        stopwatchSecFlow.value += 1L
+                    }
+                    val currentTimers = tacticalTimersFlow.value
+                    if (currentTimers.any { it.isRunning }) {
+                        tacticalTimersFlow.value = currentTimers.map { item ->
+                            if (item.isRunning && item.remainingSeconds > 1) {
+                                item.copy(remainingSeconds = item.remainingSeconds - 1)
+                            } else if (item.isRunning) {
+                                item.copy(remainingSeconds = 0, isRunning = false)
+                            } else item
+                        }
+                    }
+                    overlayPerfController.refreshDiagnostics(
+                        settings = settings,
+                        telemetry = snapshot,
+                        perfStatus = hardware.performanceEngine.status.value
+                    )
+
+                    if (settingsLoaded &&
+                        settings.cpuMode == CpuMode.MAX_PERFORMANCE &&
+                        System.currentTimeMillis() > settings.turboTimeExpiresAtMs
+                    ) {
+                        hardware.performanceEngine.setClockGuardWakeLock(false)
+                        repo.updateSettings { cur ->
+                            if (cur.cpuMode == CpuMode.MAX_PERFORMANCE) cur.copy(cpuMode = CpuMode.ACCELERATION) else cur
+                        }
+                        showTransientStatus("Turbo Time ended — switched to Performance")
+                    }
+
+                    if (settings.autoPerformanceOptimization) {
+                        val decision = hardware.performanceEngine.evaluateAutoPerformance(
+                            batteryPercent = snapshot.batteryPercent,
+                            isCharging = snapshot.isCharging
+                        )
+                        if (settings.cpuMode != decision.recommendedCpuMode ||
+                            settings.sustainedPerformanceMode != decision.recommendSustained
+                        ) {
+                            repo.updateSettings { cur ->
+                                if (!cur.autoPerformanceOptimization) cur
+                                else cur.copy(
+                                    cpuMode = decision.recommendedCpuMode,
+                                    sustainedPerformanceMode = decision.recommendSustained
+                                )
                             }
                         }
                     }
-                    hardware.performanceEngine.applyProfile(
-                        settings = settings,
-                        supportedRates = supportedRates,
-                        isInGameLaunch = true,
-                        batteryPercent = snapshot.batteryPercent,
-                        isCharging = snapshot.isCharging
-                    )
-                    if (settings.preventMemoryLeaks || settings.smartBackgroundControl) {
-                        hardware.performRealMemoryBoost(
-                            protectedPackages = settings.addedGamePackages + triggeredGame,
-                            allKnownPackages = knownPackages,
-                            backgroundLimitIndex = settings.backgroundLimitIndex,
-                            cacheLimitIndex = settings.cacheLimitIndex
-                        )
+
+                    val fgPkg = hardware.getForegroundPackageName()
+                    if (fgPkg != null && fgPkg !in settings.addedGamePackages && fgPkg != packageName) {
+                        lastAutoDetectedGamePkg = null
+                        if (systemRefreshLockedByService && !settings.systemRefreshLockEnabled) {
+                            val restored = hardware.refreshRateGuard.restoreSystemRefreshLock(settings.systemRefreshRestoreSnapshot)
+                            refreshLockStateFlow.value = restored
+                            systemRefreshLockedByService = false
+                            repo.updateSettings { it.copy(systemRefreshRestoreSnapshot = "") }
+                        }
+                    } else if (fgPkg != null && fgPkg in settings.addedGamePackages) {
+                        activeGamePkgForAssistant = fgPkg
                     }
+                    val triggeredGame = SystemHardwareController.evaluateForegroundGameTrigger(
+                        foregroundPkg = fgPkg,
+                        lastDetectedPkg = lastAutoDetectedGamePkg,
+                        settings = settings,
+                        ownPackage = packageName
+                    )
+                    if (triggeredGame != null) {
+                        lastAutoDetectedGamePkg = triggeredGame
+                        activeGamePkgForAssistant = triggeredGame
+                        if (settings.autoDndOnEnter || settings.dndMode) {
+                            if (hardware.setDoNotDisturb(true)) {
+                                turboAppliedDnd = true
+                            }
+                        }
+                        if (settings.muteNotificationsInGame || settings.notificationMuteMode) {
+                            hardware.audioEnhancer.setNotificationMuted(true)
+                            turboMutedNotifications = true
+                        }
+                        if ((settings.systemRefreshLockEnabled || settings.systemRefreshLockAutoOnGame) &&
+                            (hardware.refreshRateGuard.hasWriteSecureSettings() || Settings.System.canWrite(this@GameOverlayService))
+                        ) {
+                            val (snap, lockState) = hardware.refreshRateGuard.applySystemRefreshLock(
+                                requestedHz = settings.systemRefreshTargetHz,
+                                supportedRates = supportedRates,
+                                existingSnapshotJson = settings.systemRefreshRestoreSnapshot
+                            )
+                            refreshLockStateFlow.value = lockState
+                            if (lockState.isLocked) {
+                                systemRefreshLockedByService = true
+                                if (snap != settings.systemRefreshRestoreSnapshot) {
+                                    repo.updateSettings { it.copy(systemRefreshRestoreSnapshot = snap) }
+                                }
+                            }
+                        }
+                        hardware.performanceEngine.applyProfile(
+                            settings = settings,
+                            supportedRates = supportedRates,
+                            isInGameLaunch = true,
+                            batteryPercent = snapshot.batteryPercent,
+                            isCharging = snapshot.isCharging
+                        )
+                        if (settings.preventMemoryLeaks || settings.smartBackgroundControl) {
+                            hardware.performRealMemoryBoost(
+                                protectedPackages = settings.addedGamePackages + triggeredGame,
+                                allKnownPackages = knownPackages,
+                                backgroundLimitIndex = settings.backgroundLimitIndex,
+                                cacheLimitIndex = settings.cacheLimitIndex
+                            )
+                        }
+                    }
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (t: Throwable) {
+                    Log.e(TAG, "Telemetry loop tick failed", t)
                 }
 
                 if (isExpanded) {
@@ -585,7 +655,7 @@ class GameOverlayService : Service() {
             setViewTreeViewModelStoreOwner(owner)
             setViewTreeSavedStateRegistryOwner(owner)
             setContent {
-                val settings by repo.settingsFlow.collectAsState(initial = GameTurboSettings())
+                val settings by repo.settingsFlow.collectAsState(initial = latestSettings)
                 val telemetry by telemetryFlow.collectAsState()
                 val stopwatchSec by stopwatchSecFlow.collectAsState()
                 val stopwatchRunning by stopwatchRunningFlow.collectAsState()
@@ -621,8 +691,9 @@ class GameOverlayService : Service() {
         val (_, initialRates) = hardware.readDisplayRefreshInfo()
         hardware.performanceEngine.applyToOverlayWindowParams(hudParams, latestSettings, initialRates, hudContainer)
         hudPassThroughParams = hudParams
-        val hudAdded = runCatching { windowManager.addView(hudContainer, hudParams) }.isSuccess
-        if (!hudAdded) {
+        val hudAddResult = runCatching { windowManager.addView(hudContainer, hudParams) }
+        if (hudAddResult.isFailure) {
+            Log.e(TAG, "Failed to add HUD overlay window", hudAddResult.exceptionOrNull())
             surfaceAnchorView = null
             hudPassThroughView = null
             return false
@@ -652,7 +723,7 @@ class GameOverlayService : Service() {
             setViewTreeViewModelStoreOwner(owner)
             setViewTreeSavedStateRegistryOwner(owner)
             setContent {
-                val settings by repo.settingsFlow.collectAsState(initial = GameTurboSettings())
+                val settings by repo.settingsFlow.collectAsState(initial = latestSettings)
                 val telemetry by telemetryFlow.collectAsState()
                 val perfStatus by hardware.performanceEngine.status.collectAsState()
                 val overlayPerfState by overlayPerfController.uiState.collectAsState()
@@ -786,7 +857,9 @@ class GameOverlayService : Service() {
         val (_, supportedRates) = hardware.readDisplayRefreshInfo()
         hardware.performanceEngine.applyToOverlayWindowParams(params, latestSettings, supportedRates, ctrlView)
         controlLayoutParams = params
-        if (!runCatching { windowManager.addView(ctrlView, params) }.isSuccess) {
+        val ctrlAddResult = runCatching { windowManager.addView(ctrlView, params) }
+        if (ctrlAddResult.isFailure) {
+            Log.e(TAG, "Failed to add control overlay window", ctrlAddResult.exceptionOrNull())
             controlView = null
             runCatching { windowManager.removeView(hudContainer) }
             surfaceAnchorView = null
@@ -1864,6 +1937,7 @@ class GameOverlayService : Service() {
     override fun onDestroy() {
         super.onDestroy()
         isRunning = false
+        settingsLoaded = false
         networkMonitor?.unregister()
         Choreographer.getInstance().removeFrameCallback(frameCallback)
         telemetryJob?.cancel()

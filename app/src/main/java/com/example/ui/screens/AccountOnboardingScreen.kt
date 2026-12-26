@@ -417,7 +417,7 @@ fun AccountOnboardingScreen(
 
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = "Turbo X Game Space v1.4 • Google Sign-In powered by Firebase Auth",
+                        text = "Turbo X Game Space v1.4.1 • Google Sign-In powered by Firebase Auth",
                         style = MaterialTheme.typography.labelSmall,
                         color = TextMuted,
                         textAlign = TextAlign.Center

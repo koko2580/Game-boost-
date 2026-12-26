@@ -40,7 +40,7 @@ data class RemoteAppConfig(
     val maintenanceTitle: String = "",
     val maintenanceMessage: String = "",
     val latestVersionCode: Long = 1L,
-    val latestVersionName: String = "1.4",
+    val latestVersionName: String = "1.4.1",
     val minSupportedVersionCode: Long = 1L,
     val updateUrl: String = "",
     val updateMessage: String = "",
