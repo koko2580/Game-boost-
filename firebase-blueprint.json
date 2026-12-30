@@ -2,79 +2,30 @@
   "entities": {
     "AppConfig": {
       "title": "AppConfig",
-      "description": "Remote configuration for Turbo X Game Space controlled by the verified admin.",
+      "description": "Remote configuration for Turbo X Game Space controlled by the verified admin, including optional Reward & Ad tuning.",
       "type": "object",
       "properties": {
-        "configVersion": {
-          "type": "integer",
-          "description": "Monotonic configuration version number (>= 1)."
-        },
-        "maintenanceMode": {
-          "type": "boolean",
-          "description": "When true, Turbo X shows a maintenance screen and blocks normal app usage."
-        },
-        "maintenanceTitle": {
-          "type": "string",
-          "description": "Short heading shown during maintenance mode (<= 80 chars)."
-        },
-        "maintenanceMessage": {
-          "type": "string",
-          "description": "Explanation shown to users during maintenance mode (<= 400 chars)."
-        },
-        "latestVersionCode": {
-          "type": "integer",
-          "description": "Latest released Android versionCode."
-        },
-        "latestVersionName": {
-          "type": "string",
-          "description": "Latest released Android versionName (<= 30 chars)."
-        },
-        "minSupportedVersionCode": {
-          "type": "integer",
-          "description": "Minimum supported Android versionCode before update is mandatory."
-        },
-        "updateUrl": {
-          "type": "string",
-          "description": "HTTPS download or store link for the latest update (empty or https://, <= 300 chars)."
-        },
-        "updateMessage": {
-          "type": "string",
-          "description": "Release notes or prompt shown for the update (<= 400 chars)."
-        },
-        "forceUpdate": {
-          "type": "boolean",
-          "description": "Whether users below latestVersionCode must update before continuing."
-        },
-        "announcementEnabled": {
-          "type": "boolean",
-          "description": "Whether the remote notice banner is currently visible."
-        },
-        "announcementTitle": {
-          "type": "string",
-          "description": "Notice headline (<= 100 chars)."
-        },
-        "announcementBody": {
-          "type": "string",
-          "description": "Notice body text (<= 600 chars)."
-        },
-        "announcementType": {
-          "type": "string",
-          "enum": ["INFO", "UPDATE", "EVENT", "WARNING"],
-          "description": "Visual severity category for the notice banner."
-        },
-        "announcementVersion": {
-          "type": "integer",
-          "description": "Incremented when a new notice is published so dismissed banners reappear."
-        },
-        "updatedAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Server timestamp written via FieldValue.serverTimestamp()."
-        },
-        "updatedBy": {
-          "type": "string",
-          "description": "UID of the admin who last updated this configuration."
-        }
+        "configVersion": { "type": "integer", "description": "Monotonic configuration version number (>= 1)." },
+        "maintenanceMode": { "type": "boolean", "description": "When true, Turbo X shows a maintenance screen and blocks normal app usage." },
+        "maintenanceTitle": { "type": "string", "description": "Short heading shown during maintenance mode (<= 80 chars)." },
+        "maintenanceMessage": { "type": "string", "description": "Explanation shown to users during maintenance mode (<= 400 chars)." },
+        "latestVersionCode": { "type": "integer", "description": "Latest released Android versionCode." },
+        "latestVersionName": { "type": "string", "description": "Latest released Android versionName (<= 30 chars)." },
+        "minSupportedVersionCode": { "type": "integer", "description": "Minimum supported Android versionCode before update is mandatory." },
+        "updateUrl": { "type": "string", "description": "HTTPS download or store link for the latest update (empty or https://, <= 300 chars)." },
+        "updateMessage": { "type": "string", "description": "Release notes or prompt shown for the update (<= 400 chars)." },
+        "forceUpdate": { "type": "boolean", "description": "Whether users below latestVersionCode must update before continuing." },
+        "announcementEnabled": { "type": "boolean", "description": "Whether the remote notice banner is currently visible." },
+        "announcementTitle": { "type": "string", "description": "Notice headline (<= 100 chars)." },
+        "announcementBody": { "type": "string", "description": "Notice body text (<= 600 chars)." },
+        "announcementType": { "type": "string", "enum": ["INFO", "UPDATE", "EVENT", "WARNING"], "description": "Visual severity category for the notice banner." },
+        "announcementVersion": { "type": "integer", "description": "Incremented when a new notice is published so dismissed banners reappear." },
+        "adRewardTurboMinutes": { "type": "integer", "description": "Optional remote minutes awarded per rewarded ad (5..240, default 180)." },
+        "proUnlockHours": { "type": "integer", "description": "Optional remote hours unlocked per rewarded ad for Pro features (1..72, default 24)." },
+        "maxDailyAdRewards": { "type": "integer", "description": "Optional max rewarded ads per day (0 = unlimited, 1..50)." },
+        "rewardEventLabel": { "type": "string", "description": "Optional promo event badge label shown on reward UI (<= 60 chars)." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." },
+        "updatedBy": { "type": "string", "description": "UID of the admin who last updated this configuration." }
       },
       "required": [
         "configVersion",
@@ -98,64 +49,29 @@
     },
     "UserDevice": {
       "title": "UserDevice",
-      "description": "Signed-in Turbo X user device summary (basic non-PII diagnostics plus owner/admin-only email).",
+      "description": "Signed-in Turbo X user device summary & analytics diagnostics isolated to owner and admin.",
       "type": "object",
       "properties": {
-        "uid": {
-          "type": "string",
-          "description": "Firebase Auth UID of the device owner."
-        },
-        "displayName": {
-          "type": "string",
-          "description": "Optional Google account display name (<= 80 chars)."
-        },
-        "email": {
-          "type": "string",
-          "description": "Optional Google account email, visible only to owner and admin (<= 120 chars)."
-        },
-        "appVersionCode": {
-          "type": "integer",
-          "description": "Installed Turbo X versionCode."
-        },
-        "appVersionName": {
-          "type": "string",
-          "description": "Installed Turbo X versionName (<= 30 chars)."
-        },
-        "androidApi": {
-          "type": "integer",
-          "description": "Device Android SDK API level."
-        },
-        "deviceModel": {
-          "type": "string",
-          "description": "Non-identifying manufacturer and model label (<= 100 chars)."
-        },
-        "ramUsedPercent": {
-          "type": "integer",
-          "description": "Reported RAM usage percentage (0..100)."
-        },
-        "batteryTempC": {
-          "type": "number",
-          "description": "Reported battery temperature in Celsius (0..100)."
-        },
-        "adminNote": {
-          "type": "string",
-          "description": "Optional note editable only by the admin (<= 240 chars)."
-        },
-        "lastSeenAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Server timestamp of the last heartbeat written via FieldValue.serverTimestamp()."
-        },
-        "createdAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Immutable creation timestamp written via FieldValue.serverTimestamp()."
-        },
-        "updatedAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Last modification timestamp written via FieldValue.serverTimestamp()."
-        }
+        "uid": { "type": "string", "description": "Firebase Auth UID of the device owner." },
+        "displayName": { "type": "string", "description": "Optional Google account display name (<= 80 chars)." },
+        "email": { "type": "string", "description": "Optional Google account email, visible only to owner and admin (<= 120 chars)." },
+        "appVersionCode": { "type": "integer", "description": "Installed Turbo X versionCode." },
+        "appVersionName": { "type": "string", "description": "Installed Turbo X versionName (<= 30 chars)." },
+        "androidApi": { "type": "integer", "description": "Device Android SDK API level." },
+        "deviceModel": { "type": "string", "description": "Non-identifying manufacturer and model label (<= 100 chars)." },
+        "ramUsedPercent": { "type": "integer", "description": "Reported RAM usage percentage (0..100)." },
+        "ramTotalMb": { "type": "integer", "description": "Optional total device RAM in MB for Low-End/Flagship analytics (0..262144)." },
+        "displayRefreshHz": { "type": "integer", "description": "Optional display refresh rate in Hz (30..240)." },
+        "totalGamesAdded": { "type": "integer", "description": "Optional number of games added in Turbo X (0..500)." },
+        "lastErrorSummary": { "type": "string", "description": "Optional latest non-PII technical error summary (<= 200 chars)." },
+        "batteryTempC": { "type": "number", "description": "Reported battery temperature in Celsius (0..100)." },
+        "adminNote": { "type": "string", "description": "Optional note editable only by the admin (<= 240 chars)." },
+        "vipActive": { "type": "boolean", "description": "Optional admin-granted VIP / No-Ads Pass active flag (admin-only write)." },
+        "vipExpiresAt": { "type": "string", "format": "date-time", "description": "Optional VIP expiry timestamp; null with vipActive=true means Lifetime VIP (admin-only write)." },
+        "vipLabel": { "type": "string", "description": "Optional VIP badge label shown in-app (<= 60 chars, admin-only write)." },
+        "lastSeenAt": { "type": "string", "format": "date-time", "description": "Server timestamp of the last heartbeat." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Immutable creation timestamp." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Last modification timestamp." }
       },
       "required": [
         "uid",
@@ -172,45 +88,20 @@
     },
     "TurboTimeGrant": {
       "title": "TurboTimeGrant",
-      "description": "Admin-issued bonus Turbo Time grant claimable once by the specified target user.",
+      "description": "Admin-issued single or bulk bonus Turbo Time grant claimable once by the specified target user.",
       "type": "object",
       "properties": {
-        "targetUid": {
-          "type": "string",
-          "description": "Firebase Auth UID of the recipient user."
-        },
-        "minutes": {
-          "type": "integer",
-          "description": "Bonus Turbo Time in minutes (1..1440)."
-        },
-        "reason": {
-          "type": "string",
-          "description": "Short reason shown to the user (<= 160 chars)."
-        },
-        "status": {
-          "type": "string",
-          "enum": ["PENDING", "CLAIMED", "REVOKED"],
-          "description": "Lifecycle status of the grant; terminal states CLAIMED and REVOKED are locked."
-        },
-        "grantedBy": {
-          "type": "string",
-          "description": "UID of the admin who issued the grant."
-        },
-        "createdAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Immutable creation timestamp written via FieldValue.serverTimestamp()."
-        },
-        "updatedAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Last modification timestamp written via FieldValue.serverTimestamp()."
-        },
-        "claimedAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Optional timestamp when the target user claimed the grant via FieldValue.serverTimestamp()."
-        }
+        "targetUid": { "type": "string", "description": "Firebase Auth UID of the recipient user." },
+        "minutes": { "type": "integer", "description": "Bonus Turbo Time in minutes (1..1440)." },
+        "reason": { "type": "string", "description": "Short reason shown to the user (<= 160 chars)." },
+        "status": { "type": "string", "enum": ["PENDING", "CLAIMED", "REVOKED"], "description": "Lifecycle status of the grant." },
+        "grantedBy": { "type": "string", "description": "UID of the admin who issued the grant." },
+        "batchId": { "type": "string", "description": "Optional batch identifier for bulk compensation grants (<= 64 chars)." },
+        "targetAppVersion": { "type": "string", "description": "Optional target app version label for compensation tracking (<= 30 chars)." },
+        "expiresAt": { "type": "string", "format": "date-time", "description": "Optional deadline after which a PENDING grant can no longer be claimed." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Immutable creation timestamp." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Last modification timestamp." },
+        "claimedAt": { "type": "string", "format": "date-time", "description": "Optional timestamp when the target user claimed the grant." }
       },
       "required": [
         "targetUid",
@@ -222,44 +113,99 @@
         "updatedAt"
       ]
     },
-    "AuditLog": {
-      "title": "AuditLog",
-      "description": "Immutable admin action log for updates, maintenance toggles, notices, and time grants.",
+    "RedeemCode": {
+      "title": "RedeemCode",
+      "description": "Admin-created promo/gift code granting bonus Turbo Time with maxUses and optional expiry.",
       "type": "object",
       "properties": {
-        "actorUid": {
-          "type": "string",
-          "description": "UID of the admin performing the action."
-        },
-        "actorEmail": {
-          "type": "string",
-          "description": "Verified email of the admin performing the action."
-        },
-        "action": {
-          "type": "string",
-          "description": "Short action code (<= 60 chars)."
-        },
-        "summary": {
-          "type": "string",
-          "description": "Human-readable description of the change (<= 300 chars)."
-        },
-        "targetUid": {
-          "type": "string",
-          "description": "Optional UID of the affected user (<= 128 chars)."
-        },
-        "createdAt": {
-          "type": "string",
-          "format": "date-time",
-          "description": "Immutable timestamp written via FieldValue.serverTimestamp()."
-        }
+        "code": { "type": "string", "description": "Uppercase alphanumeric code matching document ID (4..32 chars)." },
+        "grantType": { "type": "string", "enum": ["TURBO_MINUTES", "VIP_DAYS"], "description": "Optional reward type; defaults to TURBO_MINUTES when omitted." },
+        "minutes": { "type": "integer", "description": "Bonus Turbo Time minutes awarded (1..1440 for TURBO_MINUTES, 0..1440 for VIP_DAYS)." },
+        "vipDays": { "type": "integer", "description": "Optional VIP / No-Ads Pass days awarded when grantType is VIP_DAYS (1..365)." },
+        "maxUses": { "type": "integer", "description": "Maximum total redemptions allowed (1..100000)." },
+        "usedCount": { "type": "integer", "description": "Current number of claimed redemptions (0..maxUses)." },
+        "active": { "type": "boolean", "description": "Whether the code is currently redeemable." },
+        "description": { "type": "string", "description": "Short label shown to users on redemption (<= 160 chars)." },
+        "expiresAt": { "type": "string", "format": "date-time", "description": "Optional expiration timestamp." },
+        "createdBy": { "type": "string", "description": "Admin UID who created the code." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Immutable creation timestamp." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Last update timestamp." }
       },
       "required": [
-        "actorUid",
-        "actorEmail",
-        "action",
-        "summary",
-        "createdAt"
+        "code",
+        "minutes",
+        "maxUses",
+        "usedCount",
+        "active",
+        "description",
+        "createdBy",
+        "createdAt",
+        "updatedAt"
       ]
+    },
+    "RedeemClaim": {
+      "title": "RedeemClaim",
+      "description": "Immutable per-user receipt proving a promo code was redeemed once (doc ID: CODE_UID).",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "description": "Normalized uppercase code redeemed." },
+        "uid": { "type": "string", "description": "UID of the user who redeemed the code." },
+        "grantType": { "type": "string", "enum": ["TURBO_MINUTES", "VIP_DAYS"], "description": "Optional reward type matching the redeemed code." },
+        "minutes": { "type": "integer", "description": "Minutes credited from the code." },
+        "vipDays": { "type": "integer", "description": "Optional VIP days granted from a VIP_DAYS code (1..365)." },
+        "claimedAt": { "type": "string", "format": "date-time", "description": "Immutable claim server timestamp." }
+      },
+      "required": ["code", "uid", "minutes", "claimedAt"]
+    },
+    "BugReport": {
+      "title": "BugReport",
+      "description": "In-app user bug report and auto-attached overlay/runtime diagnostics for the Admin inbox.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "description": "Reporter Firebase Auth UID." },
+        "email": { "type": "string", "description": "Optional reporter email, visible only to owner and admin (<= 120 chars)." },
+        "category": { "type": "string", "enum": ["OVERLAY", "CRASH", "PERFORMANCE", "ADS", "OTHER"], "description": "Bug category." },
+        "severity": { "type": "string", "enum": ["LOW", "NORMAL", "HIGH"], "description": "Issue severity." },
+        "title": { "type": "string", "description": "Short bug title (1..120 chars)." },
+        "description": { "type": "string", "description": "Detailed report description (1..1500 chars)." },
+        "errorLog": { "type": "string", "description": "Optional recent technical error log snippet (<= 1500 chars)." },
+        "deviceModel": { "type": "string", "description": "Device manufacturer and model (<= 100 chars)." },
+        "androidApi": { "type": "integer", "description": "Android SDK API level." },
+        "appVersionCode": { "type": "integer", "description": "Installed app versionCode." },
+        "appVersionName": { "type": "string", "description": "Installed app versionName (<= 30 chars)." },
+        "status": { "type": "string", "enum": ["OPEN", "IN_PROGRESS", "FIXED", "CLOSED"], "description": "Admin triage status." },
+        "adminReply": { "type": "string", "description": "Optional admin response shown to the reporter (<= 600 chars)." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Immutable submission timestamp." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Last modification timestamp." }
+      },
+      "required": [
+        "uid",
+        "category",
+        "severity",
+        "title",
+        "description",
+        "deviceModel",
+        "androidApi",
+        "appVersionCode",
+        "appVersionName",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable admin action log.",
+      "type": "object",
+      "properties": {
+        "actorUid": { "type": "string" },
+        "actorEmail": { "type": "string" },
+        "action": { "type": "string" },
+        "summary": { "type": "string" },
+        "targetUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorUid", "actorEmail", "action", "summary", "createdAt"]
     }
   },
   "firestore": {
@@ -273,7 +219,19 @@
     },
     "/turbo_time_grants/{grantId}": {
       "schema": { "$ref": "#/entities/TurboTimeGrant" },
-      "description": "Admin-issued bonus Turbo Time grants claimable once by the target user."
+      "description": "Admin-issued single or bulk bonus Turbo Time grants claimable once by the target user."
+    },
+    "/redeem_codes/{code}": {
+      "schema": { "$ref": "#/entities/RedeemCode" },
+      "description": "Admin-created promo/gift codes."
+    },
+    "/redeem_claims/{claimId}": {
+      "schema": { "$ref": "#/entities/RedeemClaim" },
+      "description": "Immutable per-user redeem receipts (doc ID: CODE_UID)."
+    },
+    "/bug_reports/{reportId}": {
+      "schema": { "$ref": "#/entities/BugReport" },
+      "description": "User bug reports & overlay diagnostic inbox."
     },
     "/audit_logs/{logId}": {
       "schema": { "$ref": "#/entities/AuditLog" },

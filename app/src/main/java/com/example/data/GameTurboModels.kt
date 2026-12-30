@@ -451,8 +451,19 @@ data class GameTurboSettings(
     val proRefreshLockUnlockUntilMs: Long = 0L,
     val proAdpfGuardUnlockUntilMs: Long = 0L,
     // Per-game custom X Game Space card background videos (JSON map)
-    val gameCardVideosJson: String = ""
-)
+    val gameCardVideosJson: String = "",
+    // v1.5 Daily Free Check-in (+2h once per day) & cached Admin/Promo VIP No-Ads Pass state
+    val lastDailyFreeClaimDateKey: String = "",
+    val vipActiveCached: Boolean = false,
+    val vipExpiresAtMs: Long = 0L,
+    val vipLifetime: Boolean = false,
+    val vipLabel: String = ""
+) {
+    fun isVipCurrentlyActive(nowMs: Long = System.currentTimeMillis()): Boolean {
+        if (!vipActiveCached) return false
+        return vipLifetime || vipExpiresAtMs > nowMs
+    }
+}
 
 enum class ProFeatureId(
     val title: String,
@@ -471,7 +482,8 @@ enum class ProFeatureId(
     )
 }
 
-const val AD_REWARD_DURATION_MS: Long = 3_600_000L // 1 hour per ad
+const val AD_REWARD_DURATION_MS: Long = 10_800_000L // 3 hours per ad (v1.5)
+const val DAILY_FREE_TURBO_DURATION_MS: Long = 7_200_000L // 2 hours daily free check-in (v1.5)
 const val PRO_FEATURE_UNLOCK_DURATION_MS: Long = 24L * 3_600_000L // 24 hours per ad
 
 val SLIDING_FRICTION_LABELS = listOf("OFF", "2.0", "1.0", "0.8", "0.5", "0.1", "0.05", "0.01")

@@ -218,9 +218,8 @@ class GameOverlayServiceLifecycleTest {
     }
 
     @Test
-    fun `shouldStopForExpiredTurboTime ignores unloaded default zero expiry and stops only when loaded and expired`() {
+    fun `shouldStopForExpiredTurboTime always returns false for v1_5 Free Forever overlay`() {
         val now = 1_766_700_000_000L
-        // Before initial DataStore emission completes, latestSettings has default 0L — must NOT stop service.
         assertFalse(
             GameOverlayService.shouldStopForExpiredTurboTime(
                 settingsLoaded = false,
@@ -228,7 +227,6 @@ class GameOverlayServiceLifecycleTest {
                 nowMs = now
             )
         )
-        // Once settings load with an active future expiry — must keep service running.
         assertFalse(
             GameOverlayService.shouldStopForExpiredTurboTime(
                 settingsLoaded = true,
@@ -236,15 +234,14 @@ class GameOverlayServiceLifecycleTest {
                 nowMs = now
             )
         )
-        // Once settings load and turbo time is expired — must stop service.
-        assertTrue(
+        assertFalse(
             GameOverlayService.shouldStopForExpiredTurboTime(
                 settingsLoaded = true,
                 expiresAtMs = now - 1L,
                 nowMs = now
             )
         )
-        assertTrue(
+        assertFalse(
             GameOverlayService.shouldStopForExpiredTurboTime(
                 settingsLoaded = true,
                 expiresAtMs = 0L,

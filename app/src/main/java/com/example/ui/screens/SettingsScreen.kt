@@ -92,8 +92,12 @@ import com.example.data.PermissionStatus
 import com.example.data.StorageRamHealthSnapshot
 import com.example.data.WallpaperTheme
 import com.example.security.SecurityAuditReport
+import com.example.firebase.BugReportCategory
+import com.example.firebase.BugReportSeverity
 import com.example.firebase.CloudSyncUiState
+import com.example.ui.components.BugReportCard
 import com.example.ui.components.CloudAccountSettingsCard
+import com.example.ui.components.RedeemGiftCodeCard
 import com.example.ui.components.ContextualHelpIconButton
 import com.example.ui.components.ContextualTipDialog
 import com.example.ui.components.CrosshairAndMistouchCard
@@ -178,6 +182,10 @@ fun SettingsScreen(
     onCloudSignOut: () -> Unit = {},
     onCloudSyncNow: () -> Unit = {},
     onCloudCopiedUid: () -> Unit = {},
+    onCloudRedeemCode: (String) -> Unit = {},
+    onCloudSubmitBugReport: (BugReportCategory, BugReportSeverity, String, String, Boolean) -> Unit = { _, _, _, _, _ -> },
+    dailyFreeClaimedToday: Boolean = false,
+    onClaimDailyFreeTime: () -> Unit = {},
     onOpenUserProfile: () -> Unit = {},
     refreshLockState: com.example.data.SystemRefreshLockState = com.example.data.SystemRefreshLockState(),
     rewardedAdReady: Boolean = false,
@@ -394,6 +402,10 @@ fun SettingsScreen(
                                     onCloudSignOut = onCloudSignOut,
                                     onCloudSyncNow = onCloudSyncNow,
                                     onCloudCopiedUid = onCloudCopiedUid,
+                                    onCloudRedeemCode = onCloudRedeemCode,
+                                    onCloudSubmitBugReport = onCloudSubmitBugReport,
+                                    dailyFreeClaimedToday = dailyFreeClaimedToday,
+                                    onClaimDailyFreeTime = onClaimDailyFreeTime,
                                     onOpenUserProfile = onOpenUserProfile,
                                     refreshLockState = refreshLockState,
                                     rewardedAdReady = rewardedAdReady,
@@ -510,6 +522,10 @@ fun SettingsScreen(
                                 onCloudSignOut = onCloudSignOut,
                                 onCloudSyncNow = onCloudSyncNow,
                                 onCloudCopiedUid = onCloudCopiedUid,
+                                onCloudRedeemCode = onCloudRedeemCode,
+                                onCloudSubmitBugReport = onCloudSubmitBugReport,
+                                dailyFreeClaimedToday = dailyFreeClaimedToday,
+                                onClaimDailyFreeTime = onClaimDailyFreeTime,
                                 onOpenUserProfile = onOpenUserProfile,
                                 refreshLockState = refreshLockState,
                                 rewardedAdReady = rewardedAdReady,
@@ -570,6 +586,10 @@ private fun SettingsCategoryDetail(
     onCloudSignOut: () -> Unit = {},
     onCloudSyncNow: () -> Unit = {},
     onCloudCopiedUid: () -> Unit = {},
+    onCloudRedeemCode: (String) -> Unit = {},
+    onCloudSubmitBugReport: (BugReportCategory, BugReportSeverity, String, String, Boolean) -> Unit = { _, _, _, _, _ -> },
+    dailyFreeClaimedToday: Boolean = false,
+    onClaimDailyFreeTime: () -> Unit = {},
     onOpenUserProfile: () -> Unit = {},
     refreshLockState: com.example.data.SystemRefreshLockState = com.example.data.SystemRefreshLockState(),
     rewardedAdReady: Boolean = false,
@@ -1143,6 +1163,10 @@ private fun SettingsCategoryDetail(
                 onCloudSignOut = onCloudSignOut,
                 onCloudSyncNow = onCloudSyncNow,
                 onCloudCopiedUid = onCloudCopiedUid,
+                onCloudRedeemCode = onCloudRedeemCode,
+                onCloudSubmitBugReport = onCloudSubmitBugReport,
+                dailyFreeClaimedToday = dailyFreeClaimedToday,
+                onClaimDailyFreeTime = onClaimDailyFreeTime,
                 onOpenUserProfile = onOpenUserProfile
             )
         }
@@ -1502,6 +1526,10 @@ private fun AboutAppSection(
     onCloudSignOut: () -> Unit = {},
     onCloudSyncNow: () -> Unit = {},
     onCloudCopiedUid: () -> Unit = {},
+    onCloudRedeemCode: (String) -> Unit = {},
+    onCloudSubmitBugReport: (BugReportCategory, BugReportSeverity, String, String, Boolean) -> Unit = { _, _, _, _, _ -> },
+    dailyFreeClaimedToday: Boolean = false,
+    onClaimDailyFreeTime: () -> Unit = {},
     onOpenUserProfile: () -> Unit = {}
 ) {
     val accent = LocalTurboAccent.current.accent
@@ -1525,7 +1553,17 @@ private fun AboutAppSection(
             onSignInClick = onCloudSignIn,
             onSignOutClick = onCloudSignOut,
             onSyncNowClick = onCloudSyncNow,
-            onCopiedUid = onCloudCopiedUid
+            onCopiedUid = onCloudCopiedUid,
+            dailyFreeClaimedToday = dailyFreeClaimedToday,
+            onClaimDailyFreeTime = onClaimDailyFreeTime
+        )
+        RedeemGiftCodeCard(
+            cloudState = cloudState,
+            onRedeemCode = onCloudRedeemCode
+        )
+        BugReportCard(
+            cloudState = cloudState,
+            onSubmitReport = onCloudSubmitBugReport
         )
         HorizontalDivider(color = CyberBorder.copy(alpha = 0.5f))
         Text(

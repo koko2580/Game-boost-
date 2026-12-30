@@ -211,6 +211,19 @@ class UnityAdsManager(private val appContext: Context) {
     @Volatile
     private var pendingRewardedLoad = false
 
+    private val _vipAdsDisabled = MutableStateFlow(false)
+    val vipAdsDisabled: StateFlow<Boolean> = _vipAdsDisabled.asStateFlow()
+
+    fun setVipAdsDisabled(disabled: Boolean) {
+        _vipAdsDisabled.value = disabled
+        if (disabled) {
+            pendingInterstitialLoad = false
+            interstitialLoaded = false
+            interstitialRetryRunnable?.let { mainHandler.removeCallbacks(it) }
+            interstitialRetryRunnable = null
+        }
+    }
+
     private var interstitialLoaded = false
     private var isLoadingInterstitial = false
     private var interstitialFailures = 0
@@ -395,12 +408,11 @@ class UnityAdsManager(private val appContext: Context) {
 
     private fun scheduleInitialAdLoads() {
         mainHandler.post {
-            pendingRewardedLoad = false
-            // Always prioritize preloading the rewarded ad immediately so it is ready on first tap.
-            loadRewardedAd()
-
             pendingInterstitialLoad = false
-            mainHandler.postDelayed({ loadInterstitialAd() }, 5_000L)
+            pendingRewardedLoad = false
+            if (_vipAdsDisabled.value) return@post
+            // v1.5: Intrusive interstitial / app-open ads disabled; only preload optional rewarded ads.
+            loadRewardedAd()
         }
     }
 
@@ -412,13 +424,13 @@ class UnityAdsManager(private val appContext: Context) {
         rewardedFailures = 0
         rewardedNextAllowedElapsedMs = 0L
         initFailures = 0
+        if (_vipAdsDisabled.value) return
         if (!isInitialized) {
             initialize(userInitiated = false)
         } else {
             _adHostHealthy.value = true
             mainHandler.post {
                 loadRewardedAd()
-                mainHandler.postDelayed({ loadInterstitialAd() }, 3_000L)
             }
         }
     }
@@ -518,138 +530,21 @@ class UnityAdsManager(private val appContext: Context) {
     }
     // endregion
 
-    // region Interstitial & Foreground Return Ad
+    // region Interstitial & Foreground Return Ad (Disabled in v1.5 for better UX)
     fun loadInterstitialAd() {
-        if (isRobolectricEnvironment() || isLoadingInterstitial || interstitialLoaded) return
-        if (!_isSdkInitialized.value) {
-            pendingInterstitialLoad = true
-            initialize()
-            return
-        }
-        if (!_adHostHealthy.value || !isNetworkAvailable()) return
-        val now = SystemClock.elapsedRealtime()
-        if (now < tlsBlockedUntilElapsedMs || now < interstitialNextAllowedElapsedMs) return
-
-        isLoadingInterstitial = true
-        runCatching {
-            UnityAds.load(
-                interstitialPlacement,
-                object : IUnityAdsLoadListener {
-                    override fun onUnityAdsAdLoaded(placementId: String?) {
-                        isLoadingInterstitial = false
-                        interstitialLoaded = true
-                        interstitialFailures = 0
-                        interstitialNextAllowedElapsedMs = 0L
-                        interstitialRetryRunnable?.let { mainHandler.removeCallbacks(it) }
-                        interstitialRetryRunnable = null
-                        if (BuildConfig.DEBUG) Log.d(TAG, "Unity Interstitial loaded: $placementId")
-                    }
-
-                    override fun onUnityAdsFailedToLoad(
-                        placementId: String?,
-                        error: UnityAds.UnityAdsLoadError?,
-                        message: String?
-                    ) {
-                        isLoadingInterstitial = false
-                        interstitialLoaded = false
-                        interstitialFailures++
-                        val mappedCode = mapUnityLoadError(error)
-                        val isSslError = AdLoadPolicy.isSslOrWebViewError(message)
-                        if (isSslError) {
-                            markSslOrWebViewCircuitBreaker(message)
-                        }
-                        val backoff = AdLoadPolicy.computeBackoffMs(mappedCode, message, interstitialFailures)
-                        interstitialNextAllowedElapsedMs = SystemClock.elapsedRealtime() + backoff
-                        if (BuildConfig.DEBUG) {
-                            Log.w(TAG, "Unity Interstitial deferred ${backoff / 1000}s ($error: $message)")
-                        }
-                        if (!isSslError && interstitialFailures <= MAX_AUTO_RETRIES) {
-                            interstitialRetryRunnable?.let { mainHandler.removeCallbacks(it) }
-                            val runnable = Runnable { loadInterstitialAd() }
-                            interstitialRetryRunnable = runnable
-                            mainHandler.postDelayed(runnable, backoff)
-                        }
-                    }
-                }
-            )
-        }.onFailure {
-            isLoadingInterstitial = false
-            interstitialLoaded = false
-        }
+        // v1.5: Intrusive interstitial and app-open ads are disabled for all users.
+        pendingInterstitialLoad = false
+        interstitialLoaded = false
+        isLoadingInterstitial = false
+        return
     }
 
     fun showInterstitialIfReady(activity: Activity, onComplete: () -> Unit = {}) {
-        if (isShowingFullScreenAd || activity.isFinishing || activity.isDestroyed) {
-            onComplete()
-            return
-        }
-        val now = System.currentTimeMillis()
-        if (now - lastInterstitialShownMs < INTERSTITIAL_COOLDOWN_MS) {
-            onComplete()
-            return
-        }
-        if (!interstitialLoaded || !_isSdkInitialized.value) {
-            loadInterstitialAd()
-            onComplete()
-            return
-        }
-
-        interstitialLoaded = false
-        isShowingFullScreenAd = true
-        UnityAds.show(
-            activity,
-            interstitialPlacement,
-            UnityAdsShowOptions(),
-            object : IUnityAdsShowListener {
-                override fun onUnityAdsShowFailure(
-                    placementId: String?,
-                    error: UnityAds.UnityAdsShowError?,
-                    message: String?
-                ) {
-                    isShowingFullScreenAd = false
-                    loadInterstitialAd()
-                    onComplete()
-                }
-
-                override fun onUnityAdsShowStart(placementId: String?) {
-                    isShowingFullScreenAd = true
-                }
-
-                override fun onUnityAdsShowClick(placementId: String?) = Unit
-
-                override fun onUnityAdsShowComplete(
-                    placementId: String?,
-                    state: UnityAds.UnityAdsShowCompletionState?
-                ) {
-                    isShowingFullScreenAd = false
-                    val finishedAt = System.currentTimeMillis()
-                    lastInterstitialShownMs = finishedAt
-                    lastForegroundAdShownMs = finishedAt
-                    loadInterstitialAd()
-                    onComplete()
-                }
-            }
-        )
+        onComplete()
     }
 
     fun showForegroundAdIfAvailable(activity: Activity, onComplete: () -> Unit = {}) {
-        val now = System.currentTimeMillis()
-        if (isShowingFullScreenAd ||
-            activity.isFinishing ||
-            activity.isDestroyed ||
-            now < suppressForegroundAdUntilMs ||
-            now - lastForegroundAdShownMs < FOREGROUND_AD_COOLDOWN_MS ||
-            now - lastInterstitialShownMs < INTERSTITIAL_COOLDOWN_MS
-        ) {
-            onComplete()
-            return
-        }
-        if (!interstitialLoaded || !_isSdkInitialized.value) {
-            loadInterstitialAd()
-            onComplete()
-            return
-        }
-        showInterstitialIfReady(activity, onComplete)
+        onComplete()
     }
 
     fun delayNextInterstitial() {
@@ -1033,6 +928,11 @@ fun UnityAdsBannerBar(
     val activity = remember(context) { context.findActivity() }
     val unityAdsManager = remember(context) {
         (context.applicationContext as? TurboGameApplication)?.unityAdsManager
+    }
+    val vipAdsDisabled by (unityAdsManager?.vipAdsDisabled ?: remember { MutableStateFlow(false) })
+        .collectAsState()
+    if (vipAdsDisabled) {
+        return
     }
     val sdkReady by (unityAdsManager?.isSdkInitialized ?: remember { MutableStateFlow(false) })
         .collectAsState()

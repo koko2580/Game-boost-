@@ -10,6 +10,8 @@ import androidx.lifecycle.viewModelScope
 import com.example.TurboGameApplication
 import com.example.ads.UnityAdsManager
 import com.example.data.AD_REWARD_DURATION_MS
+import com.example.data.DAILY_FREE_TURBO_DURATION_MS
+import com.example.firebase.VipStatus
 import com.example.data.AudioFxEngineStatus
 import com.example.data.BoostStepId
 import com.example.data.BoostStepStatus
@@ -228,6 +230,94 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
 
     private val _remainingTurboSeconds = MutableStateFlow(0L)
     val remainingTurboSeconds: StateFlow<Long> = _remainingTurboSeconds.asStateFlow()
+
+    @Volatile
+    private var remoteAdRewardMinutes: Long = 180L
+    @Volatile
+    private var remoteProUnlockHours: Long = 24L
+    @Volatile
+    private var remoteRewardEventLabel: String = ""
+
+    private val _vipStatus = MutableStateFlow(VipStatus())
+    val vipStatus: StateFlow<VipStatus> = _vipStatus.asStateFlow()
+
+    fun isVipActive(nowMs: Long = System.currentTimeMillis()): Boolean {
+        return _vipStatus.value.isCurrentlyActive(nowMs) || settings.value.isVipCurrentlyActive(nowMs)
+    }
+
+    fun applyRemoteVipStatus(status: VipStatus) {
+        val active = status.isCurrentlyActive()
+        _vipStatus.value = status
+        unityAdsManager?.setVipAdsDisabled(active)
+        val cur = settings.value
+        if (cur.vipActiveCached != active ||
+            cur.vipExpiresAtMs != status.expiresAtMs ||
+            cur.vipLifetime != status.lifetime ||
+            cur.vipLabel != status.label
+        ) {
+            updateSettings {
+                it.copy(
+                    vipActiveCached = active,
+                    vipExpiresAtMs = if (active) status.expiresAtMs else 0L,
+                    vipLifetime = active && status.lifetime,
+                    vipLabel = if (active) status.label.take(60) else ""
+                )
+            }
+        }
+    }
+
+    fun todayDateKey(nowMs: Long = System.currentTimeMillis()): String {
+        return java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+            .format(java.util.Date(nowMs))
+    }
+
+    fun isDailyFreeClaimedToday(nowMs: Long = System.currentTimeMillis()): Boolean {
+        return settings.value.lastDailyFreeClaimDateKey == todayDateKey(nowMs)
+    }
+
+    fun claimDailyFreeTurboTime() {
+        val now = System.currentTimeMillis()
+        val key = todayDateKey(now)
+        if (settings.value.lastDailyFreeClaimDateKey == key) {
+            showStatus("Daily Free +2h already claimed today — come back tomorrow!")
+            return
+        }
+        hardware.audioEnhancer.playTacticalTone()
+        hardware.audioEnhancer.pulseHaptic(true)
+        viewModelScope.launch {
+            var newExpiresAt = now + DAILY_FREE_TURBO_DURATION_MS
+            var alreadyClaimed = false
+            repo.updateSettings { current ->
+                if (current.lastDailyFreeClaimDateKey == key) {
+                    alreadyClaimed = true
+                    current
+                } else {
+                    val base = maxOf(now, current.turboTimeExpiresAtMs)
+                    newExpiresAt = base + DAILY_FREE_TURBO_DURATION_MS
+                    current.copy(
+                        turboTimeExpiresAtMs = newExpiresAt,
+                        lastDailyFreeClaimDateKey = key
+                    )
+                }
+            }
+            if (!alreadyClaimed) {
+                _remainingTurboSeconds.value = computeRemainingSeconds(newExpiresAt)
+                showStatus("Daily Free +2h Turbo Time claimed! (No Ads)")
+            } else {
+                showStatus("Daily Free +2h already claimed today")
+            }
+        }
+    }
+
+    fun applyRemoteRewardTuning(
+        adRewardMinutes: Long,
+        proUnlockHours: Long,
+        eventLabel: String
+    ) {
+        remoteAdRewardMinutes = adRewardMinutes.coerceIn(5L, 240L)
+        remoteProUnlockHours = proUnlockHours.coerceIn(1L, 72L)
+        remoteRewardEventLabel = eventLabel.trim().take(60)
+    }
 
     private val _adStep = MutableStateFlow<RewardedAdStep>(RewardedAdStep.Hidden)
     val adStep: StateFlow<RewardedAdStep> = _adStep.asStateFlow()
@@ -891,14 +981,7 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
                     _remainingTurboSeconds.value = computed
                     computed
                 }
-                if (rem <= 0L && _prefsLoaded.value) {
-                    if (GameOverlayService.isRunning || _isOverlayServiceRunning.value) {
-                        stopFloatingOverlayService()
-                        showStatus("Turbo Time ended — watch 1 short ad for +1h boost & Overlay")
-                    }
-                    if (_isInAppOverlayOpen.value) {
-                        _isInAppOverlayOpen.value = false
-                    }
+                if (rem <= 0L && _prefsLoaded.value && !isVipActive()) {
                     if (settings.value.cpuMode == CpuMode.MAX_PERFORMANCE) {
                         hardware.performanceEngine.setClockGuardWakeLock(false)
                         updateSettings { s ->
@@ -1038,12 +1121,8 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun skipAdAndLaunchSelectedGame() {
-        val hasTime = _remainingTurboSeconds.value > 0L ||
-            computeRemainingSeconds(settings.value.turboTimeExpiresAtMs) > 0L
         _adStep.value = RewardedAdStep.Hidden
-        if (hasTime) {
-            launchSelectedGame()
-        }
+        launchSelectedGame()
     }
 
     private fun showLoadedRewardedAd(
@@ -1060,7 +1139,7 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
                 grantOneHourReward(launchAfterReward, unlockMaxPerfAfterReward)
             },
             onClosedWithoutReward = {
-                showStatus("Watch the full ad to earn +1h:00m Turbo Time")
+                showStatus("Watch the full ad to earn +${remoteAdRewardMinutes}m Turbo Time")
             },
             onNotReady = {
                 _adStep.value = RewardedAdStep.TimeGatePrompt(
@@ -1087,10 +1166,12 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
         hardware.audioEnhancer.pulseHaptic(true)
         viewModelScope.launch {
             val now = System.currentTimeMillis()
-            var newExpiresAt = now + AD_REWARD_DURATION_MS
+            val rewardMinutes = remoteAdRewardMinutes.coerceIn(5L, 240L)
+            val rewardMs = rewardMinutes * 60_000L
+            var newExpiresAt = now + rewardMs
             repo.updateSettings { current ->
                 val base = maxOf(now, current.turboTimeExpiresAtMs)
-                newExpiresAt = base + AD_REWARD_DURATION_MS
+                newExpiresAt = base + rewardMs
                 current.copy(
                     turboTimeExpiresAtMs = newExpiresAt,
                     adsWatchedCount = current.adsWatchedCount + 1
@@ -1100,7 +1181,8 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
             if (unlockMaxPerfAfterReward) {
                 activateMaxPerformanceMode(announceUnlocked = true)
             } else {
-                showStatus("+1h:00m Turbo Time unlocked!")
+                val eventSuffix = if (remoteRewardEventLabel.isNotBlank()) " • $remoteRewardEventLabel" else ""
+                showStatus("+${rewardMinutes}m Turbo Time unlocked!$eventSuffix")
             }
             if (launchAfterReward) {
                 val s = settings.value
@@ -1116,6 +1198,7 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
         featureId: com.example.data.ProFeatureId,
         nowMs: Long = System.currentTimeMillis()
     ): Boolean {
+        if (isVipActive(nowMs)) return true
         val cur = settings.value
         val expires = when (featureId) {
             com.example.data.ProFeatureId.HIGH_REFRESH_LOCK -> cur.proRefreshLockUnlockUntilMs
@@ -1125,6 +1208,14 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun requestProFeatureUnlock(featureId: com.example.data.ProFeatureId) {
+        if (isVipActive()) {
+            hardware.audioEnhancer.pulseHaptic(true)
+            when (featureId) {
+                com.example.data.ProFeatureId.HIGH_REFRESH_LOCK -> toggleSystemRefreshLock(true)
+                com.example.data.ProFeatureId.ADPF_THERMAL_GUARD -> toggleAdpfContinuousGuard(true)
+            }
+            return
+        }
         hardware.audioEnhancer.pulseHaptic(false)
         unityAdsManager?.ensureRewardedAdReady(forceEvenIfThrottled = true)
         _adStep.value = RewardedAdStep.ProFeatureUnlockPrompt(featureId = featureId)
@@ -1180,19 +1271,21 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
         hardware.audioEnhancer.pulseHaptic(true)
         viewModelScope.launch {
             val now = System.currentTimeMillis()
+            val unlockHours = remoteProUnlockHours.coerceIn(1L, 72L)
+            val unlockMs = unlockHours * 3_600_000L
             repo.updateSettings { current ->
                 when (featureId) {
                     com.example.data.ProFeatureId.HIGH_REFRESH_LOCK -> {
                         val base = maxOf(now, current.proRefreshLockUnlockUntilMs)
                         current.copy(
-                            proRefreshLockUnlockUntilMs = base + com.example.data.PRO_FEATURE_UNLOCK_DURATION_MS,
+                            proRefreshLockUnlockUntilMs = base + unlockMs,
                             adsWatchedCount = current.adsWatchedCount + 1
                         )
                     }
                     com.example.data.ProFeatureId.ADPF_THERMAL_GUARD -> {
                         val base = maxOf(now, current.proAdpfGuardUnlockUntilMs)
                         current.copy(
-                            proAdpfGuardUnlockUntilMs = base + com.example.data.PRO_FEATURE_UNLOCK_DURATION_MS,
+                            proAdpfGuardUnlockUntilMs = base + unlockMs,
                             adsWatchedCount = current.adsWatchedCount + 1
                         )
                     }
@@ -1201,11 +1294,11 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
             when (featureId) {
                 com.example.data.ProFeatureId.HIGH_REFRESH_LOCK -> {
                     toggleSystemRefreshLock(true)
-                    showStatus("${featureId.title} unlocked for 24h!")
+                    showStatus("${featureId.title} unlocked for ${unlockHours}h!")
                 }
                 com.example.data.ProFeatureId.ADPF_THERMAL_GUARD -> {
                     toggleAdpfContinuousGuard(true)
-                    showStatus("${featureId.title} unlocked for 24h!")
+                    showStatus("${featureId.title} unlocked for ${unlockHours}h!")
                 }
             }
         }
@@ -1831,14 +1924,14 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
         if (mode == CpuMode.MAX_PERFORMANCE) {
             val remaining = maxOf(_remainingTurboSeconds.value, computeRemainingSeconds(settings.value.turboTimeExpiresAtMs))
             _remainingTurboSeconds.value = remaining
-            if (remaining <= 0L) {
+            if (!isVipActive() && remaining <= 0L) {
                 hardware.audioEnhancer.pulseHaptic(false)
                 openWatchAdPrompt(
                     targetGameName = "Max Performance",
                     launchAfterReward = false,
                     unlockMaxPerfAfterReward = true
                 )
-                showStatus("Max Performance requires Turbo Time — watch 1 ad to unlock (+1h)")
+                showStatus("Max Performance needs Turbo Time — claim Daily Free (+2h) or watch 1 ad (+${remoteAdRewardMinutes}m)")
                 return
             }
             activateMaxPerformanceMode(announceUnlocked = false)
@@ -1893,7 +1986,8 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
                 batteryPercent = _telemetry.value.batteryPercent,
                 isCharging = _telemetry.value.isCharging
             )
-            val prefix = if (announceUnlocked) "+1h Unlocked • " else ""
+            val shortLabel = if (remoteAdRewardMinutes % 60L == 0L) "+${remoteAdRewardMinutes / 60L}h" else "+${remoteAdRewardMinutes}m"
+            val prefix = if (announceUnlocked) "$shortLabel Unlocked • " else ""
             showStatus("${prefix}Max Performance ACTIVE (${maxSupportedHz}Hz ADPF + ${boost.freedMb}MB freed)")
         }
     }
@@ -2674,10 +2768,6 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun openInAppOverlay() {
         hardware.audioEnhancer.pulseHaptic(false)
-        if (_remainingTurboSeconds.value <= 0L && computeRemainingSeconds(settings.value.turboTimeExpiresAtMs) <= 0L) {
-            showStatus("Watch 1 short ad to unlock +1h Turbo Time & Overlay")
-            return
-        }
         _statusMessage.value = null
         overlayPerfController.refreshDiagnostics(
             settings = settings.value,
@@ -2934,14 +3024,6 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
             showStatus("Internet connection required to use Turbo X")
             return
         }
-        val hasTime = _remainingTurboSeconds.value > 0L ||
-            computeRemainingSeconds(settings.value.turboTimeExpiresAtMs) > 0L
-        if (!hasTime) {
-            stopFloatingOverlayService()
-            _isInAppOverlayOpen.value = false
-            showStatus("Turbo Time expired — watch 1 short ad for +1h boost & Overlay")
-            return
-        }
         val ctx = getApplication<Application>()
         if (!hardware.checkPermissions().overlayGranted) {
             openInAppOverlay()
@@ -2987,14 +3069,6 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
         viewModelScope.launch {
             val remaining = runCatching { repo.getRemainingTurboSecondsChecked() }.getOrDefault(0L)
             _remainingTurboSeconds.value = remaining
-            if (remaining <= 0L) {
-                val gameName = addedGames.value.find { it.packageName == pkg }?.appName ?: pkg
-                openWatchAdPrompt(
-                    targetGameName = gameName,
-                    launchAfterReward = true
-                )
-                return@launch
-            }
             hardware.audioEnhancer.playTacticalTone()
             hardware.audioEnhancer.pulseHaptic(true)
             val res = hardware.performRealMemoryBoost(
@@ -3031,14 +3105,6 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
         viewModelScope.launch {
             val remaining = runCatching { repo.getRemainingTurboSecondsChecked() }.getOrDefault(0L)
             _remainingTurboSeconds.value = remaining
-            if (remaining <= 0L) {
-                val gameName = addedGames.value.find { it.packageName == pkg }?.appName ?: pkg
-                openWatchAdPrompt(
-                    targetGameName = gameName,
-                    launchAfterReward = true
-                )
-                return@launch
-            }
             launchGamePackage(pkg, s)
         }
     }
@@ -3055,30 +3121,12 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
         viewModelScope.launch {
             val remaining = runCatching { repo.getRemainingTurboSecondsChecked() }.getOrDefault(0L)
             _remainingTurboSeconds.value = remaining
-            if (remaining <= 0L) {
-                val gameName = addedGames.value.find { it.packageName == pkg }?.appName ?: pkg
-                openWatchAdPrompt(
-                    targetGameName = gameName,
-                    launchAfterReward = true
-                )
-                return@launch
-            }
             launchGamePackage(pkg, s)
         }
     }
 
     private suspend fun launchGamePackage(pkg: String, s: GameTurboSettings) {
-        val hasTurboTime = computeRemainingSeconds(s.turboTimeExpiresAtMs) > 0L
-        if (!hasTurboTime) {
-            val gameName = addedGames.value.find { it.packageName == pkg }?.appName ?: pkg
-            stopFloatingOverlayService()
-            _isInAppOverlayOpen.value = false
-            openWatchAdPrompt(
-                targetGameName = gameName,
-                launchAfterReward = true
-            )
-            return
-        }
+        val hasTurboTime = isVipActive() || computeRemainingSeconds(s.turboTimeExpiresAtMs) > 0L
         val profile = _hyperPerfState.value.perGameProfiles[pkg]
         val autoRule = _perGameAutoRules.value[pkg]?.takeIf { it.enabled }
         var effectiveSettings = if (profile != null) {
@@ -3242,12 +3290,8 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
                 cacheLimitIndex = effectiveSettings.cacheLimitIndex
             )
         }
-        if (hasTurboTime && hardware.checkPermissions().overlayGranted) {
+        if (hardware.checkPermissions().overlayGranted) {
             startFloatingOverlayService()
-        } else if (!hasTurboTime) {
-            stopFloatingOverlayService()
-            _isInAppOverlayOpen.value = false
-            showStatus("Launching $gameName normally — Overlay requires Turbo Time")
         }
         _sessionHistory.value = listOf(
             GameSessionRecord(
@@ -3262,12 +3306,8 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
         unityAdsManager?.suppressForegroundAdTemporarily(180_000L)
         val launched = hardware.launchPackage(pkg)
         if (!launched) {
-            if (hasTurboTime) {
-                showStatus("Could not launch $gameName — opening Game Panel")
-                _isInAppOverlayOpen.value = true
-            } else {
-                showStatus("Could not launch $gameName")
-            }
+            showStatus("Could not launch $gameName — opening Game Panel")
+            _isInAppOverlayOpen.value = true
         }
     }
 

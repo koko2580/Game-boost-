@@ -71,12 +71,24 @@ fun RewardedAdDialog(
     adLoading: Boolean,
     adError: String?,
     cooldownSeconds: Int = 0,
+    adRewardMinutes: Long = 180L,
     onWatchAd: () -> Unit,
     onRetryLoad: () -> Unit,
     onPlayWithoutAd: (() -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     val palette = LocalTurboAccent.current
+    val safeRewardMinutes = adRewardMinutes.coerceIn(5L, 240L)
+    val rewardHours = safeRewardMinutes / 60L
+    val rewardRemMins = safeRewardMinutes % 60L
+    val shortRewardLabel = if (rewardRemMins == 0L) "+${rewardHours}h" else "+${safeRewardMinutes}m"
+    val titleDurationLabel = when {
+        rewardRemMins == 0L && rewardHours == 1L -> "+1 Hour"
+        rewardRemMins == 0L -> "+$rewardHours Hours"
+        else -> "+$safeRewardMinutes Min"
+    }
+    val rewardClockLabel = String.format(Locale.US, "%d:%02d:00", rewardHours, rewardRemMins)
+    val burmeseDurationLabel = if (rewardRemMins == 0L) "$rewardHours နာရီ" else "$safeRewardMinutes မိနစ်"
 
     when (step) {
         RewardedAdStep.Hidden -> Unit
@@ -116,9 +128,10 @@ fun RewardedAdDialog(
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 Row(
+                                    modifier = Modifier.weight(1f),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
@@ -132,35 +145,48 @@ fun RewardedAdDialog(
                                         Text(
                                             text = "1 Short Ad  →  Full Access",
                                             style = MaterialTheme.typography.labelSmall,
-                                            color = TextMuted
+                                            color = TextMuted,
+                                            maxLines = 1
                                         )
                                         Text(
-                                            text = "+60 Min (1:00:00) Unlocked",
+                                            text = "+$safeRewardMinutes Min ($rewardClockLabel)",
                                             style = MaterialTheme.typography.titleMedium.copy(
                                                 fontFamily = RajdhaniFontFamily,
                                                 fontWeight = FontWeight.Bold
                                             ),
-                                            color = EmeraldBright
+                                            color = EmeraldBright,
+                                            maxLines = 1
                                         )
                                     }
                                 }
-                                Text(
-                                    text = when {
-                                        adReady -> "⚡ Ready Now"
-                                        isLoadingNow -> "Preparing..."
-                                        cooldownSeconds > 0 -> "Retry (${cooldownSeconds}s)"
-                                        else -> "Tap Retry"
-                                    },
-                                    style = MaterialTheme.typography.labelMedium.copy(
-                                        fontWeight = if (adReady) FontWeight.Bold else FontWeight.Medium
-                                    ),
-                                    color = when {
-                                        adReady -> EmeraldBright
-                                        isLoadingNow -> ElectricCyan
-                                        cooldownSeconds > 0 -> CyberAmber
-                                        else -> TextSecondary
-                                    }
-                                )
+                                val badgeColor = when {
+                                    adReady -> EmeraldBright
+                                    isLoadingNow -> ElectricCyan
+                                    cooldownSeconds > 0 -> CyberAmber
+                                    else -> TextSecondary
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(badgeColor.copy(alpha = 0.14f))
+                                        .border(1.dp, badgeColor.copy(alpha = 0.45f), RoundedCornerShape(8.dp))
+                                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                                ) {
+                                    Text(
+                                        text = when {
+                                            adReady -> "⚡ Ready"
+                                            isLoadingNow -> "Loading..."
+                                            cooldownSeconds > 0 -> "${cooldownSeconds}s"
+                                            else -> "Retry"
+                                        },
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontWeight = if (adReady) FontWeight.Bold else FontWeight.Medium
+                                        ),
+                                        color = badgeColor,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
                             }
 
                             Column(
@@ -191,7 +217,7 @@ fun RewardedAdDialog(
                             }
 
                             if (!adReady && !isLoadingNow && (!adError.isNullOrBlank() || cooldownSeconds > 0)) {
-                                val statusText = adError ?: "Ad is warming up — tap Retry to unlock your 60 min session."
+                                val statusText = adError ?: "Ad is warming up — tap Retry to unlock your $safeRewardMinutes min session."
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     verticalAlignment = Alignment.CenterVertically,
@@ -275,7 +301,7 @@ fun RewardedAdDialog(
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
-                                        text = if (step.launchAfterReward) "Unlock +1h & Play" else "Watch Ad (+1h)",
+                                        text = if (step.launchAfterReward) "Unlock $shortRewardLabel & Play" else "Watch Ad ($shortRewardLabel)",
                                         fontWeight = FontWeight.Bold
                                     )
                                 }
@@ -284,17 +310,17 @@ fun RewardedAdDialog(
                     }
 
                     val titleString = when {
-                        step.unlockMaxPerfAfterReward -> "Unlock Max Performance (+1h)"
+                        step.unlockMaxPerfAfterReward -> "Unlock Max Performance ($shortRewardLabel)"
                         step.launchAfterReward -> "Power Up & Enter Game"
-                        else -> "Add +1 Hour Turbo Time"
+                        else -> "Add $titleDurationLabel Turbo Time"
                     }
                     val bodyString = when {
                         step.unlockMaxPerfAfterReward ->
-                            "Max Performance အသုံးပြုဖို့ Turbo Time လိုအပ်ပါတယ်။ Ad တစ်ခုတည်း ကြည့်ပြီး မိနစ် ၆၀ လုံး အပြည့်အဝ Boost ရယူလိုက်ပါ!"
+                            "Max Performance အသုံးပြုဖို့ Turbo Time လိုအပ်ပါတယ်။ Ad တစ်ခုတည်း ကြည့်ပြီး $burmeseDurationLabel လုံး အပြည့်အဝ Boost ရယူလိုက်ပါ!"
                         step.launchAfterReward && step.targetGameName != null ->
-                            "Ad တစ်ခုတည်း ကြည့်ရုံနဲ့ မိနစ် ၆၀ လုံး Lag မရှိဘဲ ဆော့နိုင်ပြီ! ကြည့်ပြီးတာနဲ့ ${step.targetGameName} ထဲ အလိုအလျောက် တန်းဝင်ပေးပါမယ် 🚀"
+                            "Ad တစ်ခုတည်း ကြည့်ရုံနဲ့ $burmeseDurationLabel လုံး Lag မရှိဘဲ ဆော့နိုင်ပြီ! ကြည့်ပြီးတာနဲ့ ${step.targetGameName} ထဲ အလိုအလျောက် တန်းဝင်ပေးပါမယ် 🚀"
                         else ->
-                            "လက်ကျန်အချိန်: ${formatCountdownClock(remainingTurboSeconds)}။ Ad တစ်ခုကြည့်ပြီး မိနစ် ၆၀ ထပ်တိုးလို့ Overlay နဲ့ Full Boost ဆက်သုံးနိုင်ပါတယ်။"
+                            "လက်ကျန်အချိန်: ${formatCountdownClock(remainingTurboSeconds)}။ Ad တစ်ခုကြည့်ပြီး $burmeseDurationLabel ထပ်တိုးလို့ Overlay နဲ့ Full Boost ဆက်သုံးနိုင်ပါတယ်။"
                     }
 
                     if (isLandscape) {

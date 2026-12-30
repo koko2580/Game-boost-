@@ -407,7 +407,7 @@ fun XSpaceTopRail(
                     modifier = Modifier.size(16.dp)
                 )
                 Text(
-                    text = if (timeActive) "${minsLeft}m" else "+1h",
+                    text = if (timeActive) "${minsLeft}m" else "+3h",
                     style = MaterialTheme.typography.titleSmall.copy(
                         fontFamily = RajdhaniFontFamily,
                         fontWeight = FontWeight.Bold,

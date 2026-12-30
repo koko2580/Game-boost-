@@ -31,6 +31,45 @@ enum class GrantStatus {
     }
 }
 
+enum class BugReportCategory(val label: String) {
+    OVERLAY("Overlay"),
+    CRASH("Crash"),
+    PERFORMANCE("Performance"),
+    ADS("Ads & Reward"),
+    OTHER("Other");
+
+    companion object {
+        fun fromRaw(raw: String?): BugReportCategory {
+            return entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: OTHER
+        }
+    }
+}
+
+enum class BugReportSeverity(val label: String) {
+    LOW("Low"),
+    NORMAL("Normal"),
+    HIGH("High");
+
+    companion object {
+        fun fromRaw(raw: String?): BugReportSeverity {
+            return entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: NORMAL
+        }
+    }
+}
+
+enum class BugReportStatus(val label: String) {
+    OPEN("Open"),
+    IN_PROGRESS("In Progress"),
+    FIXED("Fixed"),
+    CLOSED("Closed");
+
+    companion object {
+        fun fromRaw(raw: String?): BugReportStatus {
+            return entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: OPEN
+        }
+    }
+}
+
 @Keep
 @IgnoreExtraProperties
 data class RemoteAppConfig(
@@ -40,7 +79,7 @@ data class RemoteAppConfig(
     val maintenanceTitle: String = "",
     val maintenanceMessage: String = "",
     val latestVersionCode: Long = 1L,
-    val latestVersionName: String = "1.4.1",
+    val latestVersionName: String = "1.5",
     val minSupportedVersionCode: Long = 1L,
     val updateUrl: String = "",
     val updateMessage: String = "",
@@ -50,6 +89,11 @@ data class RemoteAppConfig(
     val announcementBody: String = "",
     val announcementType: String = AnnouncementType.INFO.name,
     val announcementVersion: Long = 0L,
+    // Optional #4 Remote Reward & Ad Tuning fields (backward-compatible with older Admin configs)
+    val adRewardTurboMinutes: Long? = null,
+    val proUnlockHours: Long? = null,
+    val maxDailyAdRewards: Long? = null,
+    val rewardEventLabel: String? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null,
     val updatedBy: String = ""
 ) {
@@ -69,6 +113,16 @@ data class RemoteAppConfig(
         val trimmed = updateUrl.trim()
         return trimmed.takeIf { it.startsWith("https://", ignoreCase = true) && it.length <= 300 }
     }
+
+    fun effectiveAdRewardMinutes(): Long = (adRewardTurboMinutes ?: 180L).coerceIn(5L, 240L)
+
+    fun effectiveAdRewardDurationMs(): Long = effectiveAdRewardMinutes() * 60_000L
+
+    fun effectiveProUnlockHours(): Long = (proUnlockHours ?: 24L).coerceIn(1L, 72L)
+
+    fun effectiveProUnlockDurationMs(): Long = effectiveProUnlockHours() * 3_600_000L
+
+    fun effectiveRewardEventLabel(): String = rewardEventLabel?.trim()?.take(60).orEmpty()
 }
 
 @Keep
@@ -80,9 +134,74 @@ data class RemoteTurboTimeGrant(
     val reason: String = "",
     val status: String = GrantStatus.PENDING.name,
     val grantedBy: String = "",
+    // Optional #7 Bulk Compensation metadata
+    val batchId: String? = null,
+    val targetAppVersion: String? = null,
+    val expiresAt: Timestamp? = null,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null,
     @ServerTimestamp val claimedAt: Timestamp? = null
+) {
+    fun isExpired(nowMs: Long = System.currentTimeMillis()): Boolean {
+        val exp = expiresAt ?: return false
+        return exp.toDate().time < nowMs
+    }
+}
+
+@Keep
+@IgnoreExtraProperties
+data class RemoteBugReport(
+    @DocumentId val id: String = "",
+    val uid: String = "",
+    val email: String? = null,
+    val category: String = BugReportCategory.OTHER.name,
+    val severity: String = BugReportSeverity.NORMAL.name,
+    val title: String = "",
+    val description: String = "",
+    val errorLog: String? = null,
+    val deviceModel: String = "",
+    val androidApi: Long = 0L,
+    val appVersionCode: Long = 0L,
+    val appVersionName: String = "",
+    val status: String = BugReportStatus.OPEN.name,
+    val adminReply: String? = null,
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @ServerTimestamp val updatedAt: Timestamp? = null
+) {
+    fun parsedStatus(): BugReportStatus = BugReportStatus.fromRaw(status)
+    fun parsedCategory(): BugReportCategory = BugReportCategory.fromRaw(category)
+}
+
+enum class RedeemGrantType {
+    TURBO_MINUTES,
+    VIP_DAYS;
+
+    companion object {
+        fun fromRaw(raw: String?): RedeemGrantType {
+            return entries.firstOrNull { it.name.equals(raw, ignoreCase = true) } ?: TURBO_MINUTES
+        }
+    }
+}
+
+data class VipStatus(
+    val active: Boolean = false,
+    val expiresAtMs: Long = 0L,
+    val lifetime: Boolean = false,
+    val label: String = "",
+    val source: String = ""
+) {
+    fun isCurrentlyActive(nowMs: Long = System.currentTimeMillis()): Boolean {
+        if (!active) return false
+        return lifetime || expiresAtMs > nowMs
+    }
+}
+
+data class RedeemCodeResult(
+    val code: String,
+    val grantType: RedeemGrantType = RedeemGrantType.TURBO_MINUTES,
+    val minutes: Long = 0L,
+    val vipDays: Long = 0L,
+    val description: String = ""
 )
 
 data class CloudUserSummary(
@@ -103,7 +222,18 @@ data class CloudSyncUiState(
     val errorMessage: String? = null,
     val dismissedAnnouncementVersion: Long = -1L,
     val dismissedUpdateVersionCode: Long = -1L,
-    val dismissedSignInPrompt: Boolean = false
+    val dismissedSignInPrompt: Boolean = false,
+    // #2 Redeem code UI state
+    val redeeming: Boolean = false,
+    val redeemMessage: String? = null,
+    val redeemError: String? = null,
+    // #3 Bug report UI state
+    val submittingBugReport: Boolean = false,
+    val bugReportMessage: String? = null,
+    val bugReportError: String? = null,
+    val myBugReports: List<RemoteBugReport> = emptyList(),
+    // v1.5 Admin-granted / promo VIP No-Ads Pass state
+    val vipStatus: VipStatus = VipStatus()
 ) {
     val signedIn: Boolean get() = user != null && user.uid.isNotBlank()
 }

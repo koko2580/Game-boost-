@@ -446,6 +446,27 @@ object TutorialCatalog {
 
     val whatsNewEntries: List<WhatsNewEntry> = listOf(
         WhatsNewEntry(
+            version = "v1.5",
+            title = TutorialBilingualText(
+                "Gamer-First Update: Free Overlay, 3h Rewards & VIP No-Ads Pass",
+                "Gamer-First Update: Free Overlay, 3h Rewards & VIP No-Ads Pass"
+            ),
+            highlights = listOf(
+                TutorialBilingualText(
+                    "Floating Overlay နှင့် Game Launch ကို Turbo Time မလိုဘဲ Free Forever အသုံးပြုနိုင်ပါပြီ",
+                    "Floating Overlay and game launching are now Free Forever with no Turbo Time blocker"
+                ),
+                TutorialBilingualText(
+                    "App-Open / Interstitial ကြော်ငြာများကို အပြီးသတ်ပိတ်လိုက်ပြီး နေ့စဉ် Free +2h Check-in နှင့် ကြော်ငြာ ၁ ခု = 3 နာရီ (+180m) ပေးထားပါတယ်",
+                    "Removed intrusive app-open & interstitial ads; added Daily Free +2h check-in and 1 Ad = 3 hours (+180m)"
+                ),
+                TutorialBilingualText(
+                    "Admin-Granted VIP / No-Ads Pass နှင့် VIP Promo Code များကို အပြည့်အဝထောက်ပံ့ပေးထားပြီး VIP အသုံးပြုသူများ ကြော်ငြာလုံးဝမပါဘဲ Max Performance / Pro Features သုံးနိုင်ပါတယ်",
+                    "Added support for Admin-granted VIP / No-Ads Pass and VIP promo codes unlocking zero-ads, Max Performance, and Pro features"
+                )
+            )
+        ),
+        WhatsNewEntry(
             version = "v1.4.1",
             title = TutorialBilingualText(
                 "Hotfix: Floating Overlay Stability & X Space Optimization",

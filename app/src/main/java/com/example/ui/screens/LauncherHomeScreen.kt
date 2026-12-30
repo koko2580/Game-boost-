@@ -2621,7 +2621,7 @@ private fun TurboPlayTimeTelemetryCard(
         ) {
             Icon(Icons.Rounded.Bolt, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(modifier = Modifier.width(4.dp))
-            Text("+1h Ad", maxLines = 1)
+            Text("+3h Ad", maxLines = 1)
         }
     }
 }

@@ -307,6 +307,10 @@ class MainActivity : ComponentActivity() {
             }
             var activeCloudSignOut by remember { mutableStateOf<() -> Unit>({}) }
             var activeCloudSyncNow by remember { mutableStateOf<() -> Unit>({}) }
+            var activeCloudRedeemCode by remember { mutableStateOf<(String) -> Unit>({}) }
+            var activeCloudSubmitBugReport by remember {
+                mutableStateOf<(com.example.firebase.BugReportCategory, com.example.firebase.BugReportSeverity, String, String, Boolean) -> Unit>({ _, _, _, _, _ -> })
+            }
             var activeDismissAnnouncement by remember { mutableStateOf<(Long) -> Unit>({}) }
             var activeDismissUpdate by remember { mutableStateOf<(Long) -> Unit>({}) }
 
@@ -337,16 +341,35 @@ class MainActivity : ComponentActivity() {
                         cloudSessionVm.startGrantObserver { minutes, reason ->
                             viewModel.grantAdminBonusTurboTime(minutes, reason)
                         }
+                        cloudSessionVm.startBugReportsObserver()
+                        cloudSessionVm.startVipObserver { status ->
+                            viewModel.applyRemoteVipStatus(status)
+                        }
                     }
 
                     LaunchedEffect(cloudSessionVm, isNetworkConnected, isResumed) {
                         if (isNetworkConnected && isResumed) {
-                            cloudSessionVm.syncDeviceProfile(latestTelemetry, force = false)
+                            cloudSessionVm.syncDeviceProfile(
+                                telemetry = latestTelemetry,
+                                totalGamesAdded = settings.addedGamePackages.size,
+                                force = false
+                            )
                         }
                     }
 
                     val resolvedConfig = (configStream as? CloudConfigStreamState.Success)?.config
                     val streamError = (configStream as? CloudConfigStreamState.Error)?.message
+
+                    LaunchedEffect(resolvedConfig) {
+                        if (resolvedConfig != null) {
+                            viewModel.applyRemoteRewardTuning(
+                                adRewardMinutes = resolvedConfig.effectiveAdRewardMinutes(),
+                                proUnlockHours = resolvedConfig.effectiveProUnlockHours(),
+                                eventLabel = resolvedConfig.effectiveRewardEventLabel()
+                            )
+                        }
+                    }
+
                     val combinedCloudState = sessionMeta.copy(
                         firebaseAvailable = true,
                         user = summary,
@@ -359,7 +382,34 @@ class MainActivity : ComponentActivity() {
                     SideEffect {
                         activeCloudState = combinedCloudState
                         activeCloudSyncNow = {
-                            cloudSessionVm.syncDeviceProfile(latestTelemetry, force = true)
+                            cloudSessionVm.syncDeviceProfile(
+                                telemetry = latestTelemetry,
+                                totalGamesAdded = settings.addedGamePackages.size,
+                                force = true
+                            )
+                        }
+                        activeCloudRedeemCode = { rawCode ->
+                            cloudSessionVm.redeemGiftCode(rawCode) { redeemed ->
+                                if (redeemed.minutes > 0L) {
+                                    viewModel.grantAdminBonusTurboTime(
+                                        minutes = redeemed.minutes,
+                                        reason = "Code ${redeemed.code}"
+                                    )
+                                }
+                                if (redeemed.grantType == com.example.firebase.RedeemGrantType.VIP_DAYS) {
+                                    viewModel.showStatus("VIP No-Ads Pass activated (${redeemed.vipDays}d)!")
+                                }
+                            }
+                        }
+                        activeCloudSubmitBugReport = { category, severity, title, desc, attachLog ->
+                            cloudSessionVm.submitBugReport(
+                                category = category,
+                                severity = severity,
+                                title = title,
+                                description = desc,
+                                telemetry = latestTelemetry,
+                                attachErrorLog = attachLog
+                            )
                         }
                         activeDismissAnnouncement = { version ->
                             cloudSessionVm.dismissAnnouncement(version)
@@ -377,6 +427,7 @@ class MainActivity : ComponentActivity() {
                                 onSignOutComplete = {
                                     cloudAuthBusy = false
                                     currentFirebaseUser = null
+                                    viewModel.applyRemoteVipStatus(com.example.firebase.VipStatus())
                                 }
                             )
                         }
@@ -392,6 +443,8 @@ class MainActivity : ComponentActivity() {
                         dismissedSignInPrompt = cloudSignInPromptDismissed
                     )
                     activeCloudSyncNow = {}
+                    activeCloudRedeemCode = {}
+                    activeCloudSubmitBugReport = { _, _, _, _, _ -> }
                     activeCloudSignOut = {}
                     activeDismissAnnouncement = {}
                     activeDismissUpdate = {}
@@ -958,7 +1011,9 @@ class MainActivity : ComponentActivity() {
                                     isNetworkConnected &&
                                     !isOverlayOpen &&
                                     launchingGameName == null &&
-                                    currentRoute == ROUTE_LAUNCHER,
+                                    currentRoute == ROUTE_LAUNCHER &&
+                                    !settings.isVipCurrentlyActive() &&
+                                    !activeCloudState.vipStatus.isCurrentlyActive(),
                                 cloudState = activeCloudState,
                                 onCloudSignIn = triggerCloudSignIn,
                                 onDismissCloudAnnouncement = activeDismissAnnouncement,
@@ -1216,6 +1271,10 @@ class MainActivity : ComponentActivity() {
                                 onCloudSignOut = activeCloudSignOut,
                                 onCloudSyncNow = activeCloudSyncNow,
                                 onCloudCopiedUid = { viewModel.showStatus("User ID copied") },
+                                onCloudRedeemCode = activeCloudRedeemCode,
+                                onCloudSubmitBugReport = activeCloudSubmitBugReport,
+                                dailyFreeClaimedToday = settings.lastDailyFreeClaimDateKey == viewModel.todayDateKey(),
+                                onClaimDailyFreeTime = viewModel::claimDailyFreeTurboTime,
                                 onOpenUserProfile = {
                                     navController.navigate(ROUTE_USER_PROFILE) { launchSingleTop = true }
                                 },
@@ -1730,6 +1789,7 @@ class MainActivity : ComponentActivity() {
                         adLoading = rewardedAdLoading,
                         adError = rewardedAdError,
                         cooldownSeconds = rewardedCooldownSeconds,
+                        adRewardMinutes = activeCloudState.config?.effectiveAdRewardMinutes() ?: 180L,
                         onWatchAd = { viewModel.watchRealRewardedAd(this@MainActivity) },
                         onRetryLoad = viewModel::retryLoadRewardedAd,
                         onPlayWithoutAd = viewModel::skipAdAndLaunchSelectedGame,

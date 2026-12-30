@@ -1975,7 +1975,7 @@ class TurboXMatrixAndPerfTest {
         composeTestRule.onNodeWithTag("start_play_button").performClick()
         assertTrue(launchClicked)
 
-        // Verify GameTurboViewModel.launchSelectedGame opens TimeGatePrompt with launchAfterReward = true when remainingTurboSeconds == 0
+        // Verify v1.5 Free Forever: GameTurboViewModel.launchSelectedGame does NOT block with TimeGatePrompt when remainingTurboSeconds == 0
         val app = ApplicationProvider.getApplicationContext<android.app.Application>()
         val vm = GameTurboViewModel(app)
         val collector = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default).launch {
@@ -1996,23 +1996,20 @@ class TurboXMatrixAndPerfTest {
                 Thread.sleep(25L)
             }
             vm.launchSelectedGame()
-            repeat(60) {
+            repeat(20) {
                 org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
-                if (vm.adStep.value is RewardedAdStep.TimeGatePrompt) return@repeat
-                Thread.sleep(25L)
+                Thread.sleep(20L)
             }
-            val prompt = vm.adStep.value as? RewardedAdStep.TimeGatePrompt
-            org.junit.Assert.assertNotNull(prompt)
-            assertTrue(prompt?.launchAfterReward == true)
+            assertEquals(RewardedAdStep.Hidden, vm.adStep.value)
         } finally {
             collector.cancel()
         }
 
-        // Verify RewardedAdDialog unlocks +1h & Play strictly via ad (no bypass Play Now button)
+        // Verify RewardedAdDialog unlocks +3h & Play strictly via ad (no bypass Play Now button)
         composeTestRule.runOnUiThread { showGateDialog.value = true }
         composeTestRule.waitForIdle()
         assertEquals(0, composeTestRule.onAllNodesWithText("Play Now").fetchSemanticsNodes().size)
-        composeTestRule.onNodeWithText("Unlock +1h & Play").assertIsDisplayed().performClick()
+        composeTestRule.onNodeWithText("Unlock +3h & Play").assertIsDisplayed().performClick()
         assertTrue(watchAdClicked)
     }
 

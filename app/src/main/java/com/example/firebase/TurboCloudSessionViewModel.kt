@@ -38,6 +38,8 @@ class TurboCloudSessionViewModel(
     private val inFlightGrantIds = mutableSetOf<String>()
     private val creditedGrantIds = mutableSetOf<String>()
     private var grantsJob: Job? = null
+    private var bugReportsJob: Job? = null
+    private var vipJob: Job? = null
     private var lastAutoHeartbeatAtMs: Long = 0L
 
     val configState: StateFlow<CloudConfigStreamState> = repository.observeAppConfig()
@@ -71,8 +73,9 @@ class TurboCloudSessionViewModel(
                     }
                 }
                 .collect { grants ->
-                    _sessionMeta.update { it.copy(pendingGrantCount = grants.size) }
-                    for (grant in grants) {
+                    val activeGrants = grants.filter { !it.isExpired() }
+                    _sessionMeta.update { it.copy(pendingGrantCount = activeGrants.size) }
+                    for (grant in activeGrants) {
                         val id = grant.id
                         if (id.isBlank() || grant.minutes <= 0L) continue
                         if (!inFlightGrantIds.add(id)) continue
@@ -100,7 +103,44 @@ class TurboCloudSessionViewModel(
         }
     }
 
-    fun syncDeviceProfile(telemetry: HardwareTelemetry, force: Boolean = false) {
+    fun startBugReportsObserver() {
+        if (bugReportsJob?.isActive == true) return
+        bugReportsJob = viewModelScope.launch {
+            repository.observeMyBugReports()
+                .catch { error ->
+                    val firestoreError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (firestoreError == null && error is CancellationException) throw error
+                }
+                .collect { reports ->
+                    _sessionMeta.update { it.copy(myBugReports = reports) }
+                }
+        }
+    }
+
+    fun startVipObserver(onVipChanged: (VipStatus) -> Unit) {
+        if (vipJob?.isActive == true) return
+        vipJob = viewModelScope.launch {
+            repository.observeMyVipStatus()
+                .catch { error ->
+                    val firestoreError = generateSequence(error) { it.cause }
+                        .filterIsInstance<FirebaseFirestoreException>()
+                        .firstOrNull()
+                    if (firestoreError == null && error is CancellationException) throw error
+                }
+                .collect { status ->
+                    _sessionMeta.update { it.copy(vipStatus = status) }
+                    onVipChanged(status)
+                }
+        }
+    }
+
+    fun syncDeviceProfile(
+        telemetry: HardwareTelemetry,
+        totalGamesAdded: Int = 0,
+        force: Boolean = false
+    ) {
         val now = System.currentTimeMillis()
         if (!force && lastAutoHeartbeatAtMs > 0L && (now - lastAutoHeartbeatAtMs) < 10 * 60_000L) {
             return
@@ -108,7 +148,7 @@ class TurboCloudSessionViewModel(
         if (_sessionMeta.value.syncing) return
         _sessionMeta.update { it.copy(syncing = true, errorMessage = null) }
         viewModelScope.launch {
-            val result = repository.upsertDeviceProfile(telemetry)
+            val result = repository.upsertDeviceProfile(telemetry, totalGamesAdded)
             if (result.isSuccess) {
                 val syncedAt = System.currentTimeMillis()
                 lastAutoHeartbeatAtMs = syncedAt
@@ -130,6 +170,85 @@ class TurboCloudSessionViewModel(
         }
     }
 
+    fun redeemGiftCode(
+        rawCode: String,
+        onSuccess: (RedeemCodeResult) -> Unit
+    ) {
+        if (_sessionMeta.value.redeeming) return
+        _sessionMeta.update { it.copy(redeeming = true, redeemMessage = null, redeemError = null) }
+        viewModelScope.launch {
+            val result = repository.redeemGiftCode(rawCode)
+            result.onSuccess { redeemed ->
+                val note = if (redeemed.description.isNotBlank()) " • ${redeemed.description}" else ""
+                val msg = if (redeemed.grantType == RedeemGrantType.VIP_DAYS) {
+                    val bonusMin = if (redeemed.minutes > 0L) " + ${redeemed.minutes}m" else ""
+                    "VIP No-Ads Pass activated (${redeemed.vipDays}d)$bonusMin$note"
+                } else {
+                    "Redeemed +${redeemed.minutes}m Turbo Time$note"
+                }
+                _sessionMeta.update {
+                    it.copy(
+                        redeeming = false,
+                        redeemMessage = msg,
+                        redeemError = null
+                    )
+                }
+                onSuccess(redeemed)
+            }.onFailure { err ->
+                _sessionMeta.update {
+                    it.copy(
+                        redeeming = false,
+                        redeemMessage = null,
+                        redeemError = err.message ?: "Failed to redeem code"
+                    )
+                }
+            }
+        }
+    }
+
+    fun submitBugReport(
+        category: BugReportCategory,
+        severity: BugReportSeverity,
+        title: String,
+        description: String,
+        telemetry: HardwareTelemetry,
+        attachErrorLog: Boolean,
+        onSubmitted: () -> Unit = {}
+    ) {
+        if (_sessionMeta.value.submittingBugReport) return
+        _sessionMeta.update {
+            it.copy(submittingBugReport = true, bugReportMessage = null, bugReportError = null)
+        }
+        viewModelScope.launch {
+            val result = repository.submitBugReport(
+                category = category,
+                severity = severity,
+                title = title,
+                description = description,
+                telemetry = telemetry,
+                attachErrorLog = attachErrorLog
+            )
+            result.onSuccess {
+                _sessionMeta.update {
+                    it.copy(
+                        submittingBugReport = false,
+                        bugReportMessage = "Report sent! Track status & reply below.",
+                        bugReportError = null
+                    )
+                }
+                onSubmitted()
+            }.onFailure { err ->
+                _sessionMeta.update {
+                    it.copy(
+                        submittingBugReport = false,
+                        bugReportMessage = null,
+                        bugReportError = err.message ?: "Failed to send bug report"
+                    )
+                }
+            }
+        }
+    }
+
     fun dismissAnnouncement(version: Long) {
         _sessionMeta.update { it.copy(dismissedAnnouncementVersion = version) }
     }
@@ -141,6 +260,10 @@ class TurboCloudSessionViewModel(
     fun cancelActiveListeners() {
         grantsJob?.cancel()
         grantsJob = null
+        bugReportsJob?.cancel()
+        bugReportsJob = null
+        vipJob?.cancel()
+        vipJob = null
     }
 
     override fun onCleared() {

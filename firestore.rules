@@ -15,6 +15,10 @@ service cloud.firestore {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
 
+    function isValidCodeId(code) {
+      return code is string && code.size() >= 4 && code.size() <= 32 && code.matches('^[A-Z0-9_\\-]+$');
+    }
+
     function incoming() {
       return request.resource.data;
     }
@@ -76,6 +80,10 @@ service cloud.firestore {
                'announcementBody',
                'announcementType',
                'announcementVersion',
+               'adRewardTurboMinutes',
+               'proUnlockHours',
+               'maxDailyAdRewards',
+               'rewardEventLabel',
                'updatedAt',
                'updatedBy'
              ]) &&
@@ -94,6 +102,10 @@ service cloud.firestore {
              data.announcementBody is string && data.announcementBody.size() <= 600 &&
              data.announcementType in ['INFO', 'UPDATE', 'EVENT', 'WARNING'] &&
              data.announcementVersion is int && data.announcementVersion >= 0 && data.announcementVersion <= 1000000 &&
+             (!('adRewardTurboMinutes' in data) || data.adRewardTurboMinutes == null || (data.adRewardTurboMinutes is int && data.adRewardTurboMinutes >= 5 && data.adRewardTurboMinutes <= 240)) &&
+             (!('proUnlockHours' in data) || data.proUnlockHours == null || (data.proUnlockHours is int && data.proUnlockHours >= 1 && data.proUnlockHours <= 72)) &&
+             (!('maxDailyAdRewards' in data) || data.maxDailyAdRewards == null || (data.maxDailyAdRewards is int && data.maxDailyAdRewards >= 0 && data.maxDailyAdRewards <= 50)) &&
+             (!('rewardEventLabel' in data) || data.rewardEventLabel == null || (data.rewardEventLabel is string && data.rewardEventLabel.size() <= 60)) &&
              isTimestampValid(data.updatedAt) &&
              data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128;
     }
@@ -120,8 +132,15 @@ service cloud.firestore {
                'androidApi',
                'deviceModel',
                'ramUsedPercent',
+               'ramTotalMb',
+               'displayRefreshHz',
+               'totalGamesAdded',
+               'lastErrorSummary',
                'batteryTempC',
                'adminNote',
+               'vipActive',
+               'vipExpiresAt',
+               'vipLabel',
                'lastSeenAt',
                'createdAt',
                'updatedAt'
@@ -134,8 +153,15 @@ service cloud.firestore {
              data.androidApi is int && data.androidApi >= 21 && data.androidApi <= 50 &&
              data.deviceModel is string && data.deviceModel.size() >= 1 && data.deviceModel.size() <= 100 &&
              data.ramUsedPercent is int && data.ramUsedPercent >= 0 && data.ramUsedPercent <= 100 &&
+             (!('ramTotalMb' in data) || data.ramTotalMb == null || (data.ramTotalMb is int && data.ramTotalMb >= 0 && data.ramTotalMb <= 262144)) &&
+             (!('displayRefreshHz' in data) || data.displayRefreshHz == null || (data.displayRefreshHz is int && data.displayRefreshHz >= 30 && data.displayRefreshHz <= 240)) &&
+             (!('totalGamesAdded' in data) || data.totalGamesAdded == null || (data.totalGamesAdded is int && data.totalGamesAdded >= 0 && data.totalGamesAdded <= 500)) &&
+             (!('lastErrorSummary' in data) || data.lastErrorSummary == null || (data.lastErrorSummary is string && data.lastErrorSummary.size() <= 200)) &&
              data.batteryTempC is number && data.batteryTempC >= 0 && data.batteryTempC <= 100 &&
              (!('adminNote' in data) || data.adminNote == null || (data.adminNote is string && data.adminNote.size() <= 240)) &&
+             (!('vipActive' in data) || data.vipActive == null || data.vipActive is bool) &&
+             (!('vipExpiresAt' in data) || data.vipExpiresAt == null || data.vipExpiresAt is timestamp) &&
+             (!('vipLabel' in data) || data.vipLabel == null || (data.vipLabel is string && data.vipLabel.size() <= 60)) &&
              isTimestampValid(data.lastSeenAt) &&
              isTimestampValid(data.createdAt) &&
              isTimestampValid(data.updatedAt);
@@ -157,6 +183,9 @@ service cloud.firestore {
                'reason',
                'status',
                'grantedBy',
+               'batchId',
+               'targetAppVersion',
+               'expiresAt',
                'createdAt',
                'updatedAt',
                'claimedAt'
@@ -166,9 +195,122 @@ service cloud.firestore {
              data.reason is string && data.reason.size() <= 160 &&
              data.status in ['PENDING', 'CLAIMED', 'REVOKED'] &&
              data.grantedBy is string && isValidId(data.grantedBy) &&
+             (!('batchId' in data) || data.batchId == null || (data.batchId is string && data.batchId.size() <= 64)) &&
+             (!('targetAppVersion' in data) || data.targetAppVersion == null || (data.targetAppVersion is string && data.targetAppVersion.size() <= 30)) &&
+             (!('expiresAt' in data) || data.expiresAt == null || data.expiresAt is timestamp) &&
              isTimestampValid(data.createdAt) &&
              isTimestampValid(data.updatedAt) &&
              (!('claimedAt' in data) || data.claimedAt == null || isTimestampValid(data.claimedAt));
+    }
+
+    function effectiveGrantType(data) {
+      return ('grantType' in data && data.grantType != null) ? data.grantType : 'TURBO_MINUTES';
+    }
+
+    function isValidRedeemCode(data) {
+      return data.keys().hasAll([
+               'code',
+               'minutes',
+               'maxUses',
+               'usedCount',
+               'active',
+               'description',
+               'createdBy',
+               'createdAt',
+               'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'code',
+               'grantType',
+               'minutes',
+               'vipDays',
+               'maxUses',
+               'usedCount',
+               'active',
+               'description',
+               'expiresAt',
+               'createdBy',
+               'createdAt',
+               'updatedAt'
+             ]) &&
+             isValidCodeId(data.code) &&
+             (!('grantType' in data) || data.grantType == null || data.grantType in ['TURBO_MINUTES', 'VIP_DAYS']) &&
+             (!('vipDays' in data) || data.vipDays == null || (data.vipDays is int && data.vipDays >= 1 && data.vipDays <= 365)) &&
+             (
+               (effectiveGrantType(data) == 'TURBO_MINUTES' && data.minutes is int && data.minutes >= 1 && data.minutes <= 1440) ||
+               (effectiveGrantType(data) == 'VIP_DAYS' && data.minutes is int && data.minutes >= 0 && data.minutes <= 1440 && ('vipDays' in data) && data.vipDays is int && data.vipDays >= 1 && data.vipDays <= 365)
+             ) &&
+             data.maxUses is int && data.maxUses >= 1 && data.maxUses <= 100000 &&
+             data.usedCount is int && data.usedCount >= 0 && data.usedCount <= data.maxUses &&
+             data.active is bool &&
+             data.description is string && data.description.size() <= 160 &&
+             (!('expiresAt' in data) || data.expiresAt == null || data.expiresAt is timestamp) &&
+             data.createdBy is string && isValidId(data.createdBy) &&
+             isTimestampValid(data.createdAt) &&
+             isTimestampValid(data.updatedAt);
+    }
+
+    function isValidRedeemClaim(data) {
+      return data.keys().hasAll(['code', 'uid', 'minutes', 'claimedAt']) &&
+             data.keys().hasOnly(['code', 'uid', 'grantType', 'minutes', 'vipDays', 'claimedAt']) &&
+             isValidCodeId(data.code) &&
+             data.uid is string && isValidId(data.uid) &&
+             (!('grantType' in data) || data.grantType == null || data.grantType in ['TURBO_MINUTES', 'VIP_DAYS']) &&
+             (!('vipDays' in data) || data.vipDays == null || (data.vipDays is int && data.vipDays >= 1 && data.vipDays <= 365)) &&
+             (
+               (effectiveGrantType(data) == 'TURBO_MINUTES' && data.minutes is int && data.minutes >= 1 && data.minutes <= 1440) ||
+               (effectiveGrantType(data) == 'VIP_DAYS' && data.minutes is int && data.minutes >= 0 && data.minutes <= 1440 && ('vipDays' in data) && data.vipDays is int && data.vipDays >= 1 && data.vipDays <= 365)
+             ) &&
+             isTimestampValid(data.claimedAt);
+    }
+
+    function isValidBugReport(data) {
+      return data.keys().hasAll([
+               'uid',
+               'category',
+               'severity',
+               'title',
+               'description',
+               'deviceModel',
+               'androidApi',
+               'appVersionCode',
+               'appVersionName',
+               'status',
+               'createdAt',
+               'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'uid',
+               'email',
+               'category',
+               'severity',
+               'title',
+               'description',
+               'errorLog',
+               'deviceModel',
+               'androidApi',
+               'appVersionCode',
+               'appVersionName',
+               'status',
+               'adminReply',
+               'createdAt',
+               'updatedAt'
+             ]) &&
+             data.uid is string && isValidId(data.uid) &&
+             (!('email' in data) || data.email == null || (data.email is string && data.email.size() <= 120)) &&
+             data.category in ['OVERLAY', 'CRASH', 'PERFORMANCE', 'ADS', 'OTHER'] &&
+             data.severity in ['LOW', 'NORMAL', 'HIGH'] &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             data.description is string && data.description.size() >= 1 && data.description.size() <= 1500 &&
+             (!('errorLog' in data) || data.errorLog == null || (data.errorLog is string && data.errorLog.size() <= 1500)) &&
+             data.deviceModel is string && data.deviceModel.size() >= 1 && data.deviceModel.size() <= 100 &&
+             data.androidApi is int && data.androidApi >= 21 && data.androidApi <= 50 &&
+             data.appVersionCode is int && data.appVersionCode >= 1 && data.appVersionCode <= 100000 &&
+             data.appVersionName is string && data.appVersionName.size() >= 1 && data.appVersionName.size() <= 30 &&
+             data.status in ['OPEN', 'IN_PROGRESS', 'FIXED', 'CLOSED'] &&
+             (!('adminReply' in data) || data.adminReply == null || (data.adminReply is string && data.adminReply.size() <= 600)) &&
+             isTimestampValid(data.createdAt) &&
+             isTimestampValid(data.updatedAt);
     }
 
     function isValidAuditLog(data) {
@@ -195,7 +337,7 @@ service cloud.firestore {
              isTimestampValid(data.createdAt);
     }
 
-    // Remote app configuration (updates, maintenance mode, announcements)
+    // Remote app configuration (updates, maintenance mode, announcements, reward & ad tuning)
     match /app_config/{configId} {
       allow get: if isSignedIn() && isValidId(configId);
       allow list: if isAdmin();
@@ -219,6 +361,9 @@ service cloud.firestore {
                        request.auth.uid == userId &&
                        incoming().uid == request.auth.uid &&
                        !('adminNote' in incoming()) &&
+                       !('vipActive' in incoming()) &&
+                       !('vipExpiresAt' in incoming()) &&
+                       !('vipLabel' in incoming()) &&
                        isValidUserDevice(incoming());
       allow update: if isSignedIn() &&
                        isValidId(userId) &&
@@ -235,6 +380,10 @@ service cloud.firestore {
                             'androidApi',
                             'deviceModel',
                             'ramUsedPercent',
+                            'ramTotalMb',
+                            'displayRefreshHz',
+                            'totalGamesAdded',
+                            'lastErrorSummary',
                             'batteryTempC',
                             'lastSeenAt',
                             'updatedAt'
@@ -242,13 +391,16 @@ service cloud.firestore {
                          (isAdmin() &&
                           incoming().diff(existing()).affectedKeys().hasOnly([
                             'adminNote',
+                            'vipActive',
+                            'vipExpiresAt',
+                            'vipLabel',
                             'updatedAt'
                           ]))
                        );
       allow delete: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
     }
 
-    // Admin-issued bonus Turbo Time grants (users can only claim their own PENDING grants once)
+    // Admin-issued single or bulk bonus Turbo Time grants (users claim own unexpired PENDING grants once)
     match /turbo_time_grants/{grantId} {
       allow get: if isSignedIn() && isValidId(grantId) && (existing().targetUid == request.auth.uid || isAdmin());
       allow list: if isAdmin() || (isSignedIn() && existing().targetUid == request.auth.uid);
@@ -266,10 +418,14 @@ service cloud.firestore {
                        incoming().reason == existing().reason &&
                        incoming().grantedBy == existing().grantedBy &&
                        incoming().createdAt == existing().createdAt &&
+                       (!('batchId' in existing()) || incoming().batchId == existing().batchId) &&
+                       (!('targetAppVersion' in existing()) || incoming().targetAppVersion == existing().targetAppVersion) &&
+                       (!('expiresAt' in existing()) || incoming().expiresAt == existing().expiresAt) &&
                        (
                          (existing().status == 'PENDING' &&
                           request.auth.uid == existing().targetUid &&
                           incoming().status == 'CLAIMED' &&
+                          (!('expiresAt' in existing()) || existing().expiresAt == null || request.time <= existing().expiresAt) &&
                           ('claimedAt' in incoming()) &&
                           isTimestampValid(incoming().claimedAt) &&
                           incoming().diff(existing()).affectedKeys().hasOnly([
@@ -286,6 +442,84 @@ service cloud.firestore {
                           ]))
                        );
       allow delete: if isAdmin() && isValidId(grantId);
+    }
+
+    // Promo / Gift Redeem Codes (users can fetch exact code they type, never list/enumerate all codes)
+    match /redeem_codes/{code} {
+      allow get: if isSignedIn() && isValidCodeId(code);
+      allow list: if isAdmin();
+      allow create: if isAdmin() &&
+                       isValidCodeId(code) &&
+                       isValidRedeemCode(incoming()) &&
+                       incoming().code == code &&
+                       incoming().usedCount == 0 &&
+                       incoming().createdBy == request.auth.uid;
+      allow update: if isSignedIn() &&
+                       isValidCodeId(code) &&
+                       isValidRedeemCode(incoming()) &&
+                       incoming().code == existing().code &&
+                       incoming().createdBy == existing().createdBy &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         isAdmin() ||
+                         (existing().active == true &&
+                          existing().usedCount < existing().maxUses &&
+                          (!('expiresAt' in existing()) || existing().expiresAt == null || request.time <= existing().expiresAt) &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['usedCount', 'updatedAt']) &&
+                          incoming().usedCount == existing().usedCount + 1 &&
+                          isTimestampValid(incoming().updatedAt) &&
+                          !exists(/databases/$(database)/documents/redeem_claims/$(code + '_' + request.auth.uid)) &&
+                          existsAfter(/databases/$(database)/documents/redeem_claims/$(code + '_' + request.auth.uid)))
+                       );
+      allow delete: if isAdmin() && isValidCodeId(code);
+    }
+
+    // Immutable per-user redeem receipts (doc ID strictly CODE_UID to guarantee one claim per user)
+    match /redeem_claims/{claimId} {
+      allow get: if isSignedIn() && isValidId(claimId) && (existing().uid == request.auth.uid || isAdmin());
+      allow list: if isAdmin() || (isSignedIn() && existing().uid == request.auth.uid);
+      allow create: if isSignedIn() &&
+                       isValidId(claimId) &&
+                       isValidRedeemClaim(incoming()) &&
+                       incoming().uid == request.auth.uid &&
+                       claimId == incoming().code + '_' + request.auth.uid &&
+                       exists(/databases/$(database)/documents/redeem_codes/$(incoming().code)) &&
+                       get(/databases/$(database)/documents/redeem_codes/$(incoming().code)).data.active == true &&
+                       get(/databases/$(database)/documents/redeem_codes/$(incoming().code)).data.usedCount <
+                         get(/databases/$(database)/documents/redeem_codes/$(incoming().code)).data.maxUses &&
+                       (!('expiresAt' in get(/databases/$(database)/documents/redeem_codes/$(incoming().code)).data) ||
+                         get(/databases/$(database)/documents/redeem_codes/$(incoming().code)).data.expiresAt == null ||
+                         request.time <= get(/databases/$(database)/documents/redeem_codes/$(incoming().code)).data.expiresAt) &&
+                       incoming().minutes == get(/databases/$(database)/documents/redeem_codes/$(incoming().code)).data.minutes &&
+                       effectiveGrantType(incoming()) == effectiveGrantType(get(/databases/$(database)/documents/redeem_codes/$(incoming().code)).data) &&
+                       (
+                         effectiveGrantType(incoming()) != 'VIP_DAYS' ||
+                         incoming().vipDays == get(/databases/$(database)/documents/redeem_codes/$(incoming().code)).data.vipDays
+                       );
+      allow update, delete: if false;
+    }
+
+    // In-app user bug reports & technical error inbox
+    match /bug_reports/{reportId} {
+      allow get: if isSignedIn() && isValidId(reportId) && (existing().uid == request.auth.uid || isAdmin());
+      allow list: if isAdmin() || (isSignedIn() && existing().uid == request.auth.uid);
+      allow create: if isSignedIn() &&
+                       isValidId(reportId) &&
+                       isValidBugReport(incoming()) &&
+                       incoming().uid == request.auth.uid &&
+                       incoming().status == 'OPEN' &&
+                       !('adminReply' in incoming());
+      allow update: if isAdmin() &&
+                       isValidId(reportId) &&
+                       isValidBugReport(incoming()) &&
+                       incoming().uid == existing().uid &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'status',
+                         'adminReply',
+                         'updatedAt'
+                       ]);
+      allow delete: if isAdmin() && isValidId(reportId);
     }
 
     // Append-only admin audit log

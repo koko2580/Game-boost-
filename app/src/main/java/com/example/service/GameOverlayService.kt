@@ -107,6 +107,7 @@ import com.example.data.TacticalTimerCatalog
 import com.example.data.TacticalTimerItem
 import com.example.data.Update13FeedbackAndSoundboard
 import com.example.data.Update13IntelligenceEngine
+import com.example.firebase.AppErrorReporter
 import com.example.network.NetworkGateMonitor
 import com.example.service.ScreenRecorderState
 import com.example.ui.components.AfkDimmerOverlay
@@ -154,11 +155,12 @@ class GameOverlayService : Service() {
         private const val NOTIFICATION_ID = 7001
         private const val ACTION_STOP = "com.example.action.STOP_OVERLAY"
 
+        // v1.5: Floating Overlay is Free Forever — never stop the overlay for expired Turbo Time.
         internal fun shouldStopForExpiredTurboTime(
             settingsLoaded: Boolean,
             expiresAtMs: Long,
             nowMs: Long = System.currentTimeMillis()
-        ): Boolean = settingsLoaded && expiresAtMs <= nowMs
+        ): Boolean = false
     }
 
     private lateinit var windowManager: WindowManager
@@ -287,7 +289,9 @@ class GameOverlayService : Service() {
             }
         }
         if (fgResult.isFailure) {
-            Log.e(TAG, "startForeground failed", fgResult.exceptionOrNull())
+            val ex = fgResult.exceptionOrNull()
+            Log.e(TAG, "startForeground failed", ex)
+            AppErrorReporter.record("Overlay", "startForeground_failed: ${ex?.javaClass?.simpleName ?: "error"}")
             stopSelf()
             return
         }
@@ -311,6 +315,9 @@ class GameOverlayService : Service() {
 
     private fun stopOverlaySelf(reason: String) {
         Log.w(TAG, "Stopping overlay service: $reason")
+        if (reason != "action_stop") {
+            AppErrorReporter.record("Overlay", "stopped:$reason")
+        }
         runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
         stopSelf()
     }
@@ -345,10 +352,6 @@ class GameOverlayService : Service() {
             if (initialSettings != null) {
                 latestSettings = initialSettings
                 settingsLoaded = true
-                if (shouldStopForExpiredTurboTime(settingsLoaded, initialSettings.turboTimeExpiresAtMs)) {
-                    stopOverlaySelf("turbo_time_expired_initial")
-                    return@launch
-                }
             }
 
             val apps = runCatching {
@@ -374,10 +377,6 @@ class GameOverlayService : Service() {
                 repo.settingsFlow.collect { s ->
                     latestSettings = s
                     settingsLoaded = true
-                    if (shouldStopForExpiredTurboTime(settingsLoaded, s.turboTimeExpiresAtMs)) {
-                        stopOverlaySelf("turbo_time_expired_settings")
-                        return@collect
-                    }
                     try {
                         val currentTelemetry = telemetryFlow.value
                         hardware.performanceEngine.applyProfile(
@@ -418,10 +417,6 @@ class GameOverlayService : Service() {
                 }
             }
             while (isActive && isRunning) {
-                if (shouldStopForExpiredTurboTime(settingsLoaded, latestSettings.turboTimeExpiresAtMs)) {
-                    stopOverlaySelf("turbo_time_expired_loop")
-                    break
-                }
                 if (powerManager?.isInteractive == false) {
                     delay(2500L)
                     continue
@@ -468,9 +463,11 @@ class GameOverlayService : Service() {
                         perfStatus = hardware.performanceEngine.status.value
                     )
 
+                    val canUseMaxPerf = settings.isVipCurrentlyActive() ||
+                        System.currentTimeMillis() <= settings.turboTimeExpiresAtMs
                     if (settingsLoaded &&
                         settings.cpuMode == CpuMode.MAX_PERFORMANCE &&
-                        System.currentTimeMillis() > settings.turboTimeExpiresAtMs
+                        !canUseMaxPerf
                     ) {
                         hardware.performanceEngine.setClockGuardWakeLock(false)
                         repo.updateSettings { cur ->
@@ -693,7 +690,9 @@ class GameOverlayService : Service() {
         hudPassThroughParams = hudParams
         val hudAddResult = runCatching { windowManager.addView(hudContainer, hudParams) }
         if (hudAddResult.isFailure) {
-            Log.e(TAG, "Failed to add HUD overlay window", hudAddResult.exceptionOrNull())
+            val ex = hudAddResult.exceptionOrNull()
+            Log.e(TAG, "Failed to add HUD overlay window", ex)
+            AppErrorReporter.record("Overlay", "hud_addView_failed: ${ex?.javaClass?.simpleName ?: "error"}")
             surfaceAnchorView = null
             hudPassThroughView = null
             return false
@@ -859,7 +858,9 @@ class GameOverlayService : Service() {
         controlLayoutParams = params
         val ctrlAddResult = runCatching { windowManager.addView(ctrlView, params) }
         if (ctrlAddResult.isFailure) {
-            Log.e(TAG, "Failed to add control overlay window", ctrlAddResult.exceptionOrNull())
+            val ex = ctrlAddResult.exceptionOrNull()
+            Log.e(TAG, "Failed to add control overlay window", ex)
+            AppErrorReporter.record("Overlay", "ctrl_addView_failed: ${ex?.javaClass?.simpleName ?: "error"}")
             controlView = null
             runCatching { windowManager.removeView(hudContainer) }
             surfaceAnchorView = null
@@ -1106,11 +1107,11 @@ class GameOverlayService : Service() {
         onPowerExitClick = { stopSelf() },
         onMinimizeClick = { toggleExpanded(false, settings.controlPanelLayout) },
         onSelectCpuMode = { mode ->
-            if (mode == CpuMode.MAX_PERFORMANCE &&
-                System.currentTimeMillis() >= latestSettings.turboTimeExpiresAtMs
-            ) {
+            val canUseMaxPerf = latestSettings.isVipCurrentlyActive() ||
+                System.currentTimeMillis() < latestSettings.turboTimeExpiresAtMs
+            if (mode == CpuMode.MAX_PERFORMANCE && !canUseMaxPerf) {
                 hardware.audioEnhancer.pulseHaptic(false)
-                showTransientStatus("Max Performance needs Turbo Time — watch Ad in Turbo X")
+                showTransientStatus("Max Performance needs Turbo Time — claim Daily Free or watch Ad")
             } else if (mode == CpuMode.MAX_PERFORMANCE) {
                 hardware.audioEnhancer.pulseHaptic(true)
                 hardware.performanceEngine.setClockGuardWakeLock(true)

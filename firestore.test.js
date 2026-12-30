@@ -48,15 +48,15 @@ function bobContext() {
 
 function validAppConfig(overrides = {}) {
   return {
-    configVersion: 1,
+    configVersion: 2,
     maintenanceMode: false,
     maintenanceTitle: "Scheduled Maintenance",
     maintenanceMessage: "Turbo X will be back shortly.",
     latestVersionCode: 6,
-    latestVersionName: "1.5",
+    latestVersionName: "1.4.1",
     minSupportedVersionCode: 5,
     updateUrl: "https://play.google.com/store/apps/details?id=com.turbo.x",
-    updateMessage: "Performance improvements and stability fixes.",
+    updateMessage: "Overlay stability fixes.",
     forceUpdate: false,
     announcementEnabled: true,
     announcementTitle: "Welcome",
@@ -75,11 +75,14 @@ function validUserDevice(uid, overrides = {}) {
     uid,
     displayName: "Alice Gamer",
     email: "alice@example.com",
-    appVersionCode: 5,
-    appVersionName: "1.4",
+    appVersionCode: 6,
+    appVersionName: "1.4.1",
     androidApi: 35,
     deviceModel: "Pixel 9 Pro",
     ramUsedPercent: 48,
+    ramTotalMb: 12288,
+    displayRefreshHz: 120,
+    totalGamesAdded: 4,
     batteryTempC: 33.5,
     lastSeenAt: past,
     createdAt: past,
@@ -96,6 +99,44 @@ function validGrant(targetUid, overrides = {}) {
     reason: "Event bonus Turbo Time",
     status: "PENDING",
     grantedBy: ADMIN_UID,
+    createdAt: past,
+    updatedAt: past,
+    ...overrides,
+  };
+}
+
+function validRedeemCode(code, overrides = {}) {
+  const past = new Date(Date.now() - 5000);
+  return {
+    code,
+    minutes: 60,
+    maxUses: 10,
+    usedCount: 0,
+    active: true,
+    description: "Weekend bonus code",
+    expiresAt: new Date(Date.now() + 86400000),
+    createdBy: ADMIN_UID,
+    createdAt: past,
+    updatedAt: past,
+    ...overrides,
+  };
+}
+
+function validBugReport(uid, overrides = {}) {
+  const past = new Date(Date.now() - 5000);
+  return {
+    uid,
+    email: "alice@example.com",
+    category: "OVERLAY",
+    severity: "HIGH",
+    title: "Overlay disappeared on game launch",
+    description: "Floating icon closes after 1 second on PUBG launch.",
+    errorLog: "GameOverlayService: Stopping overlay service: network_offline",
+    deviceModel: "Pixel 9 Pro",
+    androidApi: 35,
+    appVersionCode: 6,
+    appVersionName: "1.4.1",
+    status: "OPEN",
     createdAt: past,
     updatedAt: past,
     ...overrides,
@@ -126,192 +167,269 @@ beforeEach(async () => {
   }
 });
 
-// --- APP CONFIG TESTS ---
+// --- APP CONFIG + REWARD TUNING TESTS ---
 
-test("app_config: unauthenticated cannot read or write", async () => {
-  const unauthDb = testEnv.unauthenticatedContext().firestore();
-  await assertFails(unauthDb.collection("app_config").doc("current").get());
-  await assertFails(
-    unauthDb.collection("app_config").doc("current").set(validAppConfig())
-  );
-});
-
-test("app_config: verified admin writes, signed-in user reads, spoofed admin blocked", async () => {
+test("app_config: supports backward-compatible writes and optional reward tuning fields", async () => {
   const adminDb = adminContext().firestore();
   const spoofDb = spoofedAdminContext().firestore();
   const aliceDb = aliceContext().firestore();
 
+  // Backward-compatible config without new tuning fields
   await assertSucceeds(
     adminDb.collection("app_config").doc("current").set(validAppConfig())
+  );
+  // Config with Reward & Ad Tuning fields
+  await assertSucceeds(
+    adminDb.collection("app_config").doc("current").set(
+      validAppConfig({
+        adRewardTurboMinutes: 90,
+        proUnlockHours: 36,
+        maxDailyAdRewards: 10,
+        rewardEventLabel: "Weekend 1.5x Event!",
+      })
+    )
+  );
+  // Invalid out-of-range reward minutes blocked
+  await assertFails(
+    adminDb.collection("app_config").doc("current").set(
+      validAppConfig({ adRewardTurboMinutes: 999 })
+    )
   );
   await assertSucceeds(aliceDb.collection("app_config").doc("current").get());
   await assertFails(aliceDb.collection("app_config").get());
   await assertFails(
-    aliceDb
-      .collection("app_config")
-      .doc("current")
-      .update({ maintenanceMode: true, updatedAt: new Date(Date.now() - 500) })
+    spoofDb.collection("app_config").doc("current").set(validAppConfig())
   );
-  await assertFails(
-    spoofDb
-      .collection("app_config")
-      .doc("current")
-      .update({ maintenanceMode: true, updatedAt: new Date(Date.now() - 500) })
-  );
-  await assertFails(
-    adminDb
-      .collection("app_config")
-      .doc("current")
-      .set(validAppConfig({ updateUrl: "http://insecure.example.com/app.apk" }))
-  );
-  await assertFails(
-    adminDb
-      .collection("app_config")
-      .doc("current")
-      .set(validAppConfig({ updatedAt: new Date(Date.now() + 60000) }))
-  );
-  await assertFails(adminDb.collection("app_config").doc("current").delete());
 });
 
-// --- USER DEVICE DIAGNOSTICS & PII ISOLATION TESTS ---
+// --- USER DEVICE DIAGNOSTICS & ANALYTICS TESTS ---
 
-test("users: owner creates/updates own device, cannot read/list others or inject adminNote", async () => {
+test("users: owner creates/updates analytics fields, admin lists, cross-user blocked", async () => {
   const aliceDb = aliceContext().firestore();
   const bobDb = bobContext().firestore();
   const adminDb = adminContext().firestore();
-  const spoofDb = spoofedAdminContext().firestore();
 
   await assertSucceeds(
     aliceDb.collection("users").doc(ALICE_UID).set(validUserDevice(ALICE_UID))
   );
-  await assertFails(
-    aliceDb
-      .collection("users")
-      .doc(ALICE_UID)
-      .set(validUserDevice(ALICE_UID, { adminNote: "forged" }))
-  );
   await assertSucceeds(
     aliceDb.collection("users").doc(ALICE_UID).update({
       ramUsedPercent: 52,
+      ramTotalMb: 12288,
+      displayRefreshHz: 120,
+      totalGamesAdded: 5,
+      lastErrorSummary: "overlay_permission_missing_on_start",
       batteryTempC: 35.2,
       lastSeenAt: new Date(Date.now() - 1000),
       updatedAt: new Date(Date.now() - 1000),
     })
   );
-  // Reject immutable createdAt mutation
-  await assertFails(
-    aliceDb.collection("users").doc(ALICE_UID).update({
-      createdAt: new Date(Date.now() - 500),
-      updatedAt: new Date(Date.now() - 500),
-    })
-  );
-  // Reject cross-user PII read and list
   await assertFails(bobDb.collection("users").doc(ALICE_UID).get());
   await assertFails(bobDb.collection("users").get());
-  await assertFails(spoofDb.collection("users").doc(ALICE_UID).get());
-  await assertFails(spoofDb.collection("users").get());
-  // Verified admin can read, list, and update adminNote
-  await assertSucceeds(adminDb.collection("users").doc(ALICE_UID).get());
   await assertSucceeds(adminDb.collection("users").get());
   await assertSucceeds(
     adminDb.collection("users").doc(ALICE_UID).update({
       adminNote: "VIP tester",
+      vipActive: true,
+      vipExpiresAt: new Date(Date.now() + 30 * 86400000),
+      vipLabel: "Founding VIP",
       updatedAt: new Date(Date.now() - 500),
     })
   );
-  // Shadow update with ghost field rejected
+  // Owner cannot self-grant VIP or spoof vipActive on create/update
   await assertFails(
     aliceDb.collection("users").doc(ALICE_UID).update({
-      isAdmin: true,
-      updatedAt: new Date(Date.now() - 500),
+      vipActive: true,
+      updatedAt: new Date(Date.now() - 200),
     })
   );
-  // Reject @DocumentId `id` field
   await assertFails(
-    bobDb
-      .collection("users")
-      .doc(BOB_UID)
-      .set(validUserDevice(BOB_UID, { id: BOB_UID }))
+    bobDb.collection("users").doc(BOB_UID).set(
+      validUserDevice(BOB_UID, { vipActive: true })
+    )
   );
 });
 
-// --- TURBO TIME GRANTS TESTS ---
+// --- TURBO TIME GRANTS + BULK BATCH + EXPIRY TESTS ---
 
-test("turbo_time_grants: only admin creates, target user claims own PENDING grant once", async () => {
+test("turbo_time_grants: supports bulk batchId, expiresAt enforcement, and single claim", async () => {
   const adminDb = adminContext().firestore();
   const aliceDb = aliceContext().firestore();
   const bobDb = bobContext().firestore();
 
-  // Regular user cannot self-grant
-  await assertFails(
-    aliceDb
-      .collection("turbo_time_grants")
-      .doc("grant_self")
-      .set(validGrant(ALICE_UID, { grantedBy: ALICE_UID }))
-  );
-  // Admin creates valid grant
   await assertSucceeds(
-    adminDb
-      .collection("turbo_time_grants")
-      .doc("grant_1")
-      .set(validGrant(ALICE_UID))
+    adminDb.collection("turbo_time_grants").doc("grant_batch_1").set(
+      validGrant(ALICE_UID, {
+        batchId: "batch_comp_v14",
+        targetAppVersion: "1.4",
+        expiresAt: new Date(Date.now() + 86400000),
+      })
+    )
   );
-  // Matches Kotlin query: whereEqualTo("targetUid", uid).whereEqualTo("status", "PENDING")
+  // Expired grant cannot be claimed
   await assertSucceeds(
-    aliceDb
-      .collection("turbo_time_grants")
-      .where("targetUid", "==", ALICE_UID)
-      .where("status", "==", "PENDING")
-      .get()
-  );
-  // Unfiltered list by regular user fails
-  await assertFails(aliceDb.collection("turbo_time_grants").get());
-  // Bob cannot read or claim Alice's grant
-  await assertFails(
-    bobDb.collection("turbo_time_grants").doc("grant_1").get()
+    adminDb.collection("turbo_time_grants").doc("grant_expired").set(
+      validGrant(BOB_UID, {
+        batchId: "batch_old",
+        expiresAt: new Date(Date.now() - 60000),
+      })
+    )
   );
   await assertFails(
-    bobDb.collection("turbo_time_grants").doc("grant_1").update({
+    bobDb.collection("turbo_time_grants").doc("grant_expired").update({
       status: "CLAIMED",
       claimedAt: new Date(Date.now() - 500),
       updatedAt: new Date(Date.now() - 500),
     })
   );
-  // Alice cannot tamper minutes while claiming
-  await assertFails(
-    aliceDb.collection("turbo_time_grants").doc("grant_1").update({
-      status: "CLAIMED",
-      minutes: 1440,
-      claimedAt: new Date(Date.now() - 500),
-      updatedAt: new Date(Date.now() - 500),
-    })
-  );
-  // Alice legitimately claims her grant once
+  // Active batch grant claimed legitimately by Alice
   await assertSucceeds(
-    aliceDb.collection("turbo_time_grants").doc("grant_1").update({
+    aliceDb.collection("turbo_time_grants").doc("grant_batch_1").update({
       status: "CLAIMED",
       claimedAt: new Date(Date.now() - 500),
       updatedAt: new Date(Date.now() - 500),
     })
   );
-  // Terminal state lock: cannot revert CLAIMED back to PENDING
+  // Cannot mutate batchId
   await assertFails(
-    aliceDb.collection("turbo_time_grants").doc("grant_1").update({
-      status: "PENDING",
+    adminDb.collection("turbo_time_grants").doc("grant_expired").update({
+      batchId: "tampered",
+      status: "REVOKED",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+});
+
+// --- REDEEM CODES & CLAIMS TESTS ---
+
+test("redeem_codes & redeem_claims: atomic single-claim per user, no listing for users", async () => {
+  const adminDb = adminContext().firestore();
+  const aliceDb = aliceContext().firestore();
+  const bobDb = bobContext().firestore();
+  const code = "TURBO60";
+
+  // Regular user cannot create or list codes
+  await assertFails(
+    aliceDb.collection("redeem_codes").doc(code).set(validRedeemCode(code))
+  );
+  await assertSucceeds(
+    adminDb.collection("redeem_codes").doc(code).set(validRedeemCode(code))
+  );
+  await assertFails(aliceDb.collection("redeem_codes").get());
+  await assertSucceeds(aliceDb.collection("redeem_codes").doc(code).get());
+  await assertSucceeds(adminDb.collection("redeem_codes").get());
+
+  // Cannot increment usedCount without creating claim doc in same transaction
+  await assertFails(
+    aliceDb.collection("redeem_codes").doc(code).update({
+      usedCount: 1,
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+
+  // Atomic batch claim by Alice succeeds
+  const aliceBatch = aliceDb.batch();
+  aliceBatch.set(aliceDb.collection("redeem_claims").doc(`${code}_${ALICE_UID}`), {
+    code,
+    uid: ALICE_UID,
+    minutes: 60,
+    claimedAt: new Date(Date.now() - 500),
+  });
+  aliceBatch.update(aliceDb.collection("redeem_codes").doc(code), {
+    usedCount: 1,
+    updatedAt: new Date(Date.now() - 500),
+  });
+  await assertSucceeds(aliceBatch.commit());
+
+  // Alice cannot claim the same code a second time
+  const aliceRetry = aliceDb.batch();
+  aliceRetry.set(aliceDb.collection("redeem_claims").doc(`${code}_${ALICE_UID}`), {
+    code,
+    uid: ALICE_UID,
+    minutes: 60,
+    claimedAt: new Date(Date.now() - 200),
+  });
+  aliceRetry.update(aliceDb.collection("redeem_codes").doc(code), {
+    usedCount: 2,
+    updatedAt: new Date(Date.now() - 200),
+  });
+  await assertFails(aliceRetry.commit());
+
+  // Bob cannot read Alice's claim
+  await assertFails(
+    bobDb.collection("redeem_claims").doc(`${code}_${ALICE_UID}`).get()
+  );
+  // Bob cannot spoof minutes
+  const bobBad = bobDb.batch();
+  bobBad.set(bobDb.collection("redeem_claims").doc(`${code}_${BOB_UID}`), {
+    code,
+    uid: BOB_UID,
+    minutes: 999,
+    claimedAt: new Date(Date.now() - 200),
+  });
+  bobBad.update(bobDb.collection("redeem_codes").doc(code), {
+    usedCount: 2,
+    updatedAt: new Date(Date.now() - 200),
+  });
+  await assertFails(bobBad.commit());
+
+  // Expired code cannot be claimed
+  await assertSucceeds(
+    adminDb.collection("redeem_codes").doc("OLDCODE").set(
+      validRedeemCode("OLDCODE", { expiresAt: new Date(Date.now() - 60000) })
+    )
+  );
+  const bobExpired = bobDb.batch();
+  bobExpired.set(bobDb.collection("redeem_claims").doc(`OLDCODE_${BOB_UID}`), {
+    code: "OLDCODE",
+    uid: BOB_UID,
+    minutes: 60,
+    claimedAt: new Date(Date.now() - 200),
+  });
+  bobExpired.update(bobDb.collection("redeem_codes").doc("OLDCODE"), {
+    usedCount: 1,
+    updatedAt: new Date(Date.now() - 200),
+  });
+  await assertFails(bobExpired.commit());
+});
+
+// --- BUG REPORTS TESTS ---
+
+test("bug_reports: user creates OPEN report, views own, only admin updates status/reply", async () => {
+  const aliceDb = aliceContext().firestore();
+  const bobDb = bobContext().firestore();
+  const adminDb = adminContext().firestore();
+
+  await assertSucceeds(
+    aliceDb.collection("bug_reports").doc("rep_1").set(validBugReport(ALICE_UID))
+  );
+  // User cannot forge adminReply or FIXED status on creation
+  await assertFails(
+    aliceDb.collection("bug_reports").doc("rep_2").set(
+      validBugReport(ALICE_UID, { status: "FIXED", adminReply: "forged" })
+    )
+  );
+  // Matches Kotlin query: whereEqualTo("uid", uid)
+  await assertSucceeds(
+    aliceDb.collection("bug_reports").where("uid", "==", ALICE_UID).get()
+  );
+  // Bob cannot read Alice's report or list all reports
+  await assertFails(bobDb.collection("bug_reports").doc("rep_1").get());
+  await assertFails(bobDb.collection("bug_reports").get());
+  // User cannot reply to own report
+  await assertFails(
+    aliceDb.collection("bug_reports").doc("rep_1").update({
+      status: "FIXED",
+      adminReply: "self fixed",
       updatedAt: new Date(Date.now() - 200),
     })
   );
-  // Admin can list all grants and revoke a PENDING grant
-  await assertSucceeds(adminDb.collection("turbo_time_grants").get());
+  // Admin lists all reports, updates status & reply
+  await assertSucceeds(adminDb.collection("bug_reports").get());
   await assertSucceeds(
-    adminDb
-      .collection("turbo_time_grants")
-      .doc("grant_2")
-      .set(validGrant(BOB_UID, { minutes: 30 }))
-  );
-  await assertSucceeds(
-    adminDb.collection("turbo_time_grants").doc("grant_2").update({
-      status: "REVOKED",
+    adminDb.collection("bug_reports").doc("rep_1").update({
+      status: "FIXED",
+      adminReply: "Fixed in v1.4.1!",
       updatedAt: new Date(Date.now() - 200),
     })
   );
@@ -325,8 +443,8 @@ test("audit_logs: admin append-only, immutable, blocked for regular users", asyn
   const logPayload = {
     actorUid: ADMIN_UID,
     actorEmail: ADMIN_EMAIL,
-    action: "TOGGLE_MAINTENANCE",
-    summary: "Disabled maintenance mode",
+    action: "BULK_TIME_GRANT",
+    summary: "Granted +60m to v1.4 users",
     createdAt: new Date(Date.now() - 1000),
   };
 

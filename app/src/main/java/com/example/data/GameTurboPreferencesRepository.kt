@@ -214,6 +214,12 @@ class GameTurboPreferencesRepository(private val context: Context) {
         val PRO_ADPF_GUARD_UNLOCK_UNTIL_MS = longPreferencesKey("pro_adpf_guard_unlock_until_ms")
         // Per-game custom card background videos
         val GAME_CARD_VIDEOS_JSON = stringPreferencesKey("game_card_videos_json")
+        // v1.5 Daily free check-in & cached VIP No-Ads Pass state
+        val LAST_DAILY_FREE_CLAIM_DATE = stringPreferencesKey("v15_last_daily_free_claim_date")
+        val VIP_ACTIVE_CACHED = booleanPreferencesKey("v15_vip_active_cached")
+        val VIP_EXPIRES_AT_MS = longPreferencesKey("v15_vip_expires_at_ms")
+        val VIP_LIFETIME = booleanPreferencesKey("v15_vip_lifetime")
+        val VIP_LABEL = stringPreferencesKey("v15_vip_label")
     }
 
     val settingsFlow: Flow<GameTurboSettings> = context.dataStore.data.map { prefs ->
@@ -434,6 +440,11 @@ class GameTurboPreferencesRepository(private val context: Context) {
             prefs[Keys.PRO_REFRESH_LOCK_UNLOCK_UNTIL_MS] = updated.proRefreshLockUnlockUntilMs
             prefs[Keys.PRO_ADPF_GUARD_UNLOCK_UNTIL_MS] = updated.proAdpfGuardUnlockUntilMs
             prefs[Keys.GAME_CARD_VIDEOS_JSON] = updated.gameCardVideosJson
+            prefs[Keys.LAST_DAILY_FREE_CLAIM_DATE] = updated.lastDailyFreeClaimDateKey.take(16)
+            prefs[Keys.VIP_ACTIVE_CACHED] = updated.vipActiveCached
+            prefs[Keys.VIP_EXPIRES_AT_MS] = updated.vipExpiresAtMs
+            prefs[Keys.VIP_LIFETIME] = updated.vipLifetime
+            prefs[Keys.VIP_LABEL] = updated.vipLabel.take(60)
         }
     }
 
@@ -643,7 +654,12 @@ class GameTurboPreferencesRepository(private val context: Context) {
             profileWeeklyPlayJson = prefs[Keys.PROFILE_WEEKLY_PLAY_JSON] ?: "",
             proRefreshLockUnlockUntilMs = prefs[Keys.PRO_REFRESH_LOCK_UNLOCK_UNTIL_MS] ?: 0L,
             proAdpfGuardUnlockUntilMs = prefs[Keys.PRO_ADPF_GUARD_UNLOCK_UNTIL_MS] ?: 0L,
-            gameCardVideosJson = prefs[Keys.GAME_CARD_VIDEOS_JSON] ?: ""
+            gameCardVideosJson = prefs[Keys.GAME_CARD_VIDEOS_JSON] ?: "",
+            lastDailyFreeClaimDateKey = prefs[Keys.LAST_DAILY_FREE_CLAIM_DATE] ?: "",
+            vipActiveCached = prefs[Keys.VIP_ACTIVE_CACHED] ?: false,
+            vipExpiresAtMs = prefs[Keys.VIP_EXPIRES_AT_MS] ?: 0L,
+            vipLifetime = prefs[Keys.VIP_LIFETIME] ?: false,
+            vipLabel = prefs[Keys.VIP_LABEL] ?: ""
         )
     }
 

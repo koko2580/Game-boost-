@@ -23,10 +23,11 @@ class ExampleRobolectricTest {
   }
 
   @Test
-  fun `ad reward grants one hour and formats clock`() {
-    assertEquals(3_600_000L, AD_REWARD_DURATION_MS)
+  fun `ad reward grants three hours and formats clock`() {
+    assertEquals(10_800_000L, AD_REWARD_DURATION_MS)
     assertEquals("0:00:00", formatCompactTurboClock(0L))
     assertEquals("1:00:00", formatCompactTurboClock(3600L))
+    assertEquals("3:00:00", formatCompactTurboClock(10_800L))
     assertEquals("0:59:59", formatCompactTurboClock(3599L))
   }
 

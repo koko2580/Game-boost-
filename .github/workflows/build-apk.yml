@@ -12,11 +12,17 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
   build:
     name: Build & Test Android APK
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
+    outputs:
+      version_name: ${{ steps.app_version.outputs.version_name }}
+      version_code: ${{ steps.app_version.outputs.version_code }}
 
     steps:
       - name: Checkout Repository
@@ -57,11 +63,21 @@ jobs:
           with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env:
               env.write(f"APP_VERSION_NAME={ver_name}\n")
               env.write(f"APP_VERSION_CODE={ver_code}\n")
+          gh_out = os.environ.get("GITHUB_OUTPUT")
+          if gh_out:
+              with open(gh_out, "a", encoding="utf-8") as out:
+                  out.write(f"version_name={ver_name}\n")
+                  out.write(f"version_code={ver_code}\n")
+          gh_ref = os.environ.get("GITHUB_REF", "")
+          if gh_ref.startswith("refs/tags/v"):
+              tag_ver = gh_ref[len("refs/tags/v"):]
+              if tag_ver != ver_name:
+                  print(f"::warning::Git tag '{gh_ref}' does not match app/build.gradle.kts versionName '{ver_name}'.")
           print(f"Detected app version: v{ver_name} (versionCode={ver_code})")
           summary = os.environ.get("GITHUB_STEP_SUMMARY")
           if summary:
               with open(summary, "a", encoding="utf-8") as out:
-                  out.write(f"### Build Info\n\n- **Version Name:** `{ver_name}`\n- **Version Code:** `{ver_code}`\n\n")
+                  out.write(f"### Build Info\n\n- **Version Name:** `{ver_name}`\n- **Version Code:** `{ver_code}`\n- **Ref:** `{gh_ref}`\n\n")
           PY
 
       - name: Set up Gradle Cache
@@ -235,6 +251,25 @@ jobs:
           print(f"Firebase config OK: project_id={project_id}, database_id={db_id}, web_oauth={has_web_oauth}")
           PY
 
+      - name: Verify Firestore Rules & v1.5 App Metadata
+        run: |
+          python3 - <<'PY'
+          import os, sys
+
+          rules_path = "firestore.rules"
+          if not os.path.isfile(rules_path):
+              print("::warning::firestore.rules not found; skipping rules check.")
+              sys.exit(0)
+          with open(rules_path, "r", encoding="utf-8") as f:
+              rules = f.read()
+          required_tokens = ["vipActive", "vipExpiresAt", "vipLabel", "VIP_DAYS", "effectiveGrantType"]
+          missing = [t for t in required_tokens if t not in rules]
+          if missing:
+              print(f"::warning::firestore.rules is missing v1.5 VIP tokens: {', '.join(missing)}")
+          else:
+              print("Firestore rules v1.5 VIP Pass & VIP_DAYS checks passed.")
+          PY
+
       - name: Run Unit Tests
         id: unit_tests
         timeout-minutes: 25
@@ -277,7 +312,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: TurboGameX-unit-test-reports
+          name: TurboGameX-v${{ env.APP_VERSION_NAME || 'unknown' }}-b${{ env.APP_VERSION_CODE || '0' }}-unit-test-reports
           retention-days: 7
           if-no-files-found: ignore
           path: |
@@ -337,3 +372,43 @@ jobs:
         with:
           name: TurboGameX-v${{ env.APP_VERSION_NAME }}-b${{ env.APP_VERSION_CODE }}-release-apk
           path: app/build/outputs/apk/release/*.apk
+
+  release:
+    name: Publish GitHub Release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download Debug APK
+        uses: actions/download-artifact@v4
+        with:
+          name: TurboGameX-v${{ needs.build.outputs.version_name }}-b${{ needs.build.outputs.version_code }}-debug-apk
+          path: dist/debug
+
+      - name: Download Release APK
+        uses: actions/download-artifact@v4
+        with:
+          name: TurboGameX-v${{ needs.build.outputs.version_name }}-b${{ needs.build.outputs.version_code }}-release-apk
+          path: dist/release
+
+      - name: Generate Checksums
+        run: |
+          set -euo pipefail
+          mkdir -p dist/release-assets
+          cp dist/debug/*.apk "dist/release-assets/TurboX-v${{ needs.build.outputs.version_name }}-b${{ needs.build.outputs.version_code }}-debug.apk"
+          cp dist/release/*.apk "dist/release-assets/TurboX-v${{ needs.build.outputs.version_name }}-b${{ needs.build.outputs.version_code }}-release.apk"
+          (cd dist/release-assets && sha256sum *.apk > SHA256SUMS.txt)
+          ls -lh dist/release-assets
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          name: Turbo X v${{ needs.build.outputs.version_name }} (Build ${{ needs.build.outputs.version_code }})
+          generate_release_notes: true
+          draft: false
+          prerelease: false
+          files: |
+            dist/release-assets/*.apk
+            dist/release-assets/SHA256SUMS.txt
