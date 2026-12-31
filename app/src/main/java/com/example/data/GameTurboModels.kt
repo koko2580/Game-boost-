@@ -452,16 +452,34 @@ data class GameTurboSettings(
     val proAdpfGuardUnlockUntilMs: Long = 0L,
     // Per-game custom X Game Space card background videos (JSON map)
     val gameCardVideosJson: String = "",
-    // v1.5 Daily Free Check-in (+2h once per day) & cached Admin/Promo VIP No-Ads Pass state
+    // v1.5 Daily Free Check-in & cached Admin/Promo VIP No-Ads Pass state
     val lastDailyFreeClaimDateKey: String = "",
     val vipActiveCached: Boolean = false,
     val vipExpiresAtMs: Long = 0L,
     val vipLifetime: Boolean = false,
-    val vipLabel: String = ""
+    val vipLabel: String = "",
+    // Turbo Coins Wallet (Never expires while idle!)
+    val turboCoins: Int = 0,
+    val totalCoinsEarned: Int = 0,
+    val lastDailyCoinClaimDateKey: String = "",
+    val coinMigrationDone: Boolean = false,
+    val maxPerfUnlockUntilMs: Long = 0L,
+    val coinVipUntilMs: Long = 0L,
+    val coinHistoryJson: String = "",
+    val googleSignInBonusClaimedUids: Set<String> = emptySet(),
+    val firstCoinRedeemClaimedUids: Set<String> = emptySet(),
+    val starterPackClaimedUids: Set<String> = emptySet()
 ) {
     fun isVipCurrentlyActive(nowMs: Long = System.currentTimeMillis()): Boolean {
+        if (coinVipUntilMs > nowMs) return true
         if (!vipActiveCached) return false
         return vipLifetime || vipExpiresAtMs > nowMs
+    }
+
+    fun isMaxPerfUnlocked(nowMs: Long = System.currentTimeMillis()): Boolean {
+        return isVipCurrentlyActive(nowMs) ||
+            maxPerfUnlockUntilMs > nowMs ||
+            turboTimeExpiresAtMs > nowMs
     }
 }
 

@@ -70,7 +70,9 @@ import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Memory
+import androidx.compose.material.icons.rounded.MonetizationOn
 import androidx.compose.material.icons.rounded.NetworkCheck
+import androidx.compose.material.icons.rounded.WorkspacePremium
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -169,6 +171,7 @@ import com.example.ui.components.QuickDrawToolDockSheet
 import com.example.ui.components.SpotlightCoachmarkOverlay
 import com.example.ui.components.ThermalAmbientState
 import com.example.ui.components.ThermalZoneBadge
+import com.example.ui.components.TurboCoinWalletCard
 import com.example.ui.components.TurboXLogoMark
 import com.example.ui.components.computeThermalAmbientState
 import com.example.ui.components.cpuModeColor
@@ -250,7 +253,12 @@ fun LauncherHomeScreen(
     onDismissCloudAnnouncement: (Long) -> Unit = {},
     onDismissCloudSignInPrompt: () -> Unit = {},
     profileStats: UserProfileStatsSnapshot = UserProfileStatsSnapshot(),
-    onNavigateProfile: () -> Unit = {}
+    onNavigateProfile: () -> Unit = {},
+    adRewardCoins: Int = com.example.data.DEFAULT_AD_REWARD_COINS,
+    dailyFreeCoins: Int = com.example.data.DEFAULT_DAILY_FREE_COINS,
+    dailyCoinClaimedToday: Boolean = false,
+    onOpenCoinStore: () -> Unit = onAddTurboTimeClick,
+    onClaimDailyCoins: () -> Unit = {}
 ) {
     val palette = LocalTurboAccent.current
     var selectedBottomTab by remember { mutableIntStateOf(0) } // 0 = Cockpit, 1 = Telemetry
@@ -467,10 +475,12 @@ fun LauncherHomeScreen(
                                 clock = currentClock,
                                 telemetry = telemetry,
                                 remainingTurboSeconds = remainingTurboSeconds,
+                                turboCoins = settings.turboCoins,
+                                vipActive = settings.isVipCurrentlyActive(),
                                 accentColor = palette.accent,
                                 compact = isCompactHeight,
                                 showClock = showHeaderClock,
-                                onAddTimeClick = onAddTurboTimeClick
+                                onAddTimeClick = onOpenCoinStore
                             )
                         }
                     }
@@ -597,9 +607,11 @@ fun LauncherHomeScreen(
                             clock = currentClock,
                             telemetry = telemetry,
                             remainingTurboSeconds = remainingTurboSeconds,
+                            turboCoins = settings.turboCoins,
+                            vipActive = settings.isVipCurrentlyActive(),
                             accentColor = palette.accent,
                             fillWidth = true,
-                            onAddTimeClick = onAddTurboTimeClick
+                            onAddTimeClick = onOpenCoinStore
                         )
                     }
                 }
@@ -735,6 +747,8 @@ fun LauncherHomeScreen(
                                             accentColor = selectedGameAccent,
                                             accentDeep = palette.accentDeep,
                                             remainingTurboSeconds = remainingTurboSeconds,
+                                            turboCoins = settings.turboCoins,
+                                            vipActive = settings.isVipCurrentlyActive(),
                                             compact = isCompactHeight,
                                             fullWidth = false,
                                             onStartPlay = onStartPlay,
@@ -787,6 +801,8 @@ fun LauncherHomeScreen(
                                         accentColor = selectedGameAccent,
                                         accentDeep = palette.accentDeep,
                                         remainingTurboSeconds = remainingTurboSeconds,
+                                        turboCoins = settings.turboCoins,
+                                        vipActive = settings.isVipCurrentlyActive(),
                                         fullWidth = true,
                                         onStartPlay = onStartPlay,
                                         onHoldBoostAndLaunch = onHoldBoostAndLaunch,
@@ -913,7 +929,12 @@ fun LauncherHomeScreen(
                                 onNavigateHyperLab = onNavigateHyperLab,
                                 cloudState = cloudState,
                                 profileStats = profileStats,
-                                onOpenProfile = onNavigateProfile
+                                onOpenProfile = onNavigateProfile,
+                                adRewardCoins = adRewardCoins,
+                                dailyFreeCoins = dailyFreeCoins,
+                                dailyCoinClaimedToday = dailyCoinClaimedToday,
+                                onOpenCoinStore = onOpenCoinStore,
+                                onClaimDailyCoins = onClaimDailyCoins
                             )
                         }
                     }
@@ -1461,7 +1482,7 @@ private fun CockpitHeroCard(
                                 if (mode.requiresTurboTime) {
                                     Icon(
                                         imageVector = if (isLocked) Icons.Rounded.Lock else Icons.Rounded.Bolt,
-                                        contentDescription = if (isLocked) "Unlock with Turbo Time" else "Turbo Time Active",
+                                        contentDescription = if (isLocked) "Unlock with 10 Coins or VIP" else "Max Performance Ready",
                                         tint = if (selected) pillColor else if (isLocked) CyberAmber.copy(alpha = 0.85f) else pillColor.copy(alpha = 0.8f),
                                         modifier = Modifier.size(if (compact) 11.dp else 13.dp)
                                     )
@@ -1583,19 +1604,21 @@ private fun HeaderStatusCluster(
     clock: String,
     telemetry: HardwareTelemetry,
     remainingTurboSeconds: Long,
+    turboCoins: Int = 0,
+    vipActive: Boolean = false,
     accentColor: Color,
     compact: Boolean = false,
     showClock: Boolean = true,
     fillWidth: Boolean = false,
     onAddTimeClick: () -> Unit
 ) {
-    val hasTime = remainingTurboSeconds > 0L
+    val hasCoinsOrVip = vipActive || turboCoins > 0 || remainingTurboSeconds > 0L
     val timeColor by animateColorAsState(
-        targetValue = if (hasTime) EmeraldBright else CyberAmber,
+        targetValue = if (vipActive) EmeraldBright else CyberAmber,
         animationSpec = tween(250),
-        label = "turbo_time_color"
+        label = "turbo_coin_color"
     )
-    val formattedRemaining = if (hasTime) formatCompactTurboClock(remainingTurboSeconds) else "READY"
+    val formattedRemaining = if (vipActive) "VIP • $turboCoins" else "$turboCoins Coins"
 
     Row(
         modifier = if (fillWidth) Modifier.fillMaxWidth() else Modifier,
@@ -1651,20 +1674,20 @@ private fun HeaderStatusCluster(
                 modifier = Modifier
                     .testTag("turbo_time_badge")
                     .clip(RoundedCornerShape(10.dp))
-                    .background(if (hasTime) EmeraldActive.copy(alpha = 0.14f) else accentColor.copy(alpha = 0.14f))
+                    .background(if (vipActive) EmeraldActive.copy(alpha = 0.14f) else CyberAmber.copy(alpha = 0.14f))
                     .border(
                         1.dp,
-                        if (hasTime) EmeraldActive.copy(alpha = 0.55f) else CyberAmber.copy(alpha = 0.55f),
+                        if (vipActive) EmeraldActive.copy(alpha = 0.55f) else CyberAmber.copy(alpha = 0.55f),
                         RoundedCornerShape(10.dp)
                     )
                     .clickable { onAddTimeClick() }
                     .padding(horizontal = if (compact) 7.dp else 9.dp, vertical = if (compact) 4.dp else 5.dp)
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.Bolt,
-                    contentDescription = "Remaining Turbo Time",
+                    imageVector = if (vipActive) Icons.Rounded.WorkspacePremium else Icons.Rounded.MonetizationOn,
+                    contentDescription = if (vipActive) "VIP Active" else "Turbo Coins balance",
                     tint = timeColor,
-                    modifier = Modifier.size(14.dp)
+                    modifier = Modifier.size(15.dp)
                 )
                 Text(
                     text = formattedRemaining,
@@ -1684,14 +1707,14 @@ private fun HeaderStatusCluster(
                     .size(if (compact) 32.dp else 40.dp)
                     .clip(CircleShape)
                     .background(CyberElevated)
-                    .border(1.dp, if (hasTime) CyberBorder else CyberAmber, CircleShape)
+                    .border(1.dp, if (hasCoinsOrVip) CyberBorder else CyberAmber, CircleShape)
                     .clickable { onAddTimeClick() },
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     Icons.Rounded.Add,
-                    contentDescription = "Watch ad to add 1 hour Turbo Time",
-                    tint = if (hasTime) TextPrimary else CyberAmber,
+                    contentDescription = "Open Turbo Coin Store",
+                    tint = if (hasCoinsOrVip) TextPrimary else CyberAmber,
                     modifier = Modifier.size(16.dp)
                 )
             }
@@ -2014,6 +2037,8 @@ private fun StartPlayButtonCluster(
     accentColor: Color,
     accentDeep: Color,
     remainingTurboSeconds: Long,
+    turboCoins: Int = 0,
+    vipActive: Boolean = false,
     compact: Boolean = false,
     fullWidth: Boolean = false,
     onStartPlay: () -> Unit,
@@ -2023,7 +2048,6 @@ private fun StartPlayButtonCluster(
     launchButtonModifier: Modifier = Modifier,
     modifier: Modifier = Modifier
 ) {
-    val hasTime = remainingTurboSeconds > 0L
     val secondaryShape = CutCornerShape(topStart = 11.dp, bottomEnd = 11.dp, topEnd = 4.dp, bottomStart = 4.dp)
 
     Column(
@@ -2041,13 +2065,12 @@ private fun StartPlayButtonCluster(
             modifier = launchButtonModifier.then(if (fullWidth) Modifier.fillMaxWidth() else Modifier)
         )
         Text(
-            text = if (hasTime) {
-                "Turbo Active • ${formatCompactTurboClock(remainingTurboSeconds)} left • Hold to Overdrive"
-            } else {
-                "Tap to Play • Hold LAUNCH to Boost + Launch"
+            text = when {
+                vipActive -> "VIP Active • Free Launch • Hold to Overdrive"
+                else -> "$turboCoins Coins • Launch: 5 / Max Perf: 10"
             },
             style = MaterialTheme.typography.labelSmall,
-            color = if (hasTime) EmeraldBright else TextSecondary,
+            color = if (vipActive) EmeraldBright else if (turboCoins > 0) CyberAmber else TextSecondary,
             textAlign = TextAlign.Center,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -2278,7 +2301,12 @@ private fun TelemetryPageContent(
     onNavigateHyperLab: () -> Unit = {},
     cloudState: CloudSyncUiState = CloudSyncUiState(),
     profileStats: UserProfileStatsSnapshot = UserProfileStatsSnapshot(),
-    onOpenProfile: () -> Unit = {}
+    onOpenProfile: () -> Unit = {},
+    adRewardCoins: Int = com.example.data.DEFAULT_AD_REWARD_COINS,
+    dailyFreeCoins: Int = com.example.data.DEFAULT_DAILY_FREE_COINS,
+    dailyCoinClaimedToday: Boolean = false,
+    onOpenCoinStore: () -> Unit = onAddTurboTime,
+    onClaimDailyCoins: () -> Unit = {}
 ) {
     val palette = LocalTurboAccent.current
     Column(
@@ -2365,11 +2393,15 @@ private fun TelemetryPageContent(
                         testTag = "telemetry_profile_card",
                         modifier = Modifier.fillMaxWidth()
                     )
-                    TurboPlayTimeTelemetryCard(
+                    TurboCoinWalletCard(
                         settings = settings,
-                        remainingTurboSeconds = remainingTurboSeconds,
-                        accentColor = palette.accent,
-                        onAddTurboTime = onAddTurboTime
+                        vipActive = settings.isVipCurrentlyActive(),
+                        dailyClaimedToday = dailyCoinClaimedToday,
+                        adRewardCoins = adRewardCoins,
+                        dailyFreeCoins = dailyFreeCoins,
+                        onOpenStore = onOpenCoinStore,
+                        onClaimDailyCoins = onClaimDailyCoins,
+                        onWatchAdForCoins = onAddTurboTime
                     )
                     TelemetryActionsRow(
                         settings = settings,
@@ -2456,11 +2488,15 @@ private fun TelemetryPageContent(
                 testTag = "telemetry_profile_card",
                 modifier = Modifier.fillMaxWidth()
             )
-            TurboPlayTimeTelemetryCard(
+            TurboCoinWalletCard(
                 settings = settings,
-                remainingTurboSeconds = remainingTurboSeconds,
-                accentColor = palette.accent,
-                onAddTurboTime = onAddTurboTime
+                vipActive = settings.isVipCurrentlyActive(),
+                dailyClaimedToday = dailyCoinClaimedToday,
+                adRewardCoins = adRewardCoins,
+                dailyFreeCoins = dailyFreeCoins,
+                onOpenStore = onOpenCoinStore,
+                onClaimDailyCoins = onClaimDailyCoins,
+                onWatchAdForCoins = onAddTurboTime
             )
             TelemetryActionsRow(
                 settings = settings,

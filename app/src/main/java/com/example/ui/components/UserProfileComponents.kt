@@ -1083,11 +1083,9 @@ fun CareerAndDeviceStatsCard(
                     modifier = Modifier.weight(1f)
                 )
                 CompactStatBox(
-                    label = "TURBO TIME",
-                    value = if (remainingTurboSeconds > 0L) {
-                        formatCompactTurboClock(remainingTurboSeconds)
-                    } else "Expired",
-                    accent = if (remainingTurboSeconds > 0L) EmeraldBright else CyberAmber,
+                    label = "TURBO COINS",
+                    value = "${settings.turboCoins} Coins",
+                    accent = if (settings.isVipCurrentlyActive()) EmeraldBright else CyberAmber,
                     modifier = Modifier.weight(1f)
                 )
                 CompactStatBox(

@@ -94,6 +94,14 @@ data class RemoteAppConfig(
     val proUnlockHours: Long? = null,
     val maxDailyAdRewards: Long? = null,
     val rewardEventLabel: String? = null,
+    // Turbo Coins remote tuning (optional, backward-compatible)
+    val adRewardCoins: Long? = null,
+    val dailyFreeCoins: Long? = null,
+    // Direct APK Coin Store events (optional, backward-compatible)
+    val coinFlashSaleBonusPercent: Long? = null,
+    val coinFlashSaleEndMs: Long? = null,
+    val coinFlashSaleLabel: String? = null,
+    val firstPurchaseBonusEnabled: Boolean? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null,
     val updatedBy: String = ""
 ) {
@@ -122,6 +130,24 @@ data class RemoteAppConfig(
 
     fun effectiveProUnlockDurationMs(): Long = effectiveProUnlockHours() * 3_600_000L
 
+    fun effectiveAdRewardCoins(): Int = (adRewardCoins ?: 50L).coerceIn(5L, 500L).toInt()
+
+    fun effectiveDailyFreeCoins(): Int = (dailyFreeCoins ?: 30L).coerceIn(5L, 500L).toInt()
+
+    fun effectiveCoinFlashSaleBonusPercent(): Int =
+        (coinFlashSaleBonusPercent ?: 0L).coerceIn(0L, 200L).toInt()
+
+    fun effectiveCoinFlashSaleEndMs(): Long =
+        (coinFlashSaleEndMs ?: 0L).coerceAtLeast(0L)
+
+    fun effectiveCoinFlashSaleLabel(): String =
+        coinFlashSaleLabel?.trim()?.take(60).orEmpty()
+
+    fun isCoinFlashSaleActive(nowMs: Long = System.currentTimeMillis()): Boolean =
+        effectiveCoinFlashSaleBonusPercent() > 0 && effectiveCoinFlashSaleEndMs() > nowMs
+
+    fun effectiveFirstPurchaseBonusEnabled(): Boolean = firstPurchaseBonusEnabled ?: true
+
     fun effectiveRewardEventLabel(): String = rewardEventLabel?.trim()?.take(60).orEmpty()
 }
 
@@ -135,6 +161,8 @@ data class RemoteTurboTimeGrant(
     val status: String = GrantStatus.PENDING.name,
     val grantedBy: String = "",
     // Optional #7 Bulk Compensation metadata
+    val grantType: String = "TURBO_MINUTES",
+    val coins: Long? = null,
     val batchId: String? = null,
     val targetAppVersion: String? = null,
     val expiresAt: Timestamp? = null,
@@ -146,6 +174,10 @@ data class RemoteTurboTimeGrant(
         val exp = expiresAt ?: return false
         return exp.toDate().time < nowMs
     }
+
+    fun parsedGrantType(): RedeemGrantType = RedeemGrantType.fromRaw(grantType)
+
+    fun effectiveCoins(): Int = (coins ?: 0L).coerceIn(0L, 100_000L).toInt()
 }
 
 @Keep
@@ -174,7 +206,8 @@ data class RemoteBugReport(
 
 enum class RedeemGrantType {
     TURBO_MINUTES,
-    VIP_DAYS;
+    VIP_DAYS,
+    TURBO_COINS;
 
     companion object {
         fun fromRaw(raw: String?): RedeemGrantType {
@@ -201,6 +234,7 @@ data class RedeemCodeResult(
     val grantType: RedeemGrantType = RedeemGrantType.TURBO_MINUTES,
     val minutes: Long = 0L,
     val vipDays: Long = 0L,
+    val coins: Long = 0L,
     val description: String = ""
 )
 

@@ -178,21 +178,33 @@ test("app_config: supports backward-compatible writes and optional reward tuning
   await assertSucceeds(
     adminDb.collection("app_config").doc("current").set(validAppConfig())
   );
-  // Config with Reward & Ad Tuning fields
+  // Config with Reward & Ad Tuning fields (including Turbo Coins tuning)
   await assertSucceeds(
     adminDb.collection("app_config").doc("current").set(
       validAppConfig({
-        adRewardTurboMinutes: 90,
+        adRewardTurboMinutes: 180,
         proUnlockHours: 36,
         maxDailyAdRewards: 10,
         rewardEventLabel: "Weekend 1.5x Event!",
+        adRewardCoins: 50,
+        dailyFreeCoins: 30,
       })
     )
   );
-  // Invalid out-of-range reward minutes blocked
+  // Invalid out-of-range reward minutes or coins blocked
   await assertFails(
     adminDb.collection("app_config").doc("current").set(
       validAppConfig({ adRewardTurboMinutes: 999 })
+    )
+  );
+  await assertFails(
+    adminDb.collection("app_config").doc("current").set(
+      validAppConfig({ adRewardCoins: 9999 })
+    )
+  );
+  await assertFails(
+    adminDb.collection("app_config").doc("current").set(
+      validAppConfig({ dailyFreeCoins: 2 })
     )
   );
   await assertSucceeds(aliceDb.collection("app_config").doc("current").get());
@@ -457,3 +469,87 @@ test("audit_logs: admin append-only, immutable, blocked for regular users", asyn
   );
   await assertFails(adminDb.collection("audit_logs").doc("log_1").delete());
 });
+
+// --- TURBO COINS GRANTS & REDEEM CODES TESTS ---
+
+test("turbo_coins: admin grants & redeem codes enforce exact coin amounts and block forgery", async () => {
+  const adminDb = adminContext().firestore();
+  const aliceDb = aliceContext().firestore();
+  const bobDb = bobContext().firestore();
+
+  // Admin can create a TURBO_COINS grant
+  await assertSucceeds(
+    adminDb.collection("turbo_time_grants").doc("coin_grant_1").set(
+      validGrant(ALICE_UID, {
+        grantType: "TURBO_COINS",
+        coins: 120,
+        minutes: 0,
+        reason: "Event Coin Reward",
+      })
+    )
+  );
+  // Regular user cannot create a TURBO_COINS grant
+  await assertFails(
+    aliceDb.collection("turbo_time_grants").doc("coin_grant_forged").set(
+      validGrant(ALICE_UID, {
+        grantType: "TURBO_COINS",
+        coins: 99999,
+        minutes: 0,
+      })
+    )
+  );
+  // Alice claims her coin grant
+  await assertSucceeds(
+    aliceDb.collection("turbo_time_grants").doc("coin_grant_1").update({
+      status: "CLAIMED",
+      claimedAt: new Date(Date.now() - 500),
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+
+  // Admin creates a TURBO_COINS redeem code
+  const code = "COINS100";
+  await assertSucceeds(
+    adminDb.collection("redeem_codes").doc(code).set(
+      validRedeemCode(code, {
+        grantType: "TURBO_COINS",
+        coins: 100,
+        minutes: 0,
+        description: "Free 100 Turbo Coins",
+      })
+    )
+  );
+
+  // Valid atomic claim succeeds
+  const aliceBatch = aliceDb.batch();
+  aliceBatch.set(aliceDb.collection("redeem_claims").doc(`${code}_${ALICE_UID}`), {
+    code,
+    uid: ALICE_UID,
+    grantType: "TURBO_COINS",
+    coins: 100,
+    minutes: 0,
+    claimedAt: new Date(Date.now() - 500),
+  });
+  aliceBatch.update(aliceDb.collection("redeem_codes").doc(code), {
+    usedCount: 1,
+    updatedAt: new Date(Date.now() - 500),
+  });
+  await assertSucceeds(aliceBatch.commit());
+
+  // Bob cannot forge coin amount on claim
+  const bobForge = bobDb.batch();
+  bobForge.set(bobDb.collection("redeem_claims").doc(`${code}_${BOB_UID}`), {
+    code,
+    uid: BOB_UID,
+    grantType: "TURBO_COINS",
+    coins: 9999,
+    minutes: 0,
+    claimedAt: new Date(Date.now() - 300),
+  });
+  bobForge.update(bobDb.collection("redeem_codes").doc(code), {
+    usedCount: 2,
+    updatedAt: new Date(Date.now() - 300),
+  });
+  await assertFails(bobForge.commit());
+});
+

@@ -195,7 +195,7 @@ fun CloudSyncPromptChip(
         )
         Spacer(modifier = Modifier.width(8.dp))
         Text(
-            text = "Connect Google for updates, notices & bonus Turbo Time",
+            text = "Connect Google for +50 Turbo Coins bonus, updates & notices",
             style = MaterialTheme.typography.bodySmall,
             color = TextSecondary,
             maxLines = 2,
@@ -452,7 +452,7 @@ fun CloudAccountSettingsCard(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "User ID (for bonus Turbo Time)",
+                            text = "User ID (for Admin Coin grants)",
                             style = MaterialTheme.typography.labelSmall,
                             color = TextMuted
                         )
@@ -591,16 +591,16 @@ fun CloudAccountSettingsCard(
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.CardGiftcard,
-                            contentDescription = "Daily Free Turbo Time",
+                            contentDescription = "Daily Free Turbo Coins",
                             tint = if (dailyFreeClaimedToday) TextMuted else EmeraldBright,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = if (dailyFreeClaimedToday) {
-                                "Daily Free +2h Claimed Today"
+                                "Daily Free Coins Claimed Today"
                             } else {
-                                "Claim Daily Free +2h (No Ads)"
+                                "Claim Daily Free Coins (No Ads)"
                             },
                             color = if (dailyFreeClaimedToday) TextMuted else EmeraldBright,
                             fontWeight = FontWeight.Bold
@@ -671,7 +671,7 @@ fun CloudAccountSettingsCard(
                 }
             } else {
                 Text(
-                    text = "Sign in with Google to receive remote updates, notices, and Admin-granted Turbo Time.",
+                    text = "Sign in with Google to get +50 Turbo Coins bonus (1 time per account), remote updates, and Admin rewards.",
                     style = MaterialTheme.typography.bodySmall,
                     color = TextSecondary
                 )
@@ -714,16 +714,16 @@ fun CloudAccountSettingsCard(
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.CardGiftcard,
-                        contentDescription = "Daily Free Turbo Time",
+                        contentDescription = "Daily Free Turbo Coins",
                         tint = if (dailyFreeClaimedToday) TextMuted else EmeraldBright,
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
                         text = if (dailyFreeClaimedToday) {
-                            "Daily Free +2h Claimed Today"
+                            "Daily Free Coins Claimed Today"
                         } else {
-                            "Claim Daily Free +2h (No Ads)"
+                            "Claim Daily Free Coins (No Ads)"
                         },
                         color = if (dailyFreeClaimedToday) TextMuted else EmeraldBright,
                         fontWeight = FontWeight.Bold
@@ -773,9 +773,9 @@ fun RedeemGiftCodeCard(
             }
             Text(
                 text = if (cloudState.signedIn) {
-                    "Enter a Turbo Time or VIP No-Ads promo code from Turbo X Admin."
+                    "Enter a Turbo Coins or VIP No-Ads promo code from Turbo X Admin."
                 } else {
-                    "Sign in with Google above to redeem Turbo Time or VIP promo codes."
+                    "Sign in with Google above to redeem Turbo Coins or VIP promo codes."
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = TextSecondary

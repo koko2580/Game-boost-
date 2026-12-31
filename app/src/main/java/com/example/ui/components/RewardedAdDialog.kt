@@ -72,6 +72,8 @@ fun RewardedAdDialog(
     adError: String?,
     cooldownSeconds: Int = 0,
     adRewardMinutes: Long = 180L,
+    adRewardCoins: Int = 50,
+    currentCoins: Int = 0,
     onWatchAd: () -> Unit,
     onRetryLoad: () -> Unit,
     onPlayWithoutAd: (() -> Unit)? = null,
@@ -143,13 +145,17 @@ fun RewardedAdDialog(
                                     )
                                     Column {
                                         Text(
-                                            text = "1 Short Ad  →  Full Access",
+                                            text = "1 Short Ad  →  Never Expires",
                                             style = MaterialTheme.typography.labelSmall,
                                             color = TextMuted,
                                             maxLines = 1
                                         )
                                         Text(
-                                            text = "+$safeRewardMinutes Min ($rewardClockLabel)",
+                                            text = if (step.unlockMaxPerfAfterReward) {
+                                                "+$adRewardCoins Coins & 24h Max Perf"
+                                            } else {
+                                                "+$adRewardCoins Turbo Coins"
+                                            },
                                             style = MaterialTheme.typography.titleMedium.copy(
                                                 fontFamily = RajdhaniFontFamily,
                                                 fontWeight = FontWeight.Bold
@@ -301,7 +307,11 @@ fun RewardedAdDialog(
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
                                     Text(
-                                        text = if (step.launchAfterReward) "Unlock $shortRewardLabel & Play" else "Watch Ad ($shortRewardLabel)",
+                                        text = if (step.launchAfterReward) {
+                                            "Earn +$adRewardCoins Coins & Play"
+                                        } else {
+                                            "Watch Ad (+$adRewardCoins Coins)"
+                                        },
                                         fontWeight = FontWeight.Bold
                                     )
                                 }
@@ -310,17 +320,17 @@ fun RewardedAdDialog(
                     }
 
                     val titleString = when {
-                        step.unlockMaxPerfAfterReward -> "Unlock Max Performance ($shortRewardLabel)"
-                        step.launchAfterReward -> "Power Up & Enter Game"
-                        else -> "Add $titleDurationLabel Turbo Time"
+                        step.unlockMaxPerfAfterReward -> "Unlock Max Performance"
+                        step.launchAfterReward -> "Earn Coins & Enter Game"
+                        else -> "Earn +$adRewardCoins Turbo Coins"
                     }
                     val bodyString = when {
                         step.unlockMaxPerfAfterReward ->
-                            "Max Performance အသုံးပြုဖို့ Turbo Time လိုအပ်ပါတယ်။ Ad တစ်ခုတည်း ကြည့်ပြီး $burmeseDurationLabel လုံး အပြည့်အဝ Boost ရယူလိုက်ပါ!"
+                            "Ad တစ်ခုတည်း ကြည့်ပြီး +$adRewardCoins Turbo Coins (လုံးဝမကုန်) နဲ့ Max Performance 24 နာရီ ချက်ချင်းဖွင့်လိုက်ပါ!"
                         step.launchAfterReward && step.targetGameName != null ->
-                            "Ad တစ်ခုတည်း ကြည့်ရုံနဲ့ $burmeseDurationLabel လုံး Lag မရှိဘဲ ဆော့နိုင်ပြီ! ကြည့်ပြီးတာနဲ့ ${step.targetGameName} ထဲ အလိုအလျောက် တန်းဝင်ပေးပါမယ် 🚀"
+                            "Ad တစ်ခုကြည့်ပြီး +$adRewardCoins Coins စုထားနိုင်ပြီ! ကြည့်ပြီးတာနဲ့ ${step.targetGameName} ထဲ အလိုအလျောက် တန်းဝင်ပေးပါမယ် 🚀"
                         else ->
-                            "လက်ကျန်အချိန်: ${formatCountdownClock(remainingTurboSeconds)}။ Ad တစ်ခုကြည့်ပြီး $burmeseDurationLabel ထပ်တိုးလို့ Overlay နဲ့ Full Boost ဆက်သုံးနိုင်ပါတယ်။"
+                            "လက်ရှိ Coin: $currentCoins Coins။ Ad တစ်ခုကြည့်ပြီး +$adRewardCoins Coins ထပ်စုပါ — ဂိမ်းမဆော့ရင် လုံးဝမကုန်ပါဘူး!"
                     }
 
                     if (isLandscape) {

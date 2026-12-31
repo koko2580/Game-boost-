@@ -238,7 +238,7 @@ class MaxPerformanceModeTest {
         composeTestRule.onNodeWithText("Battery Save").assertIsDisplayed()
         composeTestRule.onNodeWithText("Balanced").assertIsDisplayed()
         composeTestRule.onNodeWithText("Max Performance").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Needs Turbo Time").assertIsDisplayed()
+        composeTestRule.onNodeWithText("10 Coins / VIP").assertIsDisplayed()
 
         composeTestRule.onNodeWithTag("cpu_mode_MAX_PERFORMANCE").performClick()
         assertEquals(CpuMode.MAX_PERFORMANCE, clickedMode)

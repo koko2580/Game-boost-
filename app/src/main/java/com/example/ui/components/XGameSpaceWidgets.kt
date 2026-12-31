@@ -331,7 +331,7 @@ internal fun XGameTopStatusBar(
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Bolt,
-                    contentDescription = "Add Turbo Time",
+                    contentDescription = "Open Coin Store",
                     tint = if (remainingTurboSeconds > 0L) XGameNeonRed else CyberAmber,
                     modifier = Modifier.size(12.dp)
                 )
@@ -597,7 +597,7 @@ internal fun XGamePerformanceLeftPanel(
         ) {
             CpuMode.entries.forEach { mode ->
                 val selected = settings.cpuMode == mode
-                val isLocked = mode.requiresTurboTime && remainingTurboSeconds <= 0L
+                val isLocked = mode.requiresTurboTime && !settings.isMaxPerfUnlocked()
                 val mColor = cpuModeColor(mode, auraAccent)
                 val label = mode.compactChipLabel
                 val bg by animateColorAsState(

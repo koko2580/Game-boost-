@@ -107,6 +107,7 @@ import com.example.ui.components.ProTacticalLaunchStrip
 import com.example.ui.components.ProToolkitStudioTab
 import com.example.ui.components.StoragePressureCleanerCard
 import com.example.ui.components.TutorialCenterContent
+import com.example.ui.components.TurboCoinWalletCard
 import com.example.ui.components.TurboXTopBar
 import com.example.ui.components.Update13CommandBannerCard
 import com.example.ui.components.cpuModeColor
@@ -200,7 +201,11 @@ fun SettingsScreen(
     networkRadar: com.example.data.NetworkRadarSnapshot = com.example.data.NetworkRadarSnapshot(),
     onOpenUpdate13Hub: () -> Unit = {},
     onOpenUpdate14Studio: () -> Unit = {},
-    onOpenProStudio: (ProToolkitStudioTab) -> Unit = {}
+    onOpenProStudio: (ProToolkitStudioTab) -> Unit = {},
+    adRewardCoins: Int = com.example.data.DEFAULT_AD_REWARD_COINS,
+    dailyFreeCoins: Int = com.example.data.DEFAULT_DAILY_FREE_COINS,
+    onOpenCoinStore: () -> Unit = {},
+    onWatchAdForCoins: () -> Unit = {}
 ) {
     val accent = LocalTurboAccent.current.accent
     val turboFling = rememberTurboFlingBehavior()
@@ -407,6 +412,10 @@ fun SettingsScreen(
                                     dailyFreeClaimedToday = dailyFreeClaimedToday,
                                     onClaimDailyFreeTime = onClaimDailyFreeTime,
                                     onOpenUserProfile = onOpenUserProfile,
+                                    adRewardCoins = adRewardCoins,
+                                    dailyFreeCoins = dailyFreeCoins,
+                                    onOpenCoinStore = onOpenCoinStore,
+                                    onWatchAdForCoins = onWatchAdForCoins,
                                     refreshLockState = refreshLockState,
                                     rewardedAdReady = rewardedAdReady,
                                     onUnlockProFeature = onUnlockProFeature,
@@ -527,6 +536,10 @@ fun SettingsScreen(
                                 dailyFreeClaimedToday = dailyFreeClaimedToday,
                                 onClaimDailyFreeTime = onClaimDailyFreeTime,
                                 onOpenUserProfile = onOpenUserProfile,
+                                adRewardCoins = adRewardCoins,
+                                dailyFreeCoins = dailyFreeCoins,
+                                onOpenCoinStore = onOpenCoinStore,
+                                onWatchAdForCoins = onWatchAdForCoins,
                                 refreshLockState = refreshLockState,
                                 rewardedAdReady = rewardedAdReady,
                                 onUnlockProFeature = onUnlockProFeature,
@@ -591,6 +604,10 @@ private fun SettingsCategoryDetail(
     dailyFreeClaimedToday: Boolean = false,
     onClaimDailyFreeTime: () -> Unit = {},
     onOpenUserProfile: () -> Unit = {},
+    adRewardCoins: Int = com.example.data.DEFAULT_AD_REWARD_COINS,
+    dailyFreeCoins: Int = com.example.data.DEFAULT_DAILY_FREE_COINS,
+    onOpenCoinStore: () -> Unit = {},
+    onWatchAdForCoins: () -> Unit = {},
     refreshLockState: com.example.data.SystemRefreshLockState = com.example.data.SystemRefreshLockState(),
     rewardedAdReady: Boolean = false,
     onUnlockProFeature: (com.example.data.ProFeatureId) -> Unit = {},
@@ -1155,6 +1172,7 @@ private fun SettingsCategoryDetail(
 
         SettingsCategory.ABOUT -> {
             AboutAppSection(
+                settings = settings,
                 telemetry = telemetry,
                 securityAudit = securityAudit,
                 onOpenPermissions = onOpenPermissions,
@@ -1167,7 +1185,11 @@ private fun SettingsCategoryDetail(
                 onCloudSubmitBugReport = onCloudSubmitBugReport,
                 dailyFreeClaimedToday = dailyFreeClaimedToday,
                 onClaimDailyFreeTime = onClaimDailyFreeTime,
-                onOpenUserProfile = onOpenUserProfile
+                onOpenUserProfile = onOpenUserProfile,
+                adRewardCoins = adRewardCoins,
+                dailyFreeCoins = dailyFreeCoins,
+                onOpenCoinStore = onOpenCoinStore,
+                onWatchAdForCoins = onWatchAdForCoins
             )
         }
     }
@@ -1249,7 +1271,7 @@ private fun CpuSettingsSection(
                 ) {
                     rowModes.forEach { mode ->
                         val isSelected = settings.cpuMode == mode
-                        val isLocked = mode.requiresTurboTime && remainingTurboSeconds <= 0L
+                        val isLocked = mode.requiresTurboTime && !settings.isMaxPerfUnlocked()
                         val modeColor = cpuModeColor(mode, accent)
                         Box(
                             modifier = Modifier
@@ -1277,7 +1299,7 @@ private fun CpuSettingsSection(
                                     if (mode.requiresTurboTime) {
                                         Icon(
                                             imageVector = if (isLocked) Icons.Rounded.Lock else Icons.Rounded.Bolt,
-                                            contentDescription = if (isLocked) "Unlock with Turbo Time" else "Turbo Time Active",
+                                            contentDescription = if (isLocked) "Unlock with 10 Coins or VIP" else "Max Performance Ready",
                                             tint = if (isSelected) modeColor else if (isLocked) CyberAmber else modeColor,
                                             modifier = Modifier.size(14.dp)
                                         )
@@ -1294,7 +1316,7 @@ private fun CpuSettingsSection(
                                 }
                                 if (mode.requiresTurboTime) {
                                     Text(
-                                        text = if (isLocked) "Needs Turbo Time" else "Unlocked • SoC Max",
+                                        text = if (isLocked) "10 Coins / VIP" else "Unlocked • SoC Max",
                                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                                         color = if (isLocked) CyberAmber else EmeraldBright,
                                         maxLines = 1
@@ -1518,6 +1540,7 @@ private fun WallpaperSettingsSection(
 
 @Composable
 private fun AboutAppSection(
+    settings: GameTurboSettings,
     telemetry: HardwareTelemetry,
     securityAudit: SecurityAuditReport,
     onOpenPermissions: () -> Unit,
@@ -1530,7 +1553,11 @@ private fun AboutAppSection(
     onCloudSubmitBugReport: (BugReportCategory, BugReportSeverity, String, String, Boolean) -> Unit = { _, _, _, _, _ -> },
     dailyFreeClaimedToday: Boolean = false,
     onClaimDailyFreeTime: () -> Unit = {},
-    onOpenUserProfile: () -> Unit = {}
+    onOpenUserProfile: () -> Unit = {},
+    adRewardCoins: Int = com.example.data.DEFAULT_AD_REWARD_COINS,
+    dailyFreeCoins: Int = com.example.data.DEFAULT_DAILY_FREE_COINS,
+    onOpenCoinStore: () -> Unit = {},
+    onWatchAdForCoins: () -> Unit = {}
 ) {
     val accent = LocalTurboAccent.current.accent
     val uriHandler = LocalUriHandler.current
@@ -1538,6 +1565,16 @@ private fun AboutAppSection(
     val privacyPolicyLabel = stringResource(R.string.action_privacy_policy)
     val shortSig = securityAudit.signatureSha256.take(12).ifBlank { "Verified" }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        TurboCoinWalletCard(
+            settings = settings,
+            vipActive = settings.isVipCurrentlyActive(),
+            dailyClaimedToday = dailyFreeClaimedToday,
+            adRewardCoins = adRewardCoins,
+            dailyFreeCoins = dailyFreeCoins,
+            onOpenStore = onOpenCoinStore,
+            onClaimDailyCoins = onClaimDailyFreeTime,
+            onWatchAdForCoins = onWatchAdForCoins
+        )
         Button(
             onClick = onOpenUserProfile,
             colors = ButtonDefaults.buttonColors(containerColor = accent, contentColor = ObsidianVoid),

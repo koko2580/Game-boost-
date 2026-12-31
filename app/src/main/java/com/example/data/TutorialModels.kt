@@ -448,21 +448,21 @@ object TutorialCatalog {
         WhatsNewEntry(
             version = "v1.5",
             title = TutorialBilingualText(
-                "Gamer-First Update: Free Overlay, 3h Rewards & VIP No-Ads Pass",
-                "Gamer-First Update: Free Overlay, 3h Rewards & VIP No-Ads Pass"
+                "Gamer-First Update: Turbo Coins, Free Overlay & VIP Pass",
+                "Gamer-First Update: Turbo Coins, Free Overlay & VIP Pass"
             ),
             highlights = listOf(
                 TutorialBilingualText(
-                    "Floating Overlay နှင့် Game Launch ကို Turbo Time မလိုဘဲ Free Forever အသုံးပြုနိုင်ပါပြီ",
-                    "Floating Overlay and game launching are now Free Forever with no Turbo Time blocker"
+                    "အချိန်အလိုလိုကုန်နေသည့် Countdown Time နေရာတွင် ဂိမ်းမဆော့ရင် လုံးဝမကုန်သည့် Turbo Coins စနစ်သို့ ပြောင်းလဲလိုက်ပါပြီ",
+                    "Replaced the expiring countdown timer with Turbo Coins — your balance never drains while idle"
                 ),
                 TutorialBilingualText(
-                    "App-Open / Interstitial ကြော်ငြာများကို အပြီးသတ်ပိတ်လိုက်ပြီး နေ့စဉ် Free +2h Check-in နှင့် ကြော်ငြာ ၁ ခု = 3 နာရီ (+180m) ပေးထားပါတယ်",
-                    "Removed intrusive app-open & interstitial ads; added Daily Free +2h check-in and 1 Ad = 3 hours (+180m)"
+                    "Daily Free +30 Coins, ကြော်ငြာ ၁ ခု +50 Coins နှင့် Redeem Code များဖြင့် Coin Store ထဲမှ Max Perf / 120Hz Lock / VIP No-Ads Pass များကို လွတ်လပ်စွာ လဲလှယ်နိုင်ပါပြီ",
+                    "Earn +30 Daily Coins, +50 per Rewarded Ad, or Redeem Codes to unlock Max Performance, 120Hz Lock, and VIP No-Ads Passes in the Coin Store"
                 ),
                 TutorialBilingualText(
-                    "Admin-Granted VIP / No-Ads Pass နှင့် VIP Promo Code များကို အပြည့်အဝထောက်ပံ့ပေးထားပြီး VIP အသုံးပြုသူများ ကြော်ငြာလုံးဝမပါဘဲ Max Performance / Pro Features သုံးနိုင်ပါတယ်",
-                    "Added support for Admin-granted VIP / No-Ads Pass and VIP promo codes unlocking zero-ads, Max Performance, and Pro features"
+                    "Google Account ဝင်ရင် +50 Coins (တစ်ခါ) ရမည် • ဂိမ်းဖွင့်ရင် 5 Coins • Max Performance ဖွင့်ရင် 10 Coins (VIP = Free)",
+                    "Google Sign-In awards +50 Coins (one-time per account) • Game Launch: 5 Coins • Max Performance: 10 Coins (VIP = Free)"
                 )
             )
         ),

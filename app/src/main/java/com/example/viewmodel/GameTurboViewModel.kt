@@ -237,18 +237,50 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
     private var remoteProUnlockHours: Long = 24L
     @Volatile
     private var remoteRewardEventLabel: String = ""
+    @Volatile
+    private var remoteAdRewardCoins: Int = com.example.data.DEFAULT_AD_REWARD_COINS
+    @Volatile
+    private var remoteDailyFreeCoins: Int = com.example.data.DEFAULT_DAILY_FREE_COINS
+
+    private val _adRewardCoinsFlow = MutableStateFlow(com.example.data.DEFAULT_AD_REWARD_COINS)
+    val adRewardCoins: StateFlow<Int> = _adRewardCoinsFlow.asStateFlow()
+
+    private val _dailyFreeCoinsFlow = MutableStateFlow(com.example.data.DEFAULT_DAILY_FREE_COINS)
+    val dailyFreeCoins: StateFlow<Int> = _dailyFreeCoinsFlow.asStateFlow()
+
+    private val _coinFlashSaleBonusPercent = MutableStateFlow(0)
+    val coinFlashSaleBonusPercent: StateFlow<Int> = _coinFlashSaleBonusPercent.asStateFlow()
+
+    private val _coinFlashSaleEndMs = MutableStateFlow(0L)
+    val coinFlashSaleEndMs: StateFlow<Long> = _coinFlashSaleEndMs.asStateFlow()
+
+    private val _coinFlashSaleLabel = MutableStateFlow("")
+    val coinFlashSaleLabel: StateFlow<String> = _coinFlashSaleLabel.asStateFlow()
+
+    private val _firstPurchaseBonusEnabled = MutableStateFlow(true)
+    val firstPurchaseBonusEnabled: StateFlow<Boolean> = _firstPurchaseBonusEnabled.asStateFlow()
 
     private val _vipStatus = MutableStateFlow(VipStatus())
     val vipStatus: StateFlow<VipStatus> = _vipStatus.asStateFlow()
+
+    @Volatile
+    private var maxPerfSessionPaid: Boolean = false
+    @Volatile
+    private var maxPerfFirstLaunchCovered: Boolean = false
 
     fun isVipActive(nowMs: Long = System.currentTimeMillis()): Boolean {
         return _vipStatus.value.isCurrentlyActive(nowMs) || settings.value.isVipCurrentlyActive(nowMs)
     }
 
+    fun isMaxPerfUnlocked(nowMs: Long = System.currentTimeMillis()): Boolean {
+        return _vipStatus.value.isCurrentlyActive(nowMs) || settings.value.isMaxPerfUnlocked(nowMs)
+    }
+
     fun applyRemoteVipStatus(status: VipStatus) {
         val active = status.isCurrentlyActive()
         _vipStatus.value = status
-        unityAdsManager?.setVipAdsDisabled(active)
+        val effectiveVip = active || settings.value.coinVipUntilMs > System.currentTimeMillis()
+        unityAdsManager?.setVipAdsDisabled(effectiveVip)
         val cur = settings.value
         if (cur.vipActiveCached != active ||
             cur.vipExpiresAtMs != status.expiresAtMs ||
@@ -275,38 +307,259 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
         return settings.value.lastDailyFreeClaimDateKey == todayDateKey(nowMs)
     }
 
-    fun claimDailyFreeTurboTime() {
+    fun isDailyCoinClaimedToday(nowMs: Long = System.currentTimeMillis()): Boolean {
+        return settings.value.lastDailyCoinClaimDateKey == todayDateKey(nowMs)
+    }
+
+    fun claimDailyFreeCoins() {
         val now = System.currentTimeMillis()
         val key = todayDateKey(now)
-        if (settings.value.lastDailyFreeClaimDateKey == key) {
-            showStatus("Daily Free +2h already claimed today — come back tomorrow!")
+        val rewardCoins = remoteDailyFreeCoins.coerceIn(5, 500)
+        if (settings.value.lastDailyCoinClaimDateKey == key) {
+            showStatus("Daily Free +$rewardCoins Coins already claimed today!")
             return
         }
         hardware.audioEnhancer.playTacticalTone()
         hardware.audioEnhancer.pulseHaptic(true)
         viewModelScope.launch {
-            var newExpiresAt = now + DAILY_FREE_TURBO_DURATION_MS
             var alreadyClaimed = false
             repo.updateSettings { current ->
-                if (current.lastDailyFreeClaimDateKey == key) {
+                if (current.lastDailyCoinClaimDateKey == key) {
                     alreadyClaimed = true
                     current
                 } else {
-                    val base = maxOf(now, current.turboTimeExpiresAtMs)
-                    newExpiresAt = base + DAILY_FREE_TURBO_DURATION_MS
+                    val newBalance = (current.turboCoins + rewardCoins).coerceAtMost(1_000_000)
+                    val newTotal = (current.totalCoinsEarned + rewardCoins).coerceAtLeast(newBalance)
                     current.copy(
-                        turboTimeExpiresAtMs = newExpiresAt,
-                        lastDailyFreeClaimDateKey = key
+                        turboCoins = newBalance,
+                        totalCoinsEarned = newTotal,
+                        lastDailyCoinClaimDateKey = key,
+                        lastDailyFreeClaimDateKey = key,
+                        coinHistoryJson = com.example.data.CoinHistoryCodec.append(
+                            current.coinHistoryJson,
+                            delta = rewardCoins,
+                            reason = "Daily Free Check-in",
+                            timestampMs = now
+                        )
                     )
                 }
             }
             if (!alreadyClaimed) {
-                _remainingTurboSeconds.value = computeRemainingSeconds(newExpiresAt)
-                showStatus("Daily Free +2h Turbo Time claimed! (No Ads)")
+                showStatus("+$rewardCoins Turbo Coins claimed! (Never expires)")
             } else {
-                showStatus("Daily Free +2h already claimed today")
+                showStatus("Daily Free Coins already claimed today")
             }
         }
+    }
+
+    fun grantBonusCoins(amount: Int, reason: String) {
+        val safeAmount = amount.coerceIn(1, 100_000)
+        val now = System.currentTimeMillis()
+        val label = reason.trim().take(60).ifBlank { "Bonus Coins" }
+        hardware.audioEnhancer.playTacticalTone()
+        hardware.audioEnhancer.pulseHaptic(true)
+        viewModelScope.launch {
+            repo.updateSettings { current ->
+                val newBalance = (current.turboCoins + safeAmount).coerceAtMost(1_000_000)
+                val newTotal = (current.totalCoinsEarned + safeAmount).coerceAtLeast(newBalance)
+                current.copy(
+                    turboCoins = newBalance,
+                    totalCoinsEarned = newTotal,
+                    coinHistoryJson = com.example.data.CoinHistoryCodec.append(
+                        current.coinHistoryJson,
+                        delta = safeAmount,
+                        reason = label,
+                        timestampMs = now
+                    )
+                )
+            }
+            showStatus("+$safeAmount Turbo Coins added ($label)")
+        }
+    }
+
+    fun grantRedeemedCoinPack(
+        code: String,
+        baseCoins: Int,
+        uid: String,
+        nowMs: Long = System.currentTimeMillis()
+    ) {
+        val safeBase = baseCoins.coerceIn(1, 100_000)
+        val cleanCode = code.trim().uppercase().take(32)
+        val cleanUid = uid.trim()
+        val isStarterCode = cleanCode.startsWith("STARTER")
+        val flashPct = if (_coinFlashSaleEndMs.value > nowMs) {
+            _coinFlashSaleBonusPercent.value.coerceIn(0, 200)
+        } else 0
+        val flashExtra = if (flashPct > 0) {
+            ((safeBase * flashPct) / 100).coerceAtMost(com.example.data.FLASH_SALE_BONUS_MAX_COINS)
+        } else 0
+        val firstBonusAllowed = _firstPurchaseBonusEnabled.value && cleanUid.isNotBlank()
+
+        hardware.audioEnhancer.playTacticalTone()
+        hardware.audioEnhancer.pulseHaptic(true)
+        viewModelScope.launch {
+            var grantedFirstExtra = 0
+            var totalGranted = 0
+            repo.updateSettings { current ->
+                val qualifiesFirst = firstBonusAllowed && cleanUid !in current.firstCoinRedeemClaimedUids
+                val firstExtra = if (qualifiesFirst) {
+                    safeBase.coerceAtMost(com.example.data.FIRST_PURCHASE_BONUS_MAX_COINS)
+                } else 0
+                grantedFirstExtra = firstExtra
+                totalGranted = safeBase + flashExtra + firstExtra
+
+                val newBalance = (current.turboCoins + totalGranted).coerceAtMost(1_000_000)
+                val newTotal = (current.totalCoinsEarned + totalGranted).coerceAtLeast(newBalance)
+
+                var nextHistory = com.example.data.CoinHistoryCodec.append(
+                    current.coinHistoryJson,
+                    delta = safeBase,
+                    reason = "Code $cleanCode",
+                    timestampMs = nowMs
+                )
+                if (flashExtra > 0) {
+                    nextHistory = com.example.data.CoinHistoryCodec.append(
+                        nextHistory,
+                        delta = flashExtra,
+                        reason = "Flash Sale +$flashPct% Bonus",
+                        timestampMs = nowMs + 1L
+                    )
+                }
+                if (firstExtra > 0) {
+                    nextHistory = com.example.data.CoinHistoryCodec.append(
+                        nextHistory,
+                        delta = firstExtra,
+                        reason = "First Redeem 2x Bonus",
+                        timestampMs = nowMs + 2L
+                    )
+                }
+                val nextFirstSet = if (qualifiesFirst) {
+                    current.firstCoinRedeemClaimedUids + cleanUid
+                } else {
+                    current.firstCoinRedeemClaimedUids
+                }
+                val nextStarterSet = if (isStarterCode && cleanUid.isNotBlank()) {
+                    current.starterPackClaimedUids + cleanUid
+                } else {
+                    current.starterPackClaimedUids
+                }
+                current.copy(
+                    turboCoins = newBalance,
+                    totalCoinsEarned = newTotal,
+                    coinHistoryJson = nextHistory,
+                    firstCoinRedeemClaimedUids = nextFirstSet,
+                    starterPackClaimedUids = nextStarterSet
+                )
+            }
+            val extras = buildList {
+                if (flashExtra > 0) add("+$flashExtra Flash Sale")
+                if (grantedFirstExtra > 0) add("+$grantedFirstExtra First 2x")
+            }
+            val suffix = if (extras.isNotEmpty()) " (${extras.joinToString(", ")})" else ""
+            showStatus("+$totalGranted Turbo Coins redeemed$suffix!")
+        }
+    }
+
+    fun grantGoogleSignInBonusIfEligible(uid: String) {
+        val cleanUid = uid.trim()
+        if (cleanUid.isBlank()) return
+        if (cleanUid in settings.value.googleSignInBonusClaimedUids) return
+        val now = System.currentTimeMillis()
+        val bonus = com.example.data.GOOGLE_SIGN_IN_BONUS_COINS
+        viewModelScope.launch {
+            var granted = false
+            repo.updateSettings { current ->
+                if (cleanUid in current.googleSignInBonusClaimedUids) {
+                    current
+                } else {
+                    granted = true
+                    val newBalance = (current.turboCoins + bonus).coerceAtMost(1_000_000)
+                    val newTotal = (current.totalCoinsEarned + bonus).coerceAtLeast(newBalance)
+                    current.copy(
+                        turboCoins = newBalance,
+                        totalCoinsEarned = newTotal,
+                        googleSignInBonusClaimedUids = current.googleSignInBonusClaimedUids + cleanUid,
+                        coinHistoryJson = com.example.data.CoinHistoryCodec.append(
+                            current.coinHistoryJson,
+                            delta = bonus,
+                            reason = "Google Sign-In Bonus",
+                            timestampMs = now
+                        )
+                    )
+                }
+            }
+            if (granted) {
+                hardware.audioEnhancer.playTacticalTone()
+                hardware.audioEnhancer.pulseHaptic(true)
+                showStatus("+$bonus Turbo Coins! Google Sign-In Bonus received")
+            }
+        }
+    }
+
+    fun purchaseCoinStoreItem(item: com.example.data.CoinStoreItem): Boolean {
+        val cur = settings.value
+        if (cur.turboCoins < item.coinCost) {
+            hardware.audioEnhancer.pulseHaptic(false)
+            showStatus("Need ${item.coinCost - cur.turboCoins} more Coins for ${item.shortTitle}")
+            return false
+        }
+        hardware.audioEnhancer.playTacticalTone()
+        hardware.audioEnhancer.pulseHaptic(true)
+        viewModelScope.launch {
+            val now = System.currentTimeMillis()
+            var purchased = false
+            var newCoinVipUntil = cur.coinVipUntilMs
+            repo.updateSettings { current ->
+                if (current.turboCoins < item.coinCost) {
+                    current
+                } else {
+                    purchased = true
+                    val newBalance = (current.turboCoins - item.coinCost).coerceAtLeast(0)
+                    val maxPerfUntil = if (item.grantsMaxPerf) {
+                        maxOf(now, current.maxPerfUnlockUntilMs) + item.durationMs
+                    } else current.maxPerfUnlockUntilMs
+                    val refreshUntil = if (item.grantsRefreshLock) {
+                        maxOf(now, current.proRefreshLockUnlockUntilMs) + item.durationMs
+                    } else current.proRefreshLockUnlockUntilMs
+                    val adpfUntil = if (item.grantsAdpfGuard) {
+                        maxOf(now, current.proAdpfGuardUnlockUntilMs) + item.durationMs
+                    } else current.proAdpfGuardUnlockUntilMs
+                    val vipUntil = if (item.grantsVipNoAds) {
+                        maxOf(now, current.coinVipUntilMs) + item.durationMs
+                    } else current.coinVipUntilMs
+                    newCoinVipUntil = vipUntil
+                    current.copy(
+                        turboCoins = newBalance,
+                        maxPerfUnlockUntilMs = maxPerfUntil,
+                        proRefreshLockUnlockUntilMs = refreshUntil,
+                        proAdpfGuardUnlockUntilMs = adpfUntil,
+                        coinVipUntilMs = vipUntil,
+                        coinHistoryJson = com.example.data.CoinHistoryCodec.append(
+                            current.coinHistoryJson,
+                            delta = -item.coinCost,
+                            reason = "Unlocked ${item.shortTitle}",
+                            timestampMs = now
+                        )
+                    )
+                }
+            }
+            if (purchased) {
+                if (item.grantsVipNoAds && newCoinVipUntil > now) {
+                    unityAdsManager?.setVipAdsDisabled(true)
+                }
+                if (item.grantsMaxPerf) {
+                    activateMaxPerformanceMode(announceUnlocked = false)
+                }
+                showStatus("${item.title} unlocked with ${item.coinCost} Coins!")
+            } else {
+                showStatus("Not enough Turbo Coins")
+            }
+        }
+        return true
+    }
+
+    fun claimDailyFreeTurboTime() {
+        claimDailyFreeCoins()
     }
 
     fun applyRemoteRewardTuning(
@@ -317,6 +570,30 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
         remoteAdRewardMinutes = adRewardMinutes.coerceIn(5L, 240L)
         remoteProUnlockHours = proUnlockHours.coerceIn(1L, 72L)
         remoteRewardEventLabel = eventLabel.trim().take(60)
+    }
+
+    fun applyRemoteCoinTuning(
+        adCoins: Int,
+        dailyCoins: Int
+    ) {
+        val safeAd = adCoins.coerceIn(5, 500)
+        val safeDaily = dailyCoins.coerceIn(5, 500)
+        remoteAdRewardCoins = safeAd
+        remoteDailyFreeCoins = safeDaily
+        _adRewardCoinsFlow.value = safeAd
+        _dailyFreeCoinsFlow.value = safeDaily
+    }
+
+    fun applyRemoteCoinStoreEvent(
+        flashSaleBonusPercent: Int,
+        flashSaleEndMs: Long,
+        flashSaleLabel: String,
+        firstPurchaseBonusEnabled: Boolean
+    ) {
+        _coinFlashSaleBonusPercent.value = flashSaleBonusPercent.coerceIn(0, 200)
+        _coinFlashSaleEndMs.value = flashSaleEndMs.coerceAtLeast(0L)
+        _coinFlashSaleLabel.value = flashSaleLabel.trim().take(60)
+        _firstPurchaseBonusEnabled.value = firstPurchaseBonusEnabled
     }
 
     private val _adStep = MutableStateFlow<RewardedAdStep>(RewardedAdStep.Hidden)
@@ -449,6 +726,36 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
         (application as? TurboGameApplication)?.registerMemoryTrimListener(memoryTrimCallback)
         viewModelScope.launch {
             val loaded = repo.settingsFlow.first()
+            if (!loaded.coinMigrationDone) {
+                val nowMs = System.currentTimeMillis()
+                val legacyRemMs = (loaded.turboTimeExpiresAtMs - nowMs).coerceAtLeast(0L)
+                val legacyHours = (legacyRemMs + 3_599_999L) / 3_600_000L
+                val convertedCoins = (legacyHours * com.example.data.LEGACY_HOUR_TO_COINS_RATE.toLong())
+                    .coerceAtMost(5000L).toInt()
+                repo.updateSettings { current ->
+                    if (current.coinMigrationDone) current
+                    else if (convertedCoins > 0) {
+                        val newBal = (current.turboCoins + convertedCoins).coerceAtMost(1_000_000)
+                        val newTotal = (current.totalCoinsEarned + convertedCoins).coerceAtLeast(newBal)
+                        current.copy(
+                            turboCoins = newBal,
+                            totalCoinsEarned = newTotal,
+                            coinMigrationDone = true,
+                            coinHistoryJson = com.example.data.CoinHistoryCodec.append(
+                                current.coinHistoryJson,
+                                delta = convertedCoins,
+                                reason = "Legacy Time Converted (+${legacyHours}h)",
+                                timestampMs = nowMs
+                            )
+                        )
+                    } else {
+                        current.copy(coinMigrationDone = true)
+                    }
+                }
+            }
+            if (loaded.coinVipUntilMs > System.currentTimeMillis()) {
+                unityAdsManager?.setVipAdsDisabled(true)
+            }
             _prefsLoaded.value = true
             _audioFxStatus.value = AudioFxEngineStatus(
                 engineType = if (loaded.effectSoundEnabled && loaded.eqPreset != EqPreset.OFF) {
@@ -981,7 +1288,7 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
                     _remainingTurboSeconds.value = computed
                     computed
                 }
-                if (rem <= 0L && _prefsLoaded.value && !isVipActive()) {
+                if (!isMaxPerfUnlocked(now) && !maxPerfSessionPaid && _prefsLoaded.value) {
                     if (settings.value.cpuMode == CpuMode.MAX_PERFORMANCE) {
                         hardware.performanceEngine.setClockGuardWakeLock(false)
                         updateSettings { s ->
@@ -991,11 +1298,13 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
                                 s
                             }
                         }
-                        showStatus("Turbo Time ended — switched to Performance mode")
+                        showStatus("Max Performance pass ended — switched to Performance mode")
                     }
                 }
-                if (rem <= 300L && isNetworkConnected.value) {
-                    // Proactively keep a rewarded ad preloaded when Turbo Time is low or expired.
+                if (_prefsLoaded.value && settings.value.coinVipUntilMs > 0L && !isVipActive(now)) {
+                    unityAdsManager?.setVipAdsDisabled(false)
+                }
+                if (settings.value.turboCoins < 60 && isNetworkConnected.value) {
                     unityAdsManager?.ensureRewardedAdReady()
                 }
                 delay(1000L)
@@ -1139,7 +1448,7 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
                 grantOneHourReward(launchAfterReward, unlockMaxPerfAfterReward)
             },
             onClosedWithoutReward = {
-                showStatus("Watch the full ad to earn +${remoteAdRewardMinutes}m Turbo Time")
+                showStatus("Watch the full ad to earn +$remoteAdRewardCoins Turbo Coins")
             },
             onNotReady = {
                 _adStep.value = RewardedAdStep.TimeGatePrompt(
@@ -1166,23 +1475,33 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
         hardware.audioEnhancer.pulseHaptic(true)
         viewModelScope.launch {
             val now = System.currentTimeMillis()
-            val rewardMinutes = remoteAdRewardMinutes.coerceIn(5L, 240L)
-            val rewardMs = rewardMinutes * 60_000L
-            var newExpiresAt = now + rewardMs
+            val earnedCoins = remoteAdRewardCoins.coerceIn(5, 500)
             repo.updateSettings { current ->
-                val base = maxOf(now, current.turboTimeExpiresAtMs)
-                newExpiresAt = base + rewardMs
+                val newBalance = (current.turboCoins + earnedCoins).coerceAtMost(1_000_000)
+                val newTotal = (current.totalCoinsEarned + earnedCoins).coerceAtLeast(newBalance)
+                val newMaxPerfUntil = if (unlockMaxPerfAfterReward) {
+                    maxOf(now, current.maxPerfUnlockUntilMs) + 24L * 3_600_000L
+                } else {
+                    current.maxPerfUnlockUntilMs
+                }
                 current.copy(
-                    turboTimeExpiresAtMs = newExpiresAt,
-                    adsWatchedCount = current.adsWatchedCount + 1
+                    turboCoins = newBalance,
+                    totalCoinsEarned = newTotal,
+                    adsWatchedCount = current.adsWatchedCount + 1,
+                    maxPerfUnlockUntilMs = newMaxPerfUntil,
+                    coinHistoryJson = com.example.data.CoinHistoryCodec.append(
+                        current.coinHistoryJson,
+                        delta = earnedCoins,
+                        reason = if (unlockMaxPerfAfterReward) "Rewarded Ad (+24h Max Perf)" else "Rewarded Ad Bonus",
+                        timestampMs = now
+                    )
                 )
             }
-            _remainingTurboSeconds.value = computeRemainingSeconds(newExpiresAt)
             if (unlockMaxPerfAfterReward) {
                 activateMaxPerformanceMode(announceUnlocked = true)
             } else {
                 val eventSuffix = if (remoteRewardEventLabel.isNotBlank()) " • $remoteRewardEventLabel" else ""
-                showStatus("+${rewardMinutes}m Turbo Time unlocked!$eventSuffix")
+                showStatus("+$earnedCoins Turbo Coins earned! (Never expires)$eventSuffix")
             }
             if (launchAfterReward) {
                 val s = settings.value
@@ -1922,21 +2241,58 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun setCpuMode(mode: CpuMode) {
         if (mode == CpuMode.MAX_PERFORMANCE) {
-            val remaining = maxOf(_remainingTurboSeconds.value, computeRemainingSeconds(settings.value.turboTimeExpiresAtMs))
-            _remainingTurboSeconds.value = remaining
-            if (!isVipActive() && remaining <= 0L) {
-                hardware.audioEnhancer.pulseHaptic(false)
-                openWatchAdPrompt(
-                    targetGameName = "Max Performance",
-                    launchAfterReward = false,
-                    unlockMaxPerfAfterReward = true
-                )
-                showStatus("Max Performance needs Turbo Time — claim Daily Free (+2h) or watch 1 ad (+${remoteAdRewardMinutes}m)")
+            if (isMaxPerfUnlocked()) {
+                activateMaxPerformanceMode(announceUnlocked = false)
                 return
             }
-            activateMaxPerformanceMode(announceUnlocked = false)
+            val cost = com.example.data.MAX_PERF_TOGGLE_COIN_COST
+            if (settings.value.turboCoins >= cost) {
+                viewModelScope.launch {
+                    val now = System.currentTimeMillis()
+                    var paid = false
+                    repo.updateSettings { current ->
+                        if (current.turboCoins < cost) {
+                            current
+                        } else {
+                            paid = true
+                            current.copy(
+                                turboCoins = (current.turboCoins - cost).coerceAtLeast(0),
+                                coinHistoryJson = com.example.data.CoinHistoryCodec.append(
+                                    current.coinHistoryJson,
+                                    delta = -cost,
+                                    reason = "Max Performance Activated",
+                                    timestampMs = now
+                                )
+                            )
+                        }
+                    }
+                    if (paid) {
+                        maxPerfSessionPaid = true
+                        maxPerfFirstLaunchCovered = true
+                        activateMaxPerformanceMode(announceUnlocked = false)
+                        showStatus("-$cost Coins • Max Performance ON")
+                    } else {
+                        openWatchAdPrompt(
+                            targetGameName = "Max Performance",
+                            launchAfterReward = false,
+                            unlockMaxPerfAfterReward = true
+                        )
+                        showStatus("Need $cost Coins for Max Performance (Watch Ad +$remoteAdRewardCoins Coins)")
+                    }
+                }
+                return
+            }
+            hardware.audioEnhancer.pulseHaptic(false)
+            openWatchAdPrompt(
+                targetGameName = "Max Performance",
+                launchAfterReward = false,
+                unlockMaxPerfAfterReward = true
+            )
+            showStatus("Need $cost Coins to turn on Max Performance — Sign in (+50) or Watch Ad (+$remoteAdRewardCoins)")
             return
         }
+        maxPerfSessionPaid = false
+        maxPerfFirstLaunchCovered = false
         hardware.audioEnhancer.pulseHaptic(false)
         if (mode == CpuMode.ENERGY_SAVING && settings.value.cpuMode == CpuMode.MAX_PERFORMANCE) {
             hardware.performanceEngine.setClockGuardWakeLock(false)
@@ -1986,8 +2342,7 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
                 batteryPercent = _telemetry.value.batteryPercent,
                 isCharging = _telemetry.value.isCharging
             )
-            val shortLabel = if (remoteAdRewardMinutes % 60L == 0L) "+${remoteAdRewardMinutes / 60L}h" else "+${remoteAdRewardMinutes}m"
-            val prefix = if (announceUnlocked) "$shortLabel Unlocked • " else ""
+            val prefix = if (announceUnlocked) "+$remoteAdRewardCoins Coins & 24h " else ""
             showStatus("${prefix}Max Performance ACTIVE (${maxSupportedHz}Hz ADPF + ${boost.freedMb}MB freed)")
         }
     }
@@ -3126,11 +3481,13 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     private suspend fun launchGamePackage(pkg: String, s: GameTurboSettings) {
-        val hasTurboTime = isVipActive() || computeRemainingSeconds(s.turboTimeExpiresAtMs) > 0L
+        val nowMs = System.currentTimeMillis()
+        val vipActive = isVipActive(nowMs)
+        val hasMaxPerfAccess = vipActive || s.isMaxPerfUnlocked(nowMs)
         val profile = _hyperPerfState.value.perGameProfiles[pkg]
         val autoRule = _perGameAutoRules.value[pkg]?.takeIf { it.enabled }
         var effectiveSettings = if (profile != null) {
-            val resolvedCpuMode = if (profile.cpuMode == CpuMode.MAX_PERFORMANCE && !hasTurboTime) {
+            val resolvedCpuMode = if (profile.cpuMode == CpuMode.MAX_PERFORMANCE && !hasMaxPerfAccess && s.turboCoins < com.example.data.MAX_PERF_LAUNCH_COIN_COST) {
                 CpuMode.ACCELERATION
             } else {
                 profile.cpuMode
@@ -3145,7 +3502,7 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
             )
         } else s
         if (autoRule != null) {
-            val ruleCpu = if (autoRule.targetCpuMode == CpuMode.MAX_PERFORMANCE && !hasTurboTime) {
+            val ruleCpu = if (autoRule.targetCpuMode == CpuMode.MAX_PERFORMANCE && !hasMaxPerfAccess && s.turboCoins < com.example.data.MAX_PERF_LAUNCH_COIN_COST) {
                 CpuMode.ACCELERATION
             } else {
                 autoRule.targetCpuMode
@@ -3171,6 +3528,50 @@ class GameTurboViewModel(application: Application) : AndroidViewModel(applicatio
                     backgroundLimitIndex = effectiveSettings.backgroundLimitIndex,
                     cacheLimitIndex = effectiveSettings.cacheLimitIndex
                 )
+            }
+        }
+
+        // Coin deduction: Normal launch = 5 Coins, Max Performance launch = 10 Coins (VIP = Free)
+        val rawLaunchCost = com.example.data.computeGameLaunchCoinCost(effectiveSettings.cpuMode, vipActive)
+        val coveredByToggle = effectiveSettings.cpuMode == CpuMode.MAX_PERFORMANCE && maxPerfFirstLaunchCovered
+        val launchCost = if (coveredByToggle) 0 else rawLaunchCost
+        if (coveredByToggle) {
+            maxPerfFirstLaunchCovered = false
+        }
+        if (launchCost > 0) {
+            val gameName = _installedApps.value.firstOrNull { it.packageName == pkg }?.appName
+                ?: pkg.substringAfterLast('.')
+            var charged = false
+            repo.updateSettings { current ->
+                if (current.turboCoins < launchCost) {
+                    current
+                } else {
+                    charged = true
+                    current.copy(
+                        turboCoins = (current.turboCoins - launchCost).coerceAtLeast(0),
+                        coinHistoryJson = com.example.data.CoinHistoryCodec.append(
+                            current.coinHistoryJson,
+                            delta = -launchCost,
+                            reason = if (effectiveSettings.cpuMode == CpuMode.MAX_PERFORMANCE) {
+                                "Max Perf Launch $gameName"
+                            } else {
+                                "Launch $gameName"
+                            },
+                            timestampMs = nowMs
+                        )
+                    )
+                }
+            }
+            if (!charged) {
+                hardware.audioEnhancer.pulseHaptic(false)
+                openWatchAdPrompt(
+                    targetGameName = gameName,
+                    launchAfterReward = true,
+                    unlockMaxPerfAfterReward = effectiveSettings.cpuMode == CpuMode.MAX_PERFORMANCE
+                )
+                val modeLabel = if (effectiveSettings.cpuMode == CpuMode.MAX_PERFORMANCE) "Max Performance launch" else "Game launch"
+                showStatus("Need $launchCost Coins for $modeLabel — Google Sign-In (+50), Daily (+$remoteDailyFreeCoins) or Ad (+$remoteAdRewardCoins)")
+                return
             }
         }
         val gameName = addedGames.value.find { it.packageName == pkg }?.appName ?: pkg

@@ -220,6 +220,14 @@ class GameTurboPreferencesRepository(private val context: Context) {
         val VIP_EXPIRES_AT_MS = longPreferencesKey("v15_vip_expires_at_ms")
         val VIP_LIFETIME = booleanPreferencesKey("v15_vip_lifetime")
         val VIP_LABEL = stringPreferencesKey("v15_vip_label")
+        // Turbo Coins Wallet (AES-256-GCM sealed balance + unlocks)
+        val COIN_WALLET_VAULT_TOKEN = stringPreferencesKey("v15_coin_wallet_vault_v1")
+        val LAST_DAILY_COIN_CLAIM_DATE = stringPreferencesKey("v15_last_daily_coin_claim_date")
+        val COIN_MIGRATION_DONE = booleanPreferencesKey("v15_coin_migration_done")
+        val COIN_HISTORY_JSON = stringPreferencesKey("v15_coin_history_json")
+        val GOOGLE_SIGN_IN_BONUS_CLAIMED_UIDS = stringSetPreferencesKey("v15_google_bonus_claimed_uids")
+        val FIRST_COIN_REDEEM_CLAIMED_UIDS = stringSetPreferencesKey("v15_first_coin_redeem_uids")
+        val STARTER_PACK_CLAIMED_UIDS = stringSetPreferencesKey("v15_starter_pack_claimed_uids")
     }
 
     val settingsFlow: Flow<GameTurboSettings> = context.dataStore.data.map { prefs ->
@@ -445,6 +453,22 @@ class GameTurboPreferencesRepository(private val context: Context) {
             prefs[Keys.VIP_EXPIRES_AT_MS] = updated.vipExpiresAtMs
             prefs[Keys.VIP_LIFETIME] = updated.vipLifetime
             prefs[Keys.VIP_LABEL] = updated.vipLabel.take(60)
+            // Seal Coin Wallet & unlock expiries with Android Keystore AES-256-GCM
+            val sealedCoinWallet = securityGuard.sealCoinWallet(
+                coinBalance = updated.turboCoins,
+                totalCoinsEarned = updated.totalCoinsEarned,
+                maxPerfUnlockUntilMs = updated.maxPerfUnlockUntilMs,
+                coinVipUntilMs = updated.coinVipUntilMs
+            )
+            if (sealedCoinWallet != null) {
+                prefs[Keys.COIN_WALLET_VAULT_TOKEN] = sealedCoinWallet
+            }
+            prefs[Keys.LAST_DAILY_COIN_CLAIM_DATE] = updated.lastDailyCoinClaimDateKey.take(16)
+            prefs[Keys.COIN_MIGRATION_DONE] = updated.coinMigrationDone
+            prefs[Keys.COIN_HISTORY_JSON] = updated.coinHistoryJson.take(4096)
+            prefs[Keys.GOOGLE_SIGN_IN_BONUS_CLAIMED_UIDS] = updated.googleSignInBonusClaimedUids
+            prefs[Keys.FIRST_COIN_REDEEM_CLAIMED_UIDS] = updated.firstCoinRedeemClaimedUids
+            prefs[Keys.STARTER_PACK_CLAIMED_UIDS] = updated.starterPackClaimedUids
         }
     }
 
@@ -474,6 +498,12 @@ class GameTurboPreferencesRepository(private val context: Context) {
             securityGuard.unsealSuperPerfUnlock(superUnlockToken)
         } else {
             com.example.security.SealedSuperPerfUnlock()
+        }
+        val coinWalletToken = prefs[Keys.COIN_WALLET_VAULT_TOKEN]
+        val unsealedCoinWallet = if (!coinWalletToken.isNullOrBlank()) {
+            securityGuard.unsealCoinWallet(coinWalletToken)
+        } else {
+            com.example.security.SealedCoinWallet()
         }
 
         return GameTurboSettings(
@@ -659,7 +689,17 @@ class GameTurboPreferencesRepository(private val context: Context) {
             vipActiveCached = prefs[Keys.VIP_ACTIVE_CACHED] ?: false,
             vipExpiresAtMs = prefs[Keys.VIP_EXPIRES_AT_MS] ?: 0L,
             vipLifetime = prefs[Keys.VIP_LIFETIME] ?: false,
-            vipLabel = prefs[Keys.VIP_LABEL] ?: ""
+            vipLabel = prefs[Keys.VIP_LABEL] ?: "",
+            turboCoins = if (unsealedCoinWallet.tampered) 0 else unsealedCoinWallet.coinBalance,
+            totalCoinsEarned = if (unsealedCoinWallet.tampered) 0 else unsealedCoinWallet.totalCoinsEarned,
+            lastDailyCoinClaimDateKey = prefs[Keys.LAST_DAILY_COIN_CLAIM_DATE] ?: "",
+            coinMigrationDone = prefs[Keys.COIN_MIGRATION_DONE] ?: false,
+            maxPerfUnlockUntilMs = if (unsealedCoinWallet.tampered) 0L else unsealedCoinWallet.maxPerfUnlockUntilMs,
+            coinVipUntilMs = if (unsealedCoinWallet.tampered) 0L else unsealedCoinWallet.coinVipUntilMs,
+            coinHistoryJson = prefs[Keys.COIN_HISTORY_JSON] ?: "",
+            googleSignInBonusClaimedUids = prefs[Keys.GOOGLE_SIGN_IN_BONUS_CLAIMED_UIDS] ?: emptySet(),
+            firstCoinRedeemClaimedUids = prefs[Keys.FIRST_COIN_REDEEM_CLAIMED_UIDS] ?: emptySet(),
+            starterPackClaimedUids = prefs[Keys.STARTER_PACK_CLAIMED_UIDS] ?: emptySet()
         )
     }
 

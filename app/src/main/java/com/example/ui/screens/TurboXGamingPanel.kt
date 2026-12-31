@@ -353,6 +353,8 @@ fun TurboXGamingPanel(
                     clockText = clockText,
                     telemetry = telemetry,
                     remainingTurboSeconds = remainingTurboSeconds,
+                    turboCoins = settings.turboCoins,
+                    vipActive = settings.isVipCurrentlyActive(),
                     onSelectTab = { tab ->
                         onPlayUiSfx(false)
                         activeTab = tab
@@ -490,7 +492,11 @@ fun TurboXGamingPanel(
                     onRunPingTest = {
                         onPlayUiSfx(false)
                         onRunPingTest()
-                    }
+                    },
+                    launchCoinCost = com.example.data.computeGameLaunchCoinCost(
+                        settings.cpuMode,
+                        settings.isVipCurrentlyActive()
+                    )
                 )
             }
         }

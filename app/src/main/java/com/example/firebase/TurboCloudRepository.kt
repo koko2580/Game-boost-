@@ -383,11 +383,15 @@ class TurboCloudRepository(
                 } else {
                     0L
                 }
-                val rawMinutes = (codeSnap.get("minutes") as? Number)?.toLong() ?: 0L
-                val minutes = if (grantType == RedeemGrantType.VIP_DAYS) {
-                    rawMinutes.coerceIn(0L, 1440L)
+                val coins = if (grantType == RedeemGrantType.TURBO_COINS) {
+                    ((codeSnap.get("coins") as? Number)?.toLong() ?: 0L).coerceIn(1L, 100_000L)
                 } else {
-                    rawMinutes.coerceIn(1L, 1440L)
+                    0L
+                }
+                val rawMinutes = (codeSnap.get("minutes") as? Number)?.toLong() ?: 0L
+                val minutes = when (grantType) {
+                    RedeemGrantType.VIP_DAYS, RedeemGrantType.TURBO_COINS -> rawMinutes.coerceIn(0L, 1440L)
+                    RedeemGrantType.TURBO_MINUTES -> rawMinutes.coerceIn(1L, 1440L)
                 }
                 val description = codeSnap.getString("description").orEmpty().take(160)
 
@@ -400,6 +404,9 @@ class TurboCloudRepository(
                 if (grantType == RedeemGrantType.VIP_DAYS) {
                     claimPayload["grantType"] = RedeemGrantType.VIP_DAYS.name
                     claimPayload["vipDays"] = vipDays
+                } else if (grantType == RedeemGrantType.TURBO_COINS) {
+                    claimPayload["grantType"] = RedeemGrantType.TURBO_COINS.name
+                    claimPayload["coins"] = coins
                 }
 
                 tx.set(claimRef, claimPayload)
@@ -415,6 +422,7 @@ class TurboCloudRepository(
                     grantType = grantType,
                     minutes = minutes,
                     vipDays = vipDays,
+                    coins = coins,
                     description = description
                 )
             }.await()

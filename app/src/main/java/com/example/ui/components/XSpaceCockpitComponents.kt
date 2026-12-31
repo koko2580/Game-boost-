@@ -48,8 +48,10 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.ManageAccounts
+import androidx.compose.material.icons.rounded.MonetizationOn
 import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.WorkspacePremium
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -300,6 +302,8 @@ fun XSpaceTopRail(
     clockText: String,
     telemetry: HardwareTelemetry,
     remainingTurboSeconds: Long,
+    turboCoins: Int = 0,
+    vipActive: Boolean = false,
     onSelectTab: (XSpaceCockpitTab) -> Unit,
     onAddTurboTime: () -> Unit,
     onExit: () -> Unit,
@@ -388,40 +392,40 @@ fun XSpaceTopRail(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            val minsLeft = (remainingTurboSeconds / 60L).toInt()
-            val timeActive = remainingTurboSeconds > 0L
+            val coinAccent = if (vipActive) CockpitGreen else CockpitAmber
             Row(
                 modifier = Modifier
                     .testTag("xspace_turbo_time_chip")
                     .minimumInteractiveComponentSize()
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(coinAccent.copy(alpha = 0.16f))
+                    .border(1.dp, coinAccent.copy(alpha = 0.65f), RoundedCornerShape(12.dp))
                     .clickable { onAddTurboTime() }
-                    .padding(horizontal = 4.dp, vertical = 2.dp),
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.Bolt,
-                    contentDescription = "Turbo Time",
-                    tint = if (timeActive) CockpitFlame else CockpitAmber,
+                    imageVector = if (vipActive) Icons.Rounded.WorkspacePremium else Icons.Rounded.MonetizationOn,
+                    contentDescription = if (vipActive) "VIP Active" else "Turbo Coins",
+                    tint = coinAccent,
                     modifier = Modifier.size(16.dp)
                 )
                 Text(
-                    text = if (timeActive) "${minsLeft}m" else "+3h",
+                    text = if (vipActive) "VIP • $turboCoins" else "$turboCoins Coins",
                     style = MaterialTheme.typography.titleSmall.copy(
                         fontFamily = RajdhaniFontFamily,
                         fontWeight = FontWeight.Bold,
                         fontSize = 14.sp
                     ),
-                    color = CockpitText
+                    color = coinAccent,
+                    maxLines = 1
                 )
-                Text(
-                    text = "/ ${if (timeActive) "ON" else "AD"}",
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontFamily = RajdhaniFontFamily,
-                        fontSize = 11.sp
-                    ),
-                    color = if (timeActive) CockpitMuted else CockpitAmber
+                Icon(
+                    imageVector = Icons.Rounded.Add,
+                    contentDescription = "Open Coin Store",
+                    tint = CockpitText,
+                    modifier = Modifier.size(14.dp)
                 )
             }
 
@@ -926,6 +930,7 @@ fun XSpaceBottomTelemetryDeck(
     onLaunchClick: () -> Unit,
     onOpenControlCenter: () -> Unit,
     onRunPingTest: () -> Unit,
+    launchCoinCost: Int = 5,
     modifier: Modifier = Modifier
 ) {
     val safePerform = performPercent.coerceIn(0, 100)
@@ -986,7 +991,7 @@ fun XSpaceBottomTelemetryDeck(
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(
-                        text = if (remainingTurboSeconds > 0L) "LAUNCH" else "UNLOCK & PLAY",
+                        text = "LAUNCH",
                         style = MaterialTheme.typography.labelLarge.copy(
                             fontFamily = RajdhaniFontFamily,
                             fontWeight = FontWeight.Bold,
@@ -1006,17 +1011,13 @@ fun XSpaceBottomTelemetryDeck(
                         horizontalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Bolt,
+                            imageVector = if (launchCoinCost <= 0) Icons.Rounded.WorkspacePremium else Icons.Rounded.MonetizationOn,
                             contentDescription = null,
                             tint = Color(0xFF140B08),
                             modifier = Modifier.size(15.dp)
                         )
                         Text(
-                            text = if (remainingTurboSeconds > 0L) {
-                                "${(remainingTurboSeconds / 60L).coerceAtLeast(1L)}m"
-                            } else {
-                                "AD"
-                            },
+                            text = if (launchCoinCost <= 0) "VIP" else "$launchCoinCost Coins",
                             style = MaterialTheme.typography.labelMedium.copy(
                                 fontFamily = RajdhaniFontFamily,
                                 fontWeight = FontWeight.Bold

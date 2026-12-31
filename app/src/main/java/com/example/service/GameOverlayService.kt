@@ -83,8 +83,10 @@ import com.example.R
 import com.example.TurboGameApplication
 import com.example.data.AudioFxEngineStatus
 import com.example.data.AudioRouteLatencyMode
+import com.example.data.CoinHistoryCodec
 import com.example.data.ControlPanelLayout
 import com.example.data.CpuMode
+import com.example.data.MAX_PERF_TOGGLE_COIN_COST
 import com.example.data.CrosshairColorOption
 import com.example.data.CrosshairSlotProfile
 import com.example.data.CrosshairStyle
@@ -463,8 +465,7 @@ class GameOverlayService : Service() {
                         perfStatus = hardware.performanceEngine.status.value
                     )
 
-                    val canUseMaxPerf = settings.isVipCurrentlyActive() ||
-                        System.currentTimeMillis() <= settings.turboTimeExpiresAtMs
+                    val canUseMaxPerf = settings.isMaxPerfUnlocked()
                     if (settingsLoaded &&
                         settings.cpuMode == CpuMode.MAX_PERFORMANCE &&
                         !canUseMaxPerf
@@ -473,7 +474,7 @@ class GameOverlayService : Service() {
                         repo.updateSettings { cur ->
                             if (cur.cpuMode == CpuMode.MAX_PERFORMANCE) cur.copy(cpuMode = CpuMode.ACCELERATION) else cur
                         }
-                        showTransientStatus("Turbo Time ended — switched to Performance")
+                        showTransientStatus("Max Performance pass ended — switched to Performance")
                     }
 
                     if (settings.autoPerformanceOptimization) {
@@ -1107,11 +1108,53 @@ class GameOverlayService : Service() {
         onPowerExitClick = { stopSelf() },
         onMinimizeClick = { toggleExpanded(false, settings.controlPanelLayout) },
         onSelectCpuMode = { mode ->
-            val canUseMaxPerf = latestSettings.isVipCurrentlyActive() ||
-                System.currentTimeMillis() < latestSettings.turboTimeExpiresAtMs
+            val canUseMaxPerf = latestSettings.isMaxPerfUnlocked()
             if (mode == CpuMode.MAX_PERFORMANCE && !canUseMaxPerf) {
-                hardware.audioEnhancer.pulseHaptic(false)
-                showTransientStatus("Max Performance needs Turbo Time — claim Daily Free or watch Ad")
+                val cost = MAX_PERF_TOGGLE_COIN_COST
+                if (latestSettings.turboCoins >= cost) {
+                    serviceScope.launch {
+                        val now = System.currentTimeMillis()
+                        val maxHz = (telemetryFlow.value.supportedRefreshRates.maxOrNull() ?: 60).coerceIn(60, 144)
+                        var paid = false
+                        repo.updateSettings { it ->
+                            if (it.turboCoins < cost) {
+                                it
+                            } else {
+                                paid = true
+                                it.copy(
+                                    turboCoins = (it.turboCoins - cost).coerceAtLeast(0),
+                                    coinHistoryJson = CoinHistoryCodec.append(
+                                        it.coinHistoryJson,
+                                        delta = -cost,
+                                        reason = "Max Performance Activated",
+                                        timestampMs = now
+                                    ),
+                                    cpuMode = CpuMode.MAX_PERFORMANCE,
+                                    increaseCpuPerformance = true,
+                                    increaseGpuPerformance = true,
+                                    optimizeFramePacing = true,
+                                    enableAdpfHints = true,
+                                    adpfContinuousGuardEnabled = true,
+                                    highPerfFpsControl = true,
+                                    reduceTouchLatency = true,
+                                    enhanceTouchSensitivity = true,
+                                    frameRateTarget = maxOf(it.frameRateTarget, maxHz)
+                                )
+                            }
+                        }
+                        if (paid) {
+                            hardware.audioEnhancer.pulseHaptic(true)
+                            hardware.performanceEngine.setClockGuardWakeLock(true)
+                            showTransientStatus("-$cost Coins • Max Performance ON")
+                        } else {
+                            hardware.audioEnhancer.pulseHaptic(false)
+                            showTransientStatus("Need $cost Coins for Max Performance")
+                        }
+                    }
+                } else {
+                    hardware.audioEnhancer.pulseHaptic(false)
+                    showTransientStatus("Need $cost Coins for Max Performance (Sign in +50 or Watch Ad)")
+                }
             } else if (mode == CpuMode.MAX_PERFORMANCE) {
                 hardware.audioEnhancer.pulseHaptic(true)
                 hardware.performanceEngine.setClockGuardWakeLock(true)

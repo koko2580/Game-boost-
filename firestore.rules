@@ -81,6 +81,12 @@ service cloud.firestore {
                'announcementType',
                'announcementVersion',
                'adRewardTurboMinutes',
+               'adRewardCoins',
+               'dailyFreeCoins',
+               'coinFlashSaleBonusPercent',
+               'coinFlashSaleEndMs',
+               'coinFlashSaleLabel',
+               'firstPurchaseBonusEnabled',
                'proUnlockHours',
                'maxDailyAdRewards',
                'rewardEventLabel',
@@ -103,6 +109,12 @@ service cloud.firestore {
              data.announcementType in ['INFO', 'UPDATE', 'EVENT', 'WARNING'] &&
              data.announcementVersion is int && data.announcementVersion >= 0 && data.announcementVersion <= 1000000 &&
              (!('adRewardTurboMinutes' in data) || data.adRewardTurboMinutes == null || (data.adRewardTurboMinutes is int && data.adRewardTurboMinutes >= 5 && data.adRewardTurboMinutes <= 240)) &&
+             (!('adRewardCoins' in data) || data.adRewardCoins == null || (data.adRewardCoins is int && data.adRewardCoins >= 5 && data.adRewardCoins <= 500)) &&
+             (!('dailyFreeCoins' in data) || data.dailyFreeCoins == null || (data.dailyFreeCoins is int && data.dailyFreeCoins >= 5 && data.dailyFreeCoins <= 500)) &&
+             (!('coinFlashSaleBonusPercent' in data) || data.coinFlashSaleBonusPercent == null || (data.coinFlashSaleBonusPercent is int && data.coinFlashSaleBonusPercent >= 0 && data.coinFlashSaleBonusPercent <= 200)) &&
+             (!('coinFlashSaleEndMs' in data) || data.coinFlashSaleEndMs == null || (data.coinFlashSaleEndMs is int && data.coinFlashSaleEndMs >= 0 && data.coinFlashSaleEndMs <= 4102444800000)) &&
+             (!('coinFlashSaleLabel' in data) || data.coinFlashSaleLabel == null || (data.coinFlashSaleLabel is string && data.coinFlashSaleLabel.size() <= 60)) &&
+             (!('firstPurchaseBonusEnabled' in data) || data.firstPurchaseBonusEnabled == null || data.firstPurchaseBonusEnabled is bool) &&
              (!('proUnlockHours' in data) || data.proUnlockHours == null || (data.proUnlockHours is int && data.proUnlockHours >= 1 && data.proUnlockHours <= 72)) &&
              (!('maxDailyAdRewards' in data) || data.maxDailyAdRewards == null || (data.maxDailyAdRewards is int && data.maxDailyAdRewards >= 0 && data.maxDailyAdRewards <= 50)) &&
              (!('rewardEventLabel' in data) || data.rewardEventLabel == null || (data.rewardEventLabel is string && data.rewardEventLabel.size() <= 60)) &&
@@ -167,6 +179,10 @@ service cloud.firestore {
              isTimestampValid(data.updatedAt);
     }
 
+    function effectiveGrantType(data) {
+      return ('grantType' in data && data.grantType != null) ? data.grantType : 'TURBO_MINUTES';
+    }
+
     function isValidTurboTimeGrant(data) {
       return data.keys().hasAll([
                'targetUid',
@@ -179,7 +195,9 @@ service cloud.firestore {
              ]) &&
              data.keys().hasOnly([
                'targetUid',
+               'grantType',
                'minutes',
+               'coins',
                'reason',
                'status',
                'grantedBy',
@@ -191,7 +209,12 @@ service cloud.firestore {
                'claimedAt'
              ]) &&
              data.targetUid is string && isValidId(data.targetUid) &&
-             data.minutes is int && data.minutes >= 1 && data.minutes <= 1440 &&
+             (!('grantType' in data) || data.grantType == null || data.grantType in ['TURBO_MINUTES', 'TURBO_COINS']) &&
+             (!('coins' in data) || data.coins == null || (data.coins is int && data.coins >= 1 && data.coins <= 100000)) &&
+             (
+               (effectiveGrantType(data) == 'TURBO_MINUTES' && data.minutes is int && data.minutes >= 1 && data.minutes <= 1440) ||
+               (effectiveGrantType(data) == 'TURBO_COINS' && data.minutes is int && data.minutes >= 0 && data.minutes <= 1440 && ('coins' in data) && data.coins is int && data.coins >= 1 && data.coins <= 100000)
+             ) &&
              data.reason is string && data.reason.size() <= 160 &&
              data.status in ['PENDING', 'CLAIMED', 'REVOKED'] &&
              data.grantedBy is string && isValidId(data.grantedBy) &&
@@ -201,10 +224,6 @@ service cloud.firestore {
              isTimestampValid(data.createdAt) &&
              isTimestampValid(data.updatedAt) &&
              (!('claimedAt' in data) || data.claimedAt == null || isTimestampValid(data.claimedAt));
-    }
-
-    function effectiveGrantType(data) {
-      return ('grantType' in data && data.grantType != null) ? data.grantType : 'TURBO_MINUTES';
     }
 
     function isValidRedeemCode(data) {
@@ -223,6 +242,7 @@ service cloud.firestore {
                'code',
                'grantType',
                'minutes',
+               'coins',
                'vipDays',
                'maxUses',
                'usedCount',
@@ -234,11 +254,13 @@ service cloud.firestore {
                'updatedAt'
              ]) &&
              isValidCodeId(data.code) &&
-             (!('grantType' in data) || data.grantType == null || data.grantType in ['TURBO_MINUTES', 'VIP_DAYS']) &&
+             (!('grantType' in data) || data.grantType == null || data.grantType in ['TURBO_MINUTES', 'VIP_DAYS', 'TURBO_COINS']) &&
              (!('vipDays' in data) || data.vipDays == null || (data.vipDays is int && data.vipDays >= 1 && data.vipDays <= 365)) &&
+             (!('coins' in data) || data.coins == null || (data.coins is int && data.coins >= 1 && data.coins <= 100000)) &&
              (
                (effectiveGrantType(data) == 'TURBO_MINUTES' && data.minutes is int && data.minutes >= 1 && data.minutes <= 1440) ||
-               (effectiveGrantType(data) == 'VIP_DAYS' && data.minutes is int && data.minutes >= 0 && data.minutes <= 1440 && ('vipDays' in data) && data.vipDays is int && data.vipDays >= 1 && data.vipDays <= 365)
+               (effectiveGrantType(data) == 'VIP_DAYS' && data.minutes is int && data.minutes >= 0 && data.minutes <= 1440 && ('vipDays' in data) && data.vipDays is int && data.vipDays >= 1 && data.vipDays <= 365) ||
+               (effectiveGrantType(data) == 'TURBO_COINS' && data.minutes is int && data.minutes >= 0 && data.minutes <= 1440 && ('coins' in data) && data.coins is int && data.coins >= 1 && data.coins <= 100000)
              ) &&
              data.maxUses is int && data.maxUses >= 1 && data.maxUses <= 100000 &&
              data.usedCount is int && data.usedCount >= 0 && data.usedCount <= data.maxUses &&
@@ -252,14 +274,16 @@ service cloud.firestore {
 
     function isValidRedeemClaim(data) {
       return data.keys().hasAll(['code', 'uid', 'minutes', 'claimedAt']) &&
-             data.keys().hasOnly(['code', 'uid', 'grantType', 'minutes', 'vipDays', 'claimedAt']) &&
+             data.keys().hasOnly(['code', 'uid', 'grantType', 'minutes', 'coins', 'vipDays', 'claimedAt']) &&
              isValidCodeId(data.code) &&
              data.uid is string && isValidId(data.uid) &&
-             (!('grantType' in data) || data.grantType == null || data.grantType in ['TURBO_MINUTES', 'VIP_DAYS']) &&
+             (!('grantType' in data) || data.grantType == null || data.grantType in ['TURBO_MINUTES', 'VIP_DAYS', 'TURBO_COINS']) &&
              (!('vipDays' in data) || data.vipDays == null || (data.vipDays is int && data.vipDays >= 1 && data.vipDays <= 365)) &&
+             (!('coins' in data) || data.coins == null || (data.coins is int && data.coins >= 1 && data.coins <= 100000)) &&
              (
                (effectiveGrantType(data) == 'TURBO_MINUTES' && data.minutes is int && data.minutes >= 1 && data.minutes <= 1440) ||
-               (effectiveGrantType(data) == 'VIP_DAYS' && data.minutes is int && data.minutes >= 0 && data.minutes <= 1440 && ('vipDays' in data) && data.vipDays is int && data.vipDays >= 1 && data.vipDays <= 365)
+               (effectiveGrantType(data) == 'VIP_DAYS' && data.minutes is int && data.minutes >= 0 && data.minutes <= 1440 && ('vipDays' in data) && data.vipDays is int && data.vipDays >= 1 && data.vipDays <= 365) ||
+               (effectiveGrantType(data) == 'TURBO_COINS' && data.minutes is int && data.minutes >= 0 && data.minutes <= 1440 && ('coins' in data) && data.coins is int && data.coins >= 1 && data.coins <= 100000)
              ) &&
              isTimestampValid(data.claimedAt);
     }
@@ -495,6 +519,10 @@ service cloud.firestore {
                        (
                          effectiveGrantType(incoming()) != 'VIP_DAYS' ||
                          incoming().vipDays == get(/databases/$(database)/documents/redeem_codes/$(incoming().code)).data.vipDays
+                       ) &&
+                       (
+                         effectiveGrantType(incoming()) != 'TURBO_COINS' ||
+                         incoming().coins == get(/databases/$(database)/documents/redeem_codes/$(incoming().code)).data.coins
                        );
       allow update, delete: if false;
     }

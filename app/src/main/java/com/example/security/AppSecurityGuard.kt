@@ -49,6 +49,14 @@ data class SealedSuperPerfUnlock(
     val tampered: Boolean = false
 )
 
+data class SealedCoinWallet(
+    val coinBalance: Int = 0,
+    val totalCoinsEarned: Int = 0,
+    val maxPerfUnlockUntilMs: Long = 0L,
+    val coinVipUntilMs: Long = 0L,
+    val tampered: Boolean = false
+)
+
 class AppSecurityGuard(private val context: Context) {
 
     companion object {
@@ -418,6 +426,72 @@ class AppSecurityGuard(private val context: Context) {
             )
         }.getOrElse {
             SealedSuperPerfUnlock(tampered = true)
+        }
+    }
+
+    fun sealCoinWallet(
+        coinBalance: Int,
+        totalCoinsEarned: Int,
+        maxPerfUnlockUntilMs: Long,
+        coinVipUntilMs: Long
+    ): String? {
+        val key = getOrCreateVaultKey() ?: return null
+        val safeBalance = coinBalance.coerceIn(0, 1_000_000)
+        val safeTotal = totalCoinsEarned.coerceIn(safeBalance, 10_000_000)
+        val buffer = ByteBuffer.allocate(1 + 4 + 4 + 8 + 8)
+            .put(VAULT_VERSION)
+            .putInt(safeBalance)
+            .putInt(safeTotal)
+            .putLong(maxPerfUnlockUntilMs.coerceAtLeast(0L))
+            .putLong(coinVipUntilMs.coerceAtLeast(0L))
+
+        return runCatching {
+            val cipher = Cipher.getInstance(AES_GCM_TRANSFORMATION)
+            cipher.init(Cipher.ENCRYPT_MODE, key)
+            cipher.updateAAD(buildAad())
+            val iv = cipher.iv
+            val encrypted = cipher.doFinal(buffer.array())
+            val ivB64 = Base64.encodeToString(iv, Base64.NO_WRAP)
+            val dataB64 = Base64.encodeToString(encrypted, Base64.NO_WRAP)
+            "$ivB64.$dataB64"
+        }.getOrNull()
+    }
+
+    fun unsealCoinWallet(token: String?): SealedCoinWallet {
+        if (token.isNullOrBlank()) {
+            return SealedCoinWallet()
+        }
+        val parts = token.split('.')
+        if (parts.size != 2) {
+            return SealedCoinWallet(tampered = true)
+        }
+        val key = getOrCreateVaultKey() ?: return SealedCoinWallet(tampered = true)
+
+        return runCatching {
+            val iv = Base64.decode(parts[0], Base64.NO_WRAP)
+            val encrypted = Base64.decode(parts[1], Base64.NO_WRAP)
+            val cipher = Cipher.getInstance(AES_GCM_TRANSFORMATION)
+            cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(GCM_TAG_BITS, iv))
+            cipher.updateAAD(buildAad())
+            val plain = cipher.doFinal(encrypted)
+            val buf = ByteBuffer.wrap(plain)
+            val version = buf.get()
+            if (version != VAULT_VERSION) {
+                return@runCatching SealedCoinWallet(tampered = true)
+            }
+            val balance = buf.int.coerceIn(0, 1_000_000)
+            val totalEarned = buf.int.coerceIn(balance, 10_000_000)
+            val maxPerfUntil = buf.long.coerceAtLeast(0L)
+            val coinVipUntil = buf.long.coerceAtLeast(0L)
+            SealedCoinWallet(
+                coinBalance = balance,
+                totalCoinsEarned = totalEarned,
+                maxPerfUnlockUntilMs = maxPerfUntil,
+                coinVipUntilMs = coinVipUntil,
+                tampered = false
+            )
+        }.getOrElse {
+            SealedCoinWallet(tampered = true)
         }
     }
 }

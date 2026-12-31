@@ -58,7 +58,10 @@ class TurboCloudSessionViewModel(
             initialValue = CloudConfigStreamState.Loading
         )
 
-    fun startGrantObserver(onGrantClaimed: (minutes: Long, reason: String) -> Unit) {
+    fun startGrantObserver(
+        onGrantClaimed: (minutes: Long, reason: String) -> Unit,
+        onCoinsClaimed: (coins: Int, reason: String) -> Unit = { _, _ -> }
+    ) {
         if (grantsJob?.isActive == true) return
         grantsJob = viewModelScope.launch {
             repository.observePendingTimeGrants()
@@ -69,7 +72,7 @@ class TurboCloudSessionViewModel(
                     if (firestoreError == null && error is CancellationException) throw error
                     val rootError = firestoreError ?: error
                     _sessionMeta.update {
-                        it.copy(errorMessage = rootError.message ?: "Failed to check Turbo Time grants")
+                        it.copy(errorMessage = rootError.message ?: "Failed to check rewards")
                     }
                 }
                 .collect { grants ->
@@ -77,25 +80,39 @@ class TurboCloudSessionViewModel(
                     _sessionMeta.update { it.copy(pendingGrantCount = activeGrants.size) }
                     for (grant in activeGrants) {
                         val id = grant.id
-                        if (id.isBlank() || grant.minutes <= 0L) continue
+                        val isCoinGrant = grant.parsedGrantType() == RedeemGrantType.TURBO_COINS
+                        if (id.isBlank()) continue
+                        if (isCoinGrant && grant.effectiveCoins() <= 0) continue
+                        if (!isCoinGrant && grant.minutes <= 0L) continue
                         if (!inFlightGrantIds.add(id)) continue
                         if (creditedGrantIds.contains(id)) continue
 
                         val claimResult = repository.claimTimeGrant(id)
                         if (claimResult.isSuccess) {
                             creditedGrantIds.add(id)
-                            _sessionMeta.update {
-                                it.copy(
-                                    lastGrantMessage = "+${grant.minutes}m Turbo Time added",
-                                    errorMessage = null
-                                )
+                            if (isCoinGrant) {
+                                val coinAmt = grant.effectiveCoins()
+                                _sessionMeta.update {
+                                    it.copy(
+                                        lastGrantMessage = "+$coinAmt Turbo Coins added",
+                                        errorMessage = null
+                                    )
+                                }
+                                onCoinsClaimed(coinAmt, grant.reason)
+                            } else {
+                                _sessionMeta.update {
+                                    it.copy(
+                                        lastGrantMessage = "+${grant.minutes}m Turbo Time added",
+                                        errorMessage = null
+                                    )
+                                }
+                                onGrantClaimed(grant.minutes, grant.reason)
                             }
-                            onGrantClaimed(grant.minutes, grant.reason)
                         } else {
                             inFlightGrantIds.remove(id)
                             val err = claimResult.exceptionOrNull()
                             _sessionMeta.update {
-                                it.copy(errorMessage = err?.message ?: "Failed to claim Turbo Time grant")
+                                it.copy(errorMessage = err?.message ?: "Failed to claim reward grant")
                             }
                         }
                     }
@@ -180,11 +197,17 @@ class TurboCloudSessionViewModel(
             val result = repository.redeemGiftCode(rawCode)
             result.onSuccess { redeemed ->
                 val note = if (redeemed.description.isNotBlank()) " • ${redeemed.description}" else ""
-                val msg = if (redeemed.grantType == RedeemGrantType.VIP_DAYS) {
-                    val bonusMin = if (redeemed.minutes > 0L) " + ${redeemed.minutes}m" else ""
-                    "VIP No-Ads Pass activated (${redeemed.vipDays}d)$bonusMin$note"
-                } else {
-                    "Redeemed +${redeemed.minutes}m Turbo Time$note"
+                val msg = when (redeemed.grantType) {
+                    RedeemGrantType.VIP_DAYS -> {
+                        val bonusMin = if (redeemed.minutes > 0L) " + ${redeemed.minutes}m" else ""
+                        "VIP No-Ads Pass activated (${redeemed.vipDays}d)$bonusMin$note"
+                    }
+                    RedeemGrantType.TURBO_COINS -> {
+                        "Redeemed +${redeemed.coins} Turbo Coins$note"
+                    }
+                    RedeemGrantType.TURBO_MINUTES -> {
+                        "Redeemed +${redeemed.minutes}m Turbo Time$note"
+                    }
                 }
                 _sessionMeta.update {
                     it.copy(

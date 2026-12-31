@@ -200,9 +200,9 @@ fun AccountOnboardingScreen(
                         )
                         Text(
                             text = if (cloudState.signedIn) {
-                                "Your Google account is ready for live cloud updates, notices, and bonus Turbo Time."
+                                "Your Google account is ready for live cloud updates, notices, and +50 Turbo Coins bonus."
                             } else {
-                                "Connect your Google account after setup to activate cloud sync, remote updates, and bonus Turbo Time rewards."
+                                "Connect your Google account after setup to activate cloud sync, remote updates, and +50 Turbo Coins bonus."
                             },
                             style = MaterialTheme.typography.bodyMedium,
                             color = TextSecondary,
@@ -231,8 +231,8 @@ fun AccountOnboardingScreen(
                             )
                             AccountBenefitRow(
                                 icon = Icons.Rounded.Timer,
-                                title = "Bonus Turbo Time",
-                                subtitle = "Receive Admin-granted Turbo Time to unlock the floating Overlay.",
+                                title = "+50 Turbo Coins Bonus",
+                                subtitle = "Get +50 Coins on Google Sign-In plus Admin Coin rewards & Redeem Codes.",
                                 accent = EmeraldBright
                             )
                             AccountBenefitRow(

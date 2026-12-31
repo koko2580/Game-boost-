@@ -101,6 +101,7 @@ import com.example.ui.components.RewardedAdDialog
 import com.example.ui.components.StarterMissionsDialog
 import com.example.ui.components.StoragePressureCleanerDialog
 import com.example.ui.components.SuperHighPerformanceWarningDialog
+import com.example.ui.components.TurboCoinStoreDialog
 import com.example.ui.components.TurboTouchConfig
 import com.example.ui.components.TutorialCenterDialog
 import com.example.ui.components.WelcomeOnboardingDialog
@@ -220,6 +221,9 @@ class MainActivity : ComponentActivity() {
             val statusMessage by viewModel.statusMessage.collectAsStateWithLifecycle()
             val isOverlayServiceRunning by viewModel.isOverlayServiceRunning.collectAsStateWithLifecycle()
             val remainingTurboSeconds by viewModel.remainingTurboSeconds.collectAsStateWithLifecycle()
+            val adRewardCoins by viewModel.adRewardCoins.collectAsStateWithLifecycle()
+            val dailyFreeCoins by viewModel.dailyFreeCoins.collectAsStateWithLifecycle()
+            var showCoinStoreDialog by remember { mutableStateOf(false) }
             val adStep by viewModel.adStep.collectAsStateWithLifecycle()
             val rewardedAdReady by viewModel.rewardedAdReady.collectAsStateWithLifecycle()
             val rewardedAdLoading by viewModel.rewardedAdLoading.collectAsStateWithLifecycle()
@@ -337,10 +341,19 @@ class MainActivity : ComponentActivity() {
                     val configStream by cloudSessionVm.configState.collectAsStateWithLifecycle()
                     val latestTelemetry by rememberUpdatedState(telemetry)
 
+                    LaunchedEffect(summary.uid) {
+                        viewModel.grantGoogleSignInBonusIfEligible(summary.uid)
+                    }
+
                     LaunchedEffect(cloudSessionVm) {
-                        cloudSessionVm.startGrantObserver { minutes, reason ->
-                            viewModel.grantAdminBonusTurboTime(minutes, reason)
-                        }
+                        cloudSessionVm.startGrantObserver(
+                            onGrantClaimed = { minutes, reason ->
+                                viewModel.grantAdminBonusTurboTime(minutes, reason)
+                            },
+                            onCoinsClaimed = { coins, reason ->
+                                viewModel.grantBonusCoins(coins, reason)
+                            }
+                        )
                         cloudSessionVm.startBugReportsObserver()
                         cloudSessionVm.startVipObserver { status ->
                             viewModel.applyRemoteVipStatus(status)
@@ -367,6 +380,16 @@ class MainActivity : ComponentActivity() {
                                 proUnlockHours = resolvedConfig.effectiveProUnlockHours(),
                                 eventLabel = resolvedConfig.effectiveRewardEventLabel()
                             )
+                            viewModel.applyRemoteCoinTuning(
+                                adCoins = resolvedConfig.effectiveAdRewardCoins(),
+                                dailyCoins = resolvedConfig.effectiveDailyFreeCoins()
+                            )
+                            viewModel.applyRemoteCoinStoreEvent(
+                                flashSaleBonusPercent = resolvedConfig.effectiveCoinFlashSaleBonusPercent(),
+                                flashSaleEndMs = resolvedConfig.effectiveCoinFlashSaleEndMs(),
+                                flashSaleLabel = resolvedConfig.effectiveCoinFlashSaleLabel(),
+                                firstPurchaseBonusEnabled = resolvedConfig.effectiveFirstPurchaseBonusEnabled()
+                            )
                         }
                     }
 
@@ -390,14 +413,33 @@ class MainActivity : ComponentActivity() {
                         }
                         activeCloudRedeemCode = { rawCode ->
                             cloudSessionVm.redeemGiftCode(rawCode) { redeemed ->
-                                if (redeemed.minutes > 0L) {
-                                    viewModel.grantAdminBonusTurboTime(
-                                        minutes = redeemed.minutes,
-                                        reason = "Code ${redeemed.code}"
-                                    )
-                                }
-                                if (redeemed.grantType == com.example.firebase.RedeemGrantType.VIP_DAYS) {
-                                    viewModel.showStatus("VIP No-Ads Pass activated (${redeemed.vipDays}d)!")
+                                when (redeemed.grantType) {
+                                    com.example.firebase.RedeemGrantType.TURBO_COINS -> {
+                                        if (redeemed.coins > 0L) {
+                                            viewModel.grantRedeemedCoinPack(
+                                                code = redeemed.code,
+                                                baseCoins = redeemed.coins.toInt(),
+                                                uid = summary.uid
+                                            )
+                                        }
+                                    }
+                                    com.example.firebase.RedeemGrantType.VIP_DAYS -> {
+                                        if (redeemed.minutes > 0L) {
+                                            viewModel.grantAdminBonusTurboTime(
+                                                minutes = redeemed.minutes,
+                                                reason = "Code ${redeemed.code}"
+                                            )
+                                        }
+                                        viewModel.showStatus("VIP No-Ads Pass activated (${redeemed.vipDays}d)!")
+                                    }
+                                    com.example.firebase.RedeemGrantType.TURBO_MINUTES -> {
+                                        if (redeemed.minutes > 0L) {
+                                            viewModel.grantAdminBonusTurboTime(
+                                                minutes = redeemed.minutes,
+                                                reason = "Code ${redeemed.code}"
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -1021,7 +1063,12 @@ class MainActivity : ComponentActivity() {
                                 profileStats = profileStats,
                                 onNavigateProfile = {
                                     navController.navigate(ROUTE_USER_PROFILE) { launchSingleTop = true }
-                                }
+                                },
+                                adRewardCoins = adRewardCoins,
+                                dailyFreeCoins = dailyFreeCoins,
+                                dailyCoinClaimedToday = settings.lastDailyCoinClaimDateKey == viewModel.todayDateKey(),
+                                onOpenCoinStore = { showCoinStoreDialog = true },
+                                onClaimDailyCoins = viewModel::claimDailyFreeCoins
                             )
                         }
 
@@ -1146,7 +1193,7 @@ class MainActivity : ComponentActivity() {
                                     }
                                 },
                                 onOpenInAppOverlay = viewModel::openInAppOverlay,
-                                onAddTurboTime = { viewModel.openWatchAdPrompt() },
+                                onAddTurboTime = { showCoinStoreDialog = true },
                                 onNavigateAddApps = { navController.navigate(ROUTE_ADD_APPS) },
                                 onNavigatePermissions = { navController.navigate(ROUTE_PERMISSIONS) },
                                 onNavigateSettings = { navController.navigate(ROUTE_SETTINGS) },
@@ -1273,8 +1320,8 @@ class MainActivity : ComponentActivity() {
                                 onCloudCopiedUid = { viewModel.showStatus("User ID copied") },
                                 onCloudRedeemCode = activeCloudRedeemCode,
                                 onCloudSubmitBugReport = activeCloudSubmitBugReport,
-                                dailyFreeClaimedToday = settings.lastDailyFreeClaimDateKey == viewModel.todayDateKey(),
-                                onClaimDailyFreeTime = viewModel::claimDailyFreeTurboTime,
+                                dailyFreeClaimedToday = settings.lastDailyCoinClaimDateKey == viewModel.todayDateKey(),
+                                onClaimDailyFreeTime = viewModel::claimDailyFreeCoins,
                                 onOpenUserProfile = {
                                     navController.navigate(ROUTE_USER_PROFILE) { launchSingleTop = true }
                                 },
@@ -1295,7 +1342,11 @@ class MainActivity : ComponentActivity() {
                                 onOpenUpdate14Studio = {
                                     navController.navigate(ROUTE_UPDATE_14_STUDIO) { launchSingleTop = true }
                                 },
-                                onOpenProStudio = { tab -> activeProStudioTab = tab }
+                                onOpenProStudio = { tab -> activeProStudioTab = tab },
+                                adRewardCoins = adRewardCoins,
+                                dailyFreeCoins = dailyFreeCoins,
+                                onOpenCoinStore = { showCoinStoreDialog = true },
+                                onWatchAdForCoins = { viewModel.openWatchAdPrompt() }
                             )
                         }
 
@@ -1781,7 +1832,7 @@ class MainActivity : ComponentActivity() {
                         onUnlock = { viewModel.setAfkDimmerActive(false) }
                     )
 
-                    // Turbo Time Gate & Real Unity Rewarded Ad Dialog
+                    // Turbo Coin Reward & Max Performance Gate Dialog
                     RewardedAdDialog(
                         step = adStep,
                         remainingTurboSeconds = remainingTurboSeconds,
@@ -1790,11 +1841,44 @@ class MainActivity : ComponentActivity() {
                         adError = rewardedAdError,
                         cooldownSeconds = rewardedCooldownSeconds,
                         adRewardMinutes = activeCloudState.config?.effectiveAdRewardMinutes() ?: 180L,
+                        adRewardCoins = adRewardCoins,
+                        currentCoins = settings.turboCoins,
                         onWatchAd = { viewModel.watchRealRewardedAd(this@MainActivity) },
                         onRetryLoad = viewModel::retryLoadRewardedAd,
                         onPlayWithoutAd = viewModel::skipAdAndLaunchSelectedGame,
                         onDismiss = viewModel::dismissAdDialog
                     )
+
+                    if (showCoinStoreDialog) {
+                        val flashPct by viewModel.coinFlashSaleBonusPercent.collectAsStateWithLifecycle()
+                        val flashEndMs by viewModel.coinFlashSaleEndMs.collectAsStateWithLifecycle()
+                        val flashLabel by viewModel.coinFlashSaleLabel.collectAsStateWithLifecycle()
+                        val firstBonusEnabled by viewModel.firstPurchaseBonusEnabled.collectAsStateWithLifecycle()
+                        TurboCoinStoreDialog(
+                            settings = settings,
+                            vipActive = settings.isVipCurrentlyActive() || activeCloudState.vipStatus.isCurrentlyActive(),
+                            dailyClaimedToday = settings.lastDailyCoinClaimDateKey == viewModel.todayDateKey(),
+                            adRewardCoins = adRewardCoins,
+                            dailyFreeCoins = dailyFreeCoins,
+                            cloudState = activeCloudState,
+                            flashSaleBonusPercent = flashPct,
+                            flashSaleEndMs = flashEndMs,
+                            flashSaleLabel = flashLabel,
+                            firstPurchaseBonusEnabled = firstBonusEnabled,
+                            onClaimDailyCoins = viewModel::claimDailyFreeCoins,
+                            onWatchAdForCoins = {
+                                showCoinStoreDialog = false
+                                viewModel.openWatchAdPrompt()
+                            },
+                            onPurchaseItem = { item -> viewModel.purchaseCoinStoreItem(item) },
+                            onRedeemCode = { rawCode -> activeCloudRedeemCode(rawCode) },
+                            onSignInClick = triggerCloudSignIn,
+                            onPackRefCopied = { pack ->
+                                viewModel.showStatus("Copied ${pack.codeRef} — request a Redeem Code & paste above")
+                            },
+                            onDismiss = { showCoinStoreDialog = false }
+                        )
+                    }
 
                     SuperHighPerformanceWarningDialog(
                         visible = showSuperPerfWarning,
