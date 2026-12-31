@@ -95,10 +95,10 @@ class SystemHardwareController(private val context: Context) {
         }
     }
 
-    private val activityManager by lazy(LazyThreadSafetyMode.NONE) {
+    private val activityManager by lazy {
         context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
     }
-    val isLowRamDevice: Boolean by lazy(LazyThreadSafetyMode.NONE) {
+    val isLowRamDevice: Boolean by lazy {
         val am = activityManager
         if (am?.isLowRamDevice == true) return@lazy true
         val memInfo = ActivityManager.MemoryInfo()
@@ -107,10 +107,10 @@ class SystemHardwareController(private val context: Context) {
         val cpuCores = Runtime.getRuntime().availableProcessors().coerceAtLeast(1)
         (totalMb in 1L..3072L) || (cpuCores <= 4 && totalMb in 1L..4096L)
     }
-    private val iconCache: LruCache<String, ImageBitmap> by lazy(LazyThreadSafetyMode.NONE) {
+    private val iconCache: LruCache<String, ImageBitmap> by lazy {
         LruCache(if (isLowRamDevice) 28 else 64)
     }
-    private val iconDecodeSemaphore by lazy(LazyThreadSafetyMode.NONE) {
+    private val iconDecodeSemaphore by lazy {
         Semaphore(if (isLowRamDevice) 2 else 4)
     }
     @Volatile
@@ -121,7 +121,7 @@ class SystemHardwareController(private val context: Context) {
     private var cachedCpuMaxFreqMHz: Int = 0
     @Volatile
     private var cachedGpuSummary: String? = null
-    private val cachedDeviceModel: String by lazy(LazyThreadSafetyMode.NONE) {
+    private val cachedDeviceModel: String by lazy {
         "${Build.MANUFACTURER.replaceFirstChar { it.uppercase() }} ${Build.MODEL}"
     }
     private val cachedAndroidVersion: String = Build.VERSION.RELEASE ?: "14"

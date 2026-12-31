@@ -228,7 +228,7 @@ class GameOverlayService : Service() {
     @Volatile
     private var settingsLoaded: Boolean = false
     private var hudPassThroughParams: WindowManager.LayoutParams? = null
-    private val powerManager: PowerManager? by lazy(LazyThreadSafetyMode.NONE) {
+    private val powerManager: PowerManager? by lazy {
         getSystemService(Context.POWER_SERVICE) as? PowerManager
     }
     @Volatile
