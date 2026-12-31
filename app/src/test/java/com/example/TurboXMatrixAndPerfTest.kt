@@ -1975,7 +1975,7 @@ class TurboXMatrixAndPerfTest {
         composeTestRule.onNodeWithTag("start_play_button").performClick()
         assertTrue(launchClicked)
 
-        // Verify v1.5 Free Forever: GameTurboViewModel.launchSelectedGame does NOT block with TimeGatePrompt when remainingTurboSeconds == 0
+        // Verify Turbo Coins launch gate: GameTurboViewModel.launchSelectedGame prompts TimeGatePrompt when turboCoins < 5 (non-VIP)
         val app = ApplicationProvider.getApplicationContext<android.app.Application>()
         val vm = GameTurboViewModel(app)
         val collector = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default).launch {
@@ -1987,29 +1987,61 @@ class TurboXMatrixAndPerfTest {
                     addedGamePackages = setOf(sampleGame.packageName),
                     selectedGamePackage = sampleGame.packageName,
                     openingAnimation = false,
-                    turboTimeExpiresAtMs = 0L
+                    cpuMode = CpuMode.BALANCED,
+                    turboCoins = 0,
+                    turboTimeExpiresAtMs = 0L,
+                    vipExpiresAtMs = 0L,
+                    maxPerfUnlockUntilMs = 0L
                 )
             }
             repeat(60) {
                 org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
-                if (vm.settings.value.selectedGamePackage == sampleGame.packageName) return@repeat
+                if (vm.settings.value.selectedGamePackage == sampleGame.packageName &&
+                    vm.settings.value.turboCoins == 0
+                ) return@repeat
                 Thread.sleep(25L)
             }
             vm.launchSelectedGame()
-            repeat(20) {
+            repeat(30) {
                 org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+                if (vm.adStep.value is RewardedAdStep.TimeGatePrompt) return@repeat
+                Thread.sleep(20L)
+            }
+            assertEquals(
+                RewardedAdStep.TimeGatePrompt(
+                    targetGameName = "instantplay",
+                    launchAfterReward = true,
+                    waitingForLoad = false,
+                    unlockMaxPerfAfterReward = false
+                ),
+                vm.adStep.value
+            )
+
+            // With 5 Coins, launch proceeds (no TimeGatePrompt) and deducts 5 Coins
+            vm.dismissAdDialog()
+            vm.updateSettings { it.copy(turboCoins = 5) }
+            repeat(60) {
+                org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+                if (vm.settings.value.turboCoins == 5) return@repeat
+                Thread.sleep(25L)
+            }
+            vm.launchSelectedGame()
+            repeat(40) {
+                org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+                if (vm.settings.value.turboCoins == 0) return@repeat
                 Thread.sleep(20L)
             }
             assertEquals(RewardedAdStep.Hidden, vm.adStep.value)
+            assertEquals(0, vm.settings.value.turboCoins)
         } finally {
             collector.cancel()
         }
 
-        // Verify RewardedAdDialog unlocks +3h & Play strictly via ad (no bypass Play Now button)
+        // Verify RewardedAdDialog earns +50 Coins & Play strictly via ad (no bypass Play Now button)
         composeTestRule.runOnUiThread { showGateDialog.value = true }
         composeTestRule.waitForIdle()
         assertEquals(0, composeTestRule.onAllNodesWithText("Play Now").fetchSemanticsNodes().size)
-        composeTestRule.onNodeWithText("Unlock +3h & Play").assertIsDisplayed().performClick()
+        composeTestRule.onNodeWithText("Earn +50 Coins & Play").assertIsDisplayed().performClick()
         assertTrue(watchAdClicked)
     }
 
